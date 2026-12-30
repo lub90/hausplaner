@@ -9,6 +9,7 @@ import { testHouse, testPlot } from '../kern/testhouse.ts'
 import { readArgs } from './args.ts'
 import { createAppServer, listen } from './http.ts'
 import { ProjectStore } from './load.ts'
+import { States } from './states.ts'
 import { watchProject } from './watch.ts'
 
 let base: string
@@ -248,12 +249,17 @@ describe('watcher', () => {
     write('.git/config', 'x')
     await pause(300)
     expect(calls).toBe(1)
+    // A new commit or name changes the list of states.
+    mkdirSync(join(root, '.git/logs'))
+    write('.git/logs/HEAD', 'x')
+    await pause(300)
+    expect(calls).toBe(2)
     for (let i = 0; i < 5; i++) {
       write('varianten/a/haus.json', { ...testHouse(), name: `${i}` })
       await pause(15)
     }
     await pause(300)
-    expect(calls).toBe(2)
+    expect(calls).toBe(3)
   })
 })
 
@@ -295,7 +301,7 @@ describe('server', () => {
     mkdirSync(page)
     writeFileSync(join(page, 'index.html'), '<title>Seite</title>')
     writeFileSync(join(base, 'geheim.txt'), 'geheim')
-    const app = createAppServer(store, page)
+    const app = createAppServer(store, page, new States(store))
     await new Promise<void>((done) => listen(app.server, 0, done))
     cleanup.push(() => {
       app.server.closeAllConnections()
@@ -357,7 +363,7 @@ describe('server', () => {
     expect((await get(port, '/api/stand')).body).not.toContain('vertraulich')
   })
 
-  it('only reads', async () => {
+  it('does not accept changes of the model', async () => {
     const { port } = await serve()
     expect((await get(port, '/api/stand', { method: 'POST' })).status).toBe(405)
   })

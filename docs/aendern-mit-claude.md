@@ -13,6 +13,19 @@ Anleitung für Claude. Der Nutzer beschreibt eine Änderung in eigenen Worten, d
 
 Committen nur, wenn der Nutzer es will oder die CLAUDE.md des Projekts es vorsieht. Nie pushen.
 
+## Stände
+
+Im Ordner des Programms. Ohne `--variante` gilt die aktive Variante.
+
+```
+npm run stand -- --projekt <Projektordner> liste
+npm run stand -- --projekt <Projektordner> speichern --name "Küche nach Süden"
+npm run stand -- --projekt <Projektordner> wiederherstellen --stand "Küche nach Süden"
+```
+
+- Vor einem größeren Umbau anbieten, den jetzigen Stand zu speichern.
+- Zum Speichern und Wiederherstellen immer diesen Befehl nehmen, nicht `git commit`, `checkout` oder `reset`: Er nimmt nur die Variante mit und sichert vorher ungespeicherte Änderungen.
+
 ## Richtungen
 
 In `haus.json` gelten Hauskoordinaten. „Osten“ oder „zur Straße“ meint das Grundstück: `lage.drehung` beachten. Bei Drehung 0 zeigt x nach Osten und y nach Norden, bei 90 zeigt x nach Norden. Im Uhrzeigersinn drehen heißt `drehung` verkleinern.

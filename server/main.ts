@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { readArgs, type Args } from './args.ts'
 import { createAppServer, listen } from './http.ts'
 import { ProjectStore } from './load.ts'
+import { States } from './states.ts'
 import { texts } from './texts.ts'
 import { watchProject } from './watch.ts'
 
@@ -16,7 +17,7 @@ try {
 
 const store = new ProjectStore(args.project)
 await store.reload()
-const { server, announce } = createAppServer(store, join(import.meta.dirname, '..', 'dist'))
+const { server, announce } = createAppServer(store, join(import.meta.dirname, '..', 'dist'), new States(store))
 
 watchProject(args.project, async () => {
   await store.reload()

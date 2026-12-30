@@ -24,6 +24,9 @@ export const texts = {
   hint: (message: string) => `Hinweis     ${message}`,
   stairFoot: (id: string, bottom: string, ground: string) =>
     `Außentreppe ${id}: hoehe_von ${bottom}, Gelände am Fuß ${ground} (über Oberkante Erdgeschoss)`,
+  badRequest: 'Die Anfrage ist unvollständig oder falsch aufgebaut.',
+  requestTooLarge: 'Die Anfrage ist zu groß.',
+  unexpected: 'Unerwarteter Fehler. Einzelheiten stehen im Fenster, in dem das Programm läuft.',
   gitCommand: (command: string) => `git ${command} ist nicht vorgesehen.`,
   noGit: 'git ist nicht installiert. Ohne git lassen sich keine Stände speichern.',
   gitFailed: (detail: string) => `git meldet: ${detail}`,

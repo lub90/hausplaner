@@ -1,10 +1,12 @@
 # Threat model
 
-Local tool: reads one confidential house project and shows it in the browser on the same computer.
+Local tool: reads one confidential house project, shows it in the browser on the same computer and saves states of its
+variants with git.
 
 ## Assets
 
 - Project data: plot, neighbours, designs, notes, raw files
+- The project's history: saved states must neither get lost nor mix with other changes
 - Files outside the project folder
 - This public repository: must never contain real project data
 
@@ -19,16 +21,18 @@ Local tool: reads one confidential house project and shows it in the browser on 
 
 - Browser to server (HTTP on 127.0.0.1)
 - Project files to server (validated on load)
-- Server to git (only asks for the path of the push hook)
+- Server to git (path of the push hook; saving, listing, reading and restoring states)
 
 ## Security invariants
 
 1. The server listens on 127.0.0.1 only.
 2. Requests with a foreign Host header are refused; no CORS header is sent.
-3. The HTTP interface is read-only (GET).
+3. Only the POST addresses in `server/requests.ts` write. They demand an `Origin` equal to this server and a JSON body
+   of at most 64 KB. Everything else is GET and changes nothing.
 4. References in project files never lead outside the project, also through links.
 5. Raw project files are not served, only known fields of validated files.
-6. The program never pushes and sets up no remote.
+6. The program never pushes, sets up no remote and rewrites no history: `server/git.ts` runs a fixed list of commands.
+7. A commit by the program holds only the files of one variant, and only in the project's own repository.
 
 ## Attack scenarios
 
@@ -38,6 +42,10 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 |---|---|
 | DNS rebinding | Host check |
 | Foreign page embeds, loads or subscribes to the model | CORP, nosniff, CSP `frame-ancestors`, no CORS, `Sec-Fetch-Site` check |
+| Foreign page saves or restores through a form or script (CSRF) | `Origin` check, JSON only, no CORS (`server/http-states.test.ts`) |
+| Name, variant or state smuggles in git options or other paths | known variants only, full hashes only, checked names, literal paths after `--` (`server/states-*.test.ts`) |
+| Restoring destroys unsaved work | backup commit first; files git ignores stop the restore (`server/states-restore.test.ts`) |
+| Saving sweeps in other changes, or commits into a repository around the project | commit of one folder only; own repository required (`server/states-save.test.ts`, `server/states-command.test.ts`) |
 | Access from the network | binding to 127.0.0.1 |
 | Path traversal to files outside the page | normalised path must stay in `dist/` |
 | Project reference leaves the folder | realpath check |
@@ -50,7 +58,7 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 
 ## Accepted risks
 
-- `server/local-processes`: other programs and users on the same computer can read the model while the
-  server runs. No login, because such programs can usually read the files anyway.
+- `server/local-processes`: other programs and users on the same computer can read the model and use the
+  writing requests while the server runs. No login, because such programs can usually read and change the files anyway.
 - `server/project-author`: whoever can write project files can disturb the display or the server. The files
   come from the user or from Claude Code on their behalf.

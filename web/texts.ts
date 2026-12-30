@@ -17,4 +17,23 @@ export const texts = {
   noWebgl: 'Der Browser kann keine 3D-Ansicht öffnen (WebGL fehlt).',
   estimated: 'Höhe geschätzt',
   unknown: 'Höhe unbekannt',
+  close: 'Schließen',
+  refused: (status: number) => `Das Programm hat die Anfrage abgelehnt (${status}).`,
+  working: 'Einen Moment …',
+  date: (iso: string) => new Date(iso).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }),
+  states: 'Stände',
+  stateName: 'Name des Standes',
+  stateNameHint: 'Name (optional)',
+  save: 'Speichern',
+  saved: (created: boolean, name: string | null) =>
+    created ? `Gespeichert${name ? ` als „${name}“` : ''}.` : name ? `Der letzte Stand heißt jetzt „${name}“.` : 'Seit dem letzten Stand hat sich nichts geändert.',
+  unsaved: 'Es gibt ungespeicherte Änderungen.',
+  noStates: 'Noch kein Stand gespeichert.',
+  unnamed: 'ohne Namen',
+  view: 'Ansehen',
+  restore: 'Wiederherstellen',
+  restored: (changed: boolean, backup: boolean) =>
+    `${changed ? 'Wiederhergestellt.' : 'Dieser Stand ist schon der aktuelle.'}${backup ? ' Deine ungespeicherten Änderungen liegen als eigener Stand in der Liste.' : ''}`,
+  viewing: (state: string) => `Du siehst den alten Stand „${state}“ auf dem heutigen Grundstück.`,
+  backToNow: 'Zurück zum aktuellen Entwurf',
 }
