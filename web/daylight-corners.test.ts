@@ -86,11 +86,13 @@ it('calculates corner shadows once for a house, whatever the light does', async 
   // The ground has no shadows of its own, but the same kind of material: it looks at a white place, with white ones around.
   const { data, width } = map!.image as { data: Uint8Array; width: number }
   expect(data).toContain(128)
+  const { openAt } = cornerCharts(built().group)
   expect(scene.grounds.length).toBeGreaterThan(0)
   for (const { geometry } of scene.grounds) {
     const uv = geometry.getAttribute('uv2')
     for (let i = 0; i < uv.count; i++) {
       const [x, y] = [uv.getX(i) * width, uv.getY(i) * (data.length / width)].map(Math.round) as [number, number]
+      expect([x, y]).toEqual([openAt.x + 1, openAt.y + 1])
       expect([[-1, -1], [0, -1], [-1, 0], [0, 0]].map(([dx, dy]) => data[(y + dy!) * width + x + dx!])).toEqual([255, 255, 255, 255])
     }
   }
