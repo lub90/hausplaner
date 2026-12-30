@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import PDFDocument from 'pdfkit'
 import { livingAreas } from '../kern/living.ts'
 import { floorPlan, type Dimension, type FloorPlan, type PlanOpening, type PlanRoom, type PlanStair } from '../kern/plan.ts'
-import { along, contains, distance, edges, middle, strip, type Vec2 } from '../kern/plane.ts'
+import { along, contains, distance, edges, middle, overlap, strip, textTurn, type Vec2 } from '../kern/plane.ts'
 import type { House } from '../kern/schema.ts'
 import { exact, format } from '../kern/texts.ts'
 import { UserError } from './git.ts'
@@ -115,27 +115,12 @@ class Sheet {
   }
 }
 
-/** Whether two rectangles cover each other: there is no side with one of them before it and the other behind. */
-function overlap(a: Vec2[], b: Vec2[]): boolean {
-  return ![...edges(a), ...edges(b)].some(([p, q]) => {
-    const across = (r: Vec2) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
-    const [one, two] = [a.map(across), b.map(across)]
-    return Math.max(...one) <= Math.min(...two) || Math.max(...two) <= Math.min(...one)
-  })
-}
-
 /** Lying if it fits, else upright; null if neither does. */
 function pageFor({ box }: FloorPlan, scale: Scale): readonly [number, number] | null {
   const wide = ((box.maxX - box.minX) * 1000) / scale + 2 * AROUND
   const high = ((box.maxY - box.minY) * 1000) / scale + 2 * AROUND
   const [long, short] = A3
   return ([[long, short], [short, long]] as const).find(([w, h]) => wide <= w - 2 * MARGIN && high <= h - 2 * MARGIN - BLOCK) ?? null
-}
-
-/** Degrees that turn a text along a→b on paper, always readable from below or from the right. */
-function textTurn([ax, ay]: Vec2, [bx, by]: Vec2): number {
-  const degrees = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI
-  return degrees > 89.9 ? degrees - 180 : degrees <= -90.1 ? degrees + 180 : degrees
 }
 
 type Place = (p: Vec2) => Vec2

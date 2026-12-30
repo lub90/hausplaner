@@ -6,6 +6,10 @@ export class TestElement {
   hidden = false
   disabled = false
   value = ''
+  checked = false
+  onchange: (() => unknown) | null = null
+  clientWidth = 1400
+  clientHeight = 1000
   onclick: (() => unknown) | null = null
   readonly attributes = new Map<string, string>()
   readonly listeners = new Map<string, (event: unknown) => unknown>()
@@ -45,6 +49,7 @@ export class TestElement {
     if (on) this.attributes.set(name, '')
     else this.attributes.delete(name)
   }
+  setPointerCapture() {}
   addEventListener(name: string, listener: (event: unknown) => unknown) {
     this.listeners.set(name, listener)
   }
@@ -62,4 +67,4 @@ export class TestElement {
   }
 }
 
-export const testDocument = { createElement: (tag: string) => new TestElement(tag) }
+export const testDocument = { createElement: (tag: string) => new TestElement(tag), createElementNS: (_: string, tag: string) => new TestElement(tag) }
