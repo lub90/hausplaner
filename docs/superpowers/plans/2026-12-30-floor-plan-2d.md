@@ -32,7 +32,7 @@ shapes in pixels (pure), `web/planview.ts` puts them on the page as SVG and hand
 interface Span { from: Vec2; to: Vec2; length: number }
 clearSpans(house, storey): Span[]                                    // wall to wall, both directions, one per section
 heightSpans(house, storey, heights: FloorPlan['heights']): (Span & { height: number })[]
-furnitureGaps(house, storey, id): Record<'front'|'right'|'back'|'left', Span | null>
+furnitureGaps(house, storey): (id: string) => Record<'front'|'right'|'back'|'left', Span | null>
 ```
 
 - [ ] Tests: test house 9.40 and 7.40; L-shape gives four sections; opening in a wall does not let a span through; open rooms
