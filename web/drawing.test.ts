@@ -139,6 +139,7 @@ describe('drawing', () => {
       return drawPlan(m, { scale: 100, x: 10 - x * 100, y: 900 }, { ...options, size: [20, 1000] }).hidden
     }
     expect(strip20(2.5)).toBe(0)
+    expect(strip20(2.5, (raw) => { raw.geschosse[0]!.moebel = [furniture('Schrank', [7, 4])] })).toBe(0)
     const [deep] = model().clear.filter((s) => Math.abs(s.from[0] - s.to[0]) < 0.01)
     expect(strip20(deep!.from[0])).toBe(1)
     expect(strip20(9.85, (raw) => { raw.geschosse[0]!.oeffnungen = [{ id: 'f', wand: 'eg-o', art: 'fenster', abstand: 3, breite: 1, hoehe: 1.2, bruestung: 0.9 }] })).toBe(1)

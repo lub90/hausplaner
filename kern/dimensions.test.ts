@@ -76,13 +76,19 @@ describe('clear dimensions', () => {
     const house = build((raw) => raw.geschosse[0]!.waende!.push(wall('kamin', [4.5, 4], [5.5, 4], 1)))
     expect(lengths(clearSpans(house, eg(house)))).toEqual([3.2, 3.2, 4.2, 4.2, 7.4, 7.4, 9.4, 9.4])
   })
-  it('ends at walls only, not where the storey is open', () => {
-    const house = build((raw) => { raw.geschosse[0]!.waende = raw.geschosse[0]!.waende!.filter((w) => w.id !== 'eg-n') })
-    expect(lengths(clearSpans(house, eg(house)))).toEqual([9.4])
+  it.each([['eg-n', 9.4], ['eg-s', 9.4], ['eg-o', 7.4], ['eg-w', 7.4]])('ends at walls only, not where the storey is open: without %s', (id, left) => {
+    const house = build((raw) => Object.assign(raw.geschosse[0]!, { waende: raw.geschosse[0]!.waende!.filter((w) => w.id !== id), oeffnungen: [] }))
+    expect(lengths(clearSpans(house, eg(house)))).toEqual([left])
   })
-  it('ends at walls on the other side too', () => {
-    const house = build((raw) => Object.assign(raw.geschosse[0]!, { waende: raw.geschosse[0]!.waende!.filter((w) => w.id !== 'eg-s'), oeffnungen: [] }))
-    expect(lengths(clearSpans(house, eg(house)))).toEqual([9.4])
+  it('gives nothing between a wall and an open side, whichever comes first', () => {
+    for (const degrees of [0, 90, 180, 270]) {
+      const house = build((raw) => {
+        const storey = raw.geschosse[0]!
+        // One long wall in the middle of an open storey.
+        Object.assign(storey, { umriss: storey.umriss.map((p) => turned(p, degrees)), oeffnungen: [], waende: [wall('mitte', turned([0, 4], degrees), turned([10, 4], degrees))] })
+      })
+      expect(clearSpans(house, eg(house))).toEqual([])
+    }
   })
   it('stands clear of the walls beside it and keeps narrow niches', () => {
     const house = build((raw) => raw.geschosse[0]!.waende!.push(wall('vorsatz', [0.15, 7.4], [9.85, 7.4])))
@@ -197,7 +203,9 @@ describe('distances of furniture', () => {
   it('does not see what it stands on, nor what stands on it', () => {
     const both = [table('x', [3, 2]), table('lampe', [3, 2], { unterkante: 0.75, breite: 0.3, tiefe: 0.3, hoehe: 0.3 })]
     expect(gaps(both, 'lampe')).toEqual({ front: 1.55, right: 6.55, back: 5.55, left: 2.55 })
-    expect(gaps(both)).toEqual({ front: 1.4, right: 6.2, back: 5.4, left: 2.2 })
+    // Also when it is wider than what it stands on.
+    const plate = table('platte', [3, 2], { unterkante: 0.75, breite: 1.4, tiefe: 1, hoehe: 0.05 })
+    expect(gaps([table('x', [3, 2]), plate])).toEqual({ front: 1.4, right: 6.2, back: 5.4, left: 2.2 })
   })
   it('sees long things whose middle lies behind the side or beyond something nearer', () => {
     // At 135° its middle lies beside the table; its near face crosses x = 3.5 at 2.7 − 0.1 √2.
