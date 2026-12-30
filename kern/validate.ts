@@ -172,7 +172,7 @@ function checkHouse(house: House): string[] {
 
   errors.push(...checkRoof(house))
   // Opening heights depend on sound storeys and roof.
-  if (errors.length === 0) for (const level of levels(house)) errors.push(...checkOpenings(house, level))
+  if (errors.length === 0) for (const level of levels(house)) for (const error of checkOpenings(house, level)) errors.push(error)
   return errors
 }
 
@@ -250,6 +250,7 @@ function checkRoofParts(house: House): string[] {
 }
 
 function checkOpenings(house: House, storey: Level): string[] {
+  if (!storey.oeffnungen.length) return []
   const errors: string[] = []
   const walls = openableWalls(house, storey)
   storey.oeffnungen.forEach((o, i) => {
@@ -271,6 +272,7 @@ function checkOpenings(house: House, storey: Level): string[] {
         other.bruestung < o.bruestung + o.hoehe - EPS
       ) {
         errors.push(texts.openingsOverlap(o.id, other.id))
+        break
       }
     }
   })

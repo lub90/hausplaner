@@ -87,6 +87,15 @@ it('lets no light in beside a dormer, only through its window', () => {
   expect(attic([{ id: 'blick', wand: 'gaube', art: 'fenster', abstand: 1, breite: 2, hoehe: 0.5, bruestung: 1.7 }])).toBeGreaterThan(0.1)
 })
 
+it('finds no gap beside a dormer that rises from the outer wall', () => {
+  const [, attic] = inside((h) => {
+    Object.assign(h.geschosse[0], { oeffnungen: [], treppen: [] })
+    h.dach.gauben = [{ ...dormer, zurueck: 0 }]
+  })
+  expect(attic!.length).toBeGreaterThan(300)
+  expect(Math.max(...attic!)).toBe(0)
+})
+
 it('draws a neighbour from its model, without its furniture', () => {
   const raw: any = testHouse()
   raw.lage.bezugspunkt = [20, 0]

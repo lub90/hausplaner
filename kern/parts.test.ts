@@ -53,6 +53,21 @@ describe('stair with a landing', () => {
     const h = world(turned, (r) => (r.geschosse[0].treppen[0].podeste[0].steigungen = 4)).house!
     expect(stairRuns(h).map((s) => s.top)).toEqual([expect.closeTo(2), expect.closeTo(3)])
   })
+  it('goes on evenly over a second landing', () => {
+    // 4 steps along x, 4 along y, 8 back: 0.75 m, 0.75 m and 1.5 m high.
+    const w = world((h) => (h.geschosse[0].treppen = [{
+      id: 'treppe', von: [2, 2], bis: [4, 2], breite: 1, steigungen: 4, nach: 'dg',
+      podeste: [
+        { umriss: [[4, 1.5], [5, 1.5], [5, 2.5], [4, 2.5]], von: [4.5, 2.5], bis: [4.5, 4.5], steigungen: 4 },
+        { umriss: [[4, 4.5], [5, 4.5], [5, 5.5], [4, 5.5]], von: [4, 5], bis: [2, 5], steigungen: 8 },
+      ],
+    }]))
+    expect(stairRuns(w.house!).map((s) => [s.bottom, s.top])).toEqual([[0, 0.75], [0.75, 1.5], [1.5, 3]].map((p) => p.map((v) => expect.closeTo(v))))
+    expect(landings(w.house!).map((l) => l.height)).toEqual([expect.closeTo(0.75), expect.closeTo(1.5)])
+    const up = walk(w, { x: 1.4, y: 2, feet: 100 }, [4.5, 2], [4.5, 5], [1.4, 5])
+    expect(up).toEqual(near(1.4, 5, 103))
+    expect(walk(w, up, [4.5, 5], [4.5, 2], [1.4, 2])).toEqual(near(1.4, 2, 100))
+  })
   it('leaves one hole around everything in the slab above', () => {
     const [hole, ...more] = slabs(world(turned).house!)[1]!.holes
     expect(more).toEqual([])

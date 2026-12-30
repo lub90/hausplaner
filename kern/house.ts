@@ -63,6 +63,8 @@ export interface WallShape {
   top: Vec2[]
   /** Lower edge of parts that stand on the roof instead of the floor. */
   bottom?: Vec2[]
+  /** Front of a dormer. */
+  front?: true
   openings: Opening[]
 }
 
@@ -81,14 +83,17 @@ function cornerExtension(storey: Level, wall: Wall, end: Vec2): number {
 
 const openingsIn = (level: Level, wall: string) => level.oeffnungen.filter((o) => o.wand === wall)
 
+/** Cheeks beside a front in the outer wall start this far inside it, so that no face lies in another. */
+const IN_WALL = 0.02
+
 /** Fronts and cheeks of the dormers. The front has the id of its dormer and can carry openings. */
 function dormerWalls(house: House): WallShape[] {
   const storey = house.geschosse.find((g) => g.id === house.dach?.geschoss)
   const roof = mainUnderside(house)
   if (!storey || !roof) return []
-  // A dormer without distance rises from the outer wall itself.
-  return dormers(house).filter((d) => d.front > 0).flatMap((d) => {
-    const inner = d.front + d.wall
+  return dormers(house).flatMap((d) => {
+    // Without distance the outer wall itself rises and is the front.
+    const inner = d.front > 0 ? d.front + d.wall : IN_WALL
     const height = d.ceiling - storey.hoehe_ok
     const part = (id: string, von: Vec2, bis: Vec2): WallShape => {
       const length = distance(von, bis)
@@ -96,40 +101,39 @@ function dormerWalls(house: House): WallShape[] {
       return { storey, wall, length, before: 0, after: 0, top: [[0, height], [length, height]], openings: openingsIn(storey, id) }
     }
     const under = (p: Vec2) => roof(p) - storey.hoehe_ok
-    const front = part(d.id, d.at(d.from, d.front + d.wall / 2), d.at(d.to, d.front + d.wall / 2))
+    const front: WallShape = { ...part(d.id, d.at(d.from, d.front + d.wall / 2), d.at(d.to, d.front + d.wall / 2)), front: true }
     // Up to its outer face the front stands on the roof.
     const foot = under(d.at(d.from, d.front))
     if (!d.toFloor) front.bottom = [[0, foot], [front.length, foot]]
     const cheeks = ([['a', d.from + d.wall / 2], ['b', d.to - d.wall / 2]] as const).map(([end, u]) => {
       const cheek = part(`${d.id}-${end}`, d.at(u, inner), d.at(u, d.back))
       // It ends in a point where the main roof is as high as the dormer.
-      return { ...cheek, top: [[0, height]] as Vec2[], bottom: [[0, under(cheek.wall.von)], [cheek.length, height]] as Vec2[] }
+      return { ...cheek, openings: [], top: [[0, height]] as Vec2[], bottom: [[0, under(cheek.wall.von)], [cheek.length, height]] as Vec2[] }
     })
-    return [front, ...cheeks]
+    return d.front > 0 ? [front, ...cheeks] : cheeks
   })
 }
 
 /** Walls that can carry openings: those of the level and the fronts of its dormers. */
 export function openableWalls(house: House, level: Level): WallShape[] {
-  const fronts = house.dach?.gauben.map((g) => g.id) ?? []
-  return wallShapes(house).filter((w) => w.storey === level && (level.waende.includes(w.wall) || fronts.includes(w.wall.id)))
+  const raised = level.id === house.dach?.geschoss ? dormerWalls(house).filter((w) => w.front) : []
+  return [...standing(house, level), ...raised]
 }
 
-export function wallShapes(house: House): WallShape[] {
-  const own = levels(house).flatMap((storey) =>
-    storey.waende.map((wall) => {
-      const length = distance(wall.von, wall.bis)
-      const before = cornerExtension(storey, wall, wall.von)
-      const after = cornerExtension(storey, wall, wall.bis)
-      const start = along(wall.von, wall.bis, -before / length)
-      const end = along(wall.von, wall.bis, 1 + after / length)
-      const full = length + before + after
-      const top = wallProfile(house, storey, start, end).map(([t, height]): Vec2 => [t * full - before, height])
-      return { storey, wall, length, before, after, top, openings: openingsIn(storey, wall.id) }
-    }),
-  )
-  return [...own, ...dormerWalls(house)]
-}
+/** The walls of one level that stand on its floor. */
+const standing = (house: House, level: Level): WallShape[] =>
+  level.waende.map((wall) => {
+    const length = distance(wall.von, wall.bis)
+    const before = cornerExtension(level, wall, wall.von)
+    const after = cornerExtension(level, wall, wall.bis)
+    const start = along(wall.von, wall.bis, -before / length)
+    const end = along(wall.von, wall.bis, 1 + after / length)
+    const full = length + before + after
+    const top = wallProfile(house, level, start, end).map(([t, height]): Vec2 => [t * full - before, height])
+    return { storey: level, wall, length, before, after, top, openings: openingsIn(level, wall.id) }
+  })
+
+export const wallShapes = (house: House): WallShape[] => [...levels(house).flatMap((level) => standing(house, level)), ...dormerWalls(house)]
 
 /** Wall face as [along, up]: openings that reach the floor notch the outline, the others are holes. */
 export function wallFace({ length, before, after, top, bottom, openings }: WallShape): { outline: Vec2[]; holes: Vec2[][] } {
