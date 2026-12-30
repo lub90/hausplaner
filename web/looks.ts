@@ -77,6 +77,8 @@ export class Looks {
           material.map = map
           material.color.set(0xffffff)
           material.needsUpdate = true
+          // Not gone, only made anew: three.js keeps a copy for the shadow, which knows nothing of the image yet.
+          material.dispose()
           this.#onImage()
         },
         // The plain colour stays.

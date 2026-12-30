@@ -61,8 +61,12 @@ it('says when an image has changed a material, because its shadow changes too', 
   const seen: (THREE.Texture | null)[] = []
   const { material } = new Looks(surroundings(), { wiese: '/w' }, new TextureStore(), () => seen.push(material.map)).dress({ textur: 'wiese' }, 0)
   expect(seen).toEqual([])
+  // three.js keeps a copy for the shadow, made without the image; only freeing the material drops it.
+  let freed = 0
+  material.addEventListener('dispose', () => freed++)
   await vi.waitFor(() => expect(seen).toHaveLength(1))
   expect(seen[0]).toBeInstanceOf(THREE.Texture)
+  expect(freed).toBe(1)
 })
 
 it('keeps the plain colour when the image is missing or broken', async () => {
