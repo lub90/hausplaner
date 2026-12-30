@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { openableWalls, wallProfile } from './house.ts'
+import { flights, levels, openableWalls, wallProfile } from './house.ts'
 import { along, bounds, distance, isRectangle, signedArea, type Vec2 } from './plane.ts'
 import {
   houseSchema,
@@ -84,6 +84,7 @@ function checkHouse(house: House): string[] {
     ...storeys.flatMap((g) => [g, ...g.waende, ...g.oeffnungen, ...g.raeume, ...g.treppen]),
     ...house.bodenaufbauten,
     ...house.aussen.terrassen,
+    ...house.aussen.nebengebaeude.flatMap((b) => [b, ...b.waende, ...b.oeffnungen, ...b.stuetzen]),
     ...house.aussen.treppen,
     ...(house.dach ? [house.dach, ...house.dach.gauben] : []),
   ].map((part) => part.id)
@@ -92,10 +93,6 @@ function checkHouse(house: House): string[] {
   storeys.forEach((storey, i) => {
     const below = storeys[i - 1]
     if (below && storey.hoehe_ok - storey.deckenstaerke <= below.hoehe_ok) errors.push(texts.storeysNotAscending(storey.id))
-    if (!hasArea(storey.umriss)) errors.push(texts.noArea(storey.id))
-    for (const wall of storey.waende) {
-      if (distance(wall.von, wall.bis) < EPS) errors.push(texts.wallWithoutLength(wall.id))
-    }
     for (const room of storey.raeume) {
       if (!hasArea(room.umriss)) errors.push(texts.noArea(room.id))
       if (room.bodenaufbau && !house.bodenaufbauten.some((b) => b.id === room.bodenaufbau)) {
@@ -103,12 +100,19 @@ function checkHouse(house: House): string[] {
       }
     }
     for (const stair of storey.treppen) {
-      if (distance(stair.von, stair.bis) < EPS) errors.push(texts.stairWithoutLength(stair.id))
+      if (flights(stair).some((f) => distance(f.von, f.bis) < EPS)) errors.push(texts.stairWithoutLength(stair.id))
+      if (stair.podeste.some((p) => !hasArea(p.umriss))) errors.push(texts.noArea(stair.id))
       const target = storeys.find((g) => g.id === stair.nach)
       if (!target) errors.push(texts.unknownStorey(stair.id, stair.nach))
       else if (target.hoehe_ok <= storey.hoehe_ok) errors.push(texts.stairNotUp(stair.id))
     }
   })
+  for (const level of levels(house)) {
+    if (!hasArea(level.umriss)) errors.push(texts.noArea(level.id))
+    for (const wall of level.waende) {
+      if (distance(wall.von, wall.bis) < EPS) errors.push(texts.wallWithoutLength(wall.id))
+    }
+  }
   for (const terrace of house.aussen.terrassen) if (!hasArea(terrace.umriss)) errors.push(texts.noArea(terrace.id))
   for (const stair of house.aussen.treppen) {
     if (distance(stair.von, stair.bis) < EPS) errors.push(texts.stairWithoutLength(stair.id))
@@ -116,7 +120,7 @@ function checkHouse(house: House): string[] {
 
   errors.push(...checkRoof(house))
   // Opening heights depend on sound storeys and roof.
-  if (errors.length === 0) for (const storey of storeys) errors.push(...checkOpenings(house, storey))
+  if (errors.length === 0) for (const level of levels(house)) errors.push(...checkOpenings(house, level))
   return errors
 }
 

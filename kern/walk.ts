@@ -1,11 +1,14 @@
-import { houseToWorld, slabs, stairRuns, wallShapes, worldToHouse, type StairRun } from './house.ts'
+import { houseToWorld, landings, platforms, slabs, stairRuns, wallShapes, worldToHouse, type StairRun } from './house.ts'
 import { along, closestOnOutline, closestParameter, contains, distance, distanceToOutline, middle, strip, type Vec2 } from './plane.ts'
 import type { House, Plot } from './schema.ts'
+import { roofUnderside } from './roof.ts'
 import { createTerrain, type Terrain } from './terrain.ts'
 
 /** Highest edge a walker climbs without stairs. */
 const STEP = 0.6
 const BODY = 1.7
+/** Lowest place under a roof where someone still walks, bent over. */
+const CROUCH = 1
 const RADIUS = 0.22
 const MOVE = 0.1
 const UNKNOWN_HEIGHT = 3
@@ -44,6 +47,8 @@ export interface World {
   pits: { outline: Vec2[]; below: number }[]
   blocked(at: Position): boolean
   move(from: Position, by: Vec2): Position
+  /** Height of the roof above the head, Infinity without one. Above sea level. */
+  ceiling(at: Position): number
   /** Same place, on the floor closest to the feet. */
   settle(at: Position): Position
 }
@@ -59,9 +64,13 @@ export function createWorld(plot: Plot, house: House | null): World {
 
   const zero = house?.lage.ok_eg_nn ?? 0
   const floors = house ? slabs(house) : []
-  const terraces = house?.aussen.terrassen ?? []
+  const terraces = house ? platforms(house) : []
+  const outbuildings = house?.aussen.nebengebaeude ?? []
+  const rests = house ? landings(house) : []
+  const roof = house && roofUnderside(house)
   const stairs = house ? stairRuns(house).map((run) => ({ run, outline: strip(run.von, run.bis, run.width) })) : []
-  const walls = house ? wallShapes(house) : []
+  // Parts that stand on the roof are above the way; the head room counts there.
+  const walls = house ? wallShapes(house).filter((w) => !w.bottom) : []
   const toHouse = (p: Vec2): Vec2 => (house ? worldToHouse(house.lage, p) : p)
   const toWorld = (outline: Vec2[]) => outline.map((p) => houseToWorld(house!.lage, p))
 
@@ -100,6 +109,7 @@ export function createWorld(plot: Plot, house: House | null): World {
         .filter((f) => contains(f.outline, local) && !f.holes.some((hole) => contains(hole, local)))
         .map((f) => zero + f.top),
       ...terraces.filter((t) => contains(t.umriss, local)).map((t) => zero + t.hoehe_ok),
+      ...rests.filter((r) => contains(r.outline, local)).map((r) => zero + r.height),
       ...stairs.filter((s) => contains(s.outline, local)).map((s) => zero + stairHeight(s.run, local)),
     ]
   }
@@ -130,6 +140,23 @@ export function createWorld(plot: Plot, house: House | null): World {
     })
   }
 
+  function ceiling({ x, y, feet }: Position): number {
+    const top = floors.at(-1)
+    const local = toHouse([x, y])
+    if (!top || !roof || feet < zero + top.top - STEP || !contains(top.outline, local)) return Infinity
+    return zero + roof(local)
+  }
+
+  function outbuildingBlocks(local: Vec2, feet: number): boolean {
+    return outbuildings.some((b) => {
+      const [floor, under] = [zero + b.hoehe_ok, zero + b.hoehe_ok + b.hoehe]
+      const roofInTheWay = under < feet + BODY && under + b.dachstaerke > feet + STEP && contains(b.umriss, local)
+      const reach = (width: number) => width / 2 + RADIUS
+      const beside = under > feet + STEP && floor < feet + BODY
+      return roofInTheWay || (beside && b.stuetzen.some((p) => distance(p.ort, local) < reach(p.breite)))
+    })
+  }
+
   function blocked({ x, y, feet }: Position): boolean {
     const p: Vec2 = [x, y]
     const local = toHouse(p)
@@ -151,7 +178,8 @@ export function createWorld(plot: Plot, house: House | null): World {
       // Unless a stair runs up here.
       if (!stairs.some((s) => contains(s.outline, local))) return true
     }
-    return wallBlocks(local, feet)
+    if (ceiling({ x, y, feet }) < feet + CROUCH) return true
+    return outbuildingBlocks(local, feet) || wallBlocks(local, feet)
   }
 
   function step(from: Position, by: Vec2): Position {
@@ -176,6 +204,7 @@ export function createWorld(plot: Plot, house: House | null): World {
     neighbours,
     pits: pits.map((pit) => ({ outline: toWorld(pit.local), below: pit.below })),
     blocked,
+    ceiling,
     move(from, by) {
       const parts = Math.max(1, Math.ceil(Math.hypot(...by) / MOVE))
       let at = from

@@ -1,4 +1,4 @@
-import { along, distance, strip, type Vec2 } from './plane.ts'
+import { along, bounds, distance, strip, type Vec2 } from './plane.ts'
 import { dormers, mainUnderside, roofProfile, roofUnderside } from './roof.ts'
 import type { House, Level, Opening, Outbuilding, Storey, Wall } from './schema.ts'
 
@@ -162,7 +162,7 @@ export function slabs(house: House): Slab[] {
     storey,
     outline: storey.umriss,
     holes: house.geschosse.flatMap((below) =>
-      below.treppen.filter((t) => t.nach === storey.id).map((t) => strip(t.von, t.bis, t.breite)),
+      below.treppen.filter((t) => t.nach === storey.id).map(stairwell),
     ),
     top: storey.hoehe_ok,
     bottom: storey.hoehe_ok - storey.deckenstaerke,
@@ -180,18 +180,40 @@ export interface StairRun {
   outside: boolean
 }
 
+type StoreyStair = Storey['treppen'][number]
+
+/** All flights of a stair between two storeys, from the bottom up. */
+export const flights = (stair: StoreyStair) => [stair, ...stair.podeste].map(({ von, bis, steigungen }) => ({ von, bis, steigungen }))
+
+/** The whole area of a stair: for one with landings the rectangle around everything, along the first flight. */
+export function stairwell(stair: StoreyStair): Vec2[] {
+  if (!stair.podeste.length) return strip(stair.von, stair.bis, stair.breite)
+  const length = distance(stair.von, stair.bis)
+  const [ux, uy] = [(stair.bis[0] - stair.von[0]) / length, (stair.bis[1] - stair.von[1]) / length]
+  const points = [...flights(stair).flatMap((f) => strip(f.von, f.bis, stair.breite)), ...stair.podeste.flatMap((p) => p.umriss)]
+  const box = bounds(points.map(([x, y]) => [x * ux + y * uy, y * ux - x * uy]))
+  const corners: Vec2[] = [[box.minX, box.minY], [box.maxX, box.minY], [box.maxX, box.maxY], [box.minX, box.maxY]]
+  return corners.map(([s, t]) => [s * ux - t * uy, s * uy + t * ux])
+}
+
+/** Height after the given number of steps. */
+function stairLevel(house: House, storey: Storey, stair: StoreyStair, steps: number): number {
+  const all = flights(stair).reduce((sum, f) => sum + f.steigungen, 0)
+  const top = house.geschosse.find((g) => g.id === stair.nach)!.hoehe_ok
+  return storey.hoehe_ok + ((top - storey.hoehe_ok) * steps) / all
+}
+
+/** One entry for each flight. */
 export function stairRuns(house: House): StairRun[] {
   const inside = house.geschosse.flatMap((storey) =>
-    storey.treppen.map((t) => ({
-      id: t.id,
-      von: t.von,
-      bis: t.bis,
-      width: t.breite,
-      steps: t.steigungen,
-      bottom: storey.hoehe_ok,
-      top: house.geschosse.find((g) => g.id === t.nach)!.hoehe_ok,
-      outside: false,
-    })),
+    storey.treppen.flatMap((t) => {
+      let climbed = 0
+      return flights(t).map(({ von, bis, steigungen }): StairRun => {
+        const bottom = stairLevel(house, storey, t, climbed)
+        climbed += steigungen
+        return { id: t.id, von, bis, width: t.breite, steps: steigungen, bottom, top: stairLevel(house, storey, t, climbed), outside: false }
+      })
+    }),
   )
   const outside = house.aussen.treppen.map((t) => ({
     id: t.id,
@@ -205,3 +227,19 @@ export function stairRuns(house: House): StairRun[] {
   }))
   return [...inside, ...outside]
 }
+
+export function landings(house: House): { outline: Vec2[]; height: number }[] {
+  return house.geschosse.flatMap((storey) =>
+    storey.treppen.flatMap((t) => {
+      let climbed = t.steigungen
+      return t.podeste.map((p) => {
+        const height = stairLevel(house, storey, t, climbed)
+        climbed += p.steigungen
+        return { outline: p.umriss, height }
+      })
+    }),
+  )
+}
+
+/** Paved places outside with solid ground below: terraces, then the floors of outbuildings. */
+export const platforms = (house: House) => [...house.aussen.terrassen, ...house.aussen.nebengebaeude]

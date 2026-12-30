@@ -48,6 +48,8 @@ export const texts = {
   roomInWall: (room: string, wall: string) => `Raum „${room}“ ragt in die Wand „${wall}“.`,
   doorStep: (door: string, difference: number) =>
     `Tür „${door}“: Draußen liegt der Boden ${format(Math.abs(difference))} m ${difference < 0 ? 'unter' : 'über'} dem Fußboden.`,
+  windowInSoil: (window: string, depth: number) =>
+    `Fenster „${window}“: Die Unterkante liegt ${format(depth)} m unter dem Gelände oder der Terrasse davor.`,
   stairFoot: (stair: string, gap: number) =>
     `Außentreppe „${stair}“ beginnt ${format(Math.abs(gap))} m ${gap < 0 ? 'unter' : 'über'} dem Gelände.`,
   terrainInLine: 'Die Höhenpunkte liegen auf einer Linie und ergeben kein Gelände.',
