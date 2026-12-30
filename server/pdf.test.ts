@@ -253,6 +253,15 @@ describe('drawing', () => {
     const [upper] = above.places.filter((p) => p.text === 'lichte Höhe 2 m').sort((a, b) => a.y - b.y)
     expect(upper!.x).toBeGreaterThan(paper(5, 0)[0])
   })
+  it('names the lines around dormers without texts over each other', async () => {
+    const dormer = { seite: 'klein', breite: 2.4, zurueck: 0.5, hoehe: 2.2, wandstaerke: 0.2 }
+    const page = (await draw(100, (h) => {
+      Object.assign(h.dach, { kniestock: 0, neigung: 40, gauben: [{ ...dormer, id: 'g1', abstand: 1 }, { ...dormer, id: 'g2', abstand: 6 }] })
+      h.geschosse[1].raeume = [{ id: 'oben', name: 'Zimmer', umriss: [[0.3, 0.3], [9.7, 0.3], [9.7, 7.7], [0.3, 7.7]] }]
+    })).pages[1]!
+    expect(collisions(page, /./)).toEqual([])
+    for (const height of [1, 2]) expect(page.texts.filter((t) => t === `lichte Höhe ${height} m`).length).toBeGreaterThanOrEqual(2)
+  })
   it('leaves walls below the cut white', async () => {
     const page = (await draw(100, (h) => (h.dach.kniestock = 0.5))).pages[1]!
     // 1 m high 0.866 m from the eaves: only the gable walls between are cut.
