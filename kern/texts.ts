@@ -48,6 +48,13 @@ export const texts = {
     layers: 'Schichten', form: 'Form', slope: 'Neigung', ridge: 'Firstrichtung', kneeWall: 'Kniestock', overhang: 'Überstand',
     covering: 'Deckung', from: 'Höhe unten', to: 'Höhe oben',
   },
+  noHead: 'Die Kopfdaten fehlen oder sind unvollständig. Sie stehen am Anfang der Datei zwischen zwei Zeilen „---“.',
+  headAt: (line: number) => `Die Kopfdaten sind in Zeile ${line} nicht lesbar.`,
+  headAlias: 'Verweise (& und *) sind in den Kopfdaten nicht erlaubt.',
+  noteId: 'Erlaubt sind Buchstaben, Ziffern, Unterstrich und Bindestrich.',
+  pointVariant: (id: string, variant: string) => `Punkt ${id}: Die Variante „${variant}“ gibt es nicht.`,
+  talkVariant: (file: string, variant: string) => `${file}: Die Variante „${variant}“ gibt es nicht.`,
+  talkPoint: (file: string, id: string) => `${file}: Den Punkt „${id}“ gibt es nicht.`,
   terrainInLine: 'Die Höhenpunkte liegen auf einer Linie und ergeben kein Gelände.',
 }
 

@@ -3,7 +3,7 @@ import { z } from 'zod'
 // Keys are German because they are the project's file format (docs/projektformat.md).
 
 // The limits catch slips such as map coordinates among local ones; without them one typo can freeze the view.
-const place = z.number().min(-1000).max(1000)
+export const place = z.number().min(-1000).max(1000)
 const altitude = z.number().min(-500).max(9000)
 const level = z.number().min(-100).max(100)
 const size = z.number().positive().max(100)
