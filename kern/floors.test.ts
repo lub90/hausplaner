@@ -94,6 +94,7 @@ describe('hints', () => {
     expect(report([layer('Estrich', 0.1), slab(0.2004)])).toEqual([])
     expect(report([layer('Estrich', 0.1), slab(0.201)])).toHaveLength(1)
     expect(report([layer('Estrich', 0.1), slab(0.2), layer('Dämmung', 0.1)])).toEqual([])
+    expect(report([layer('Estrich', 0.1), slab(0.25), layer('Dämmung', 0.1)])).toEqual([expect.stringMatching(/0,35 m/)])
   })
   it('count down to the last marked layer, and all layers without a mark', () => {
     expect(report([layer('Estrich', 0.1), layer('Aufbeton', 0.1, true), slab(0.15)])).toEqual([expect.stringMatching(/^Dachgeschoss: .*0,35 m/)])
