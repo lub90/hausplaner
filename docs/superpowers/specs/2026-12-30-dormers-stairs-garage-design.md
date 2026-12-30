@@ -8,7 +8,7 @@ Many houses have dormers, stairs with two flights, a garage and a basement. Walk
 feel like a person 1.70 m tall, with believable proportions.
 
 - Goals: draw these parts, walk through them, see where the clear height reaches 1 m and 2 m.
-- Non-goals: area calculation (#8), gates and door leaves that move, window wells, sloped driveways, pitched dormer roofs.
+- Non-goals: gates and door leaves that move, window wells, sloped driveways, pitched dormer roofs.
 - Anti-goals: a house or its measures in the code; lines or heights that are drawn but not calculated.
 
 ## Approaches
@@ -46,6 +46,20 @@ feel like a person 1.70 m tall, with believable proportions.
 - 80 degrees horizontally, but vertically at least 45 and at most 75 degrees. Before: always 70 degrees vertically, which is
   102 horizontally on a wide screen (stretched) and under 50 on a narrow one (cramped).
 - Door frames are 4 cm wide instead of 6, so a door of 0.885 m leaves about 0.80 m.
+
+## Together with #4 to #12
+
+- Living area: inside a dormer the clear height reaches its ceiling, between its walls. A front that stands on the floor
+  takes floor area, one on the roof does not. All flights and landings of a stair are left out.
+- Floor plan: one drawing for each flight, landings as outlines. Fronts and cheeks of dormers are drawn as walls where the
+  roof below them is lower than the cut at 1 m, else dashed. Lines of clear height follow the dormers. Outbuildings are not drawn.
+- Comparison and visits know dormers, landings, outbuildings, their walls, openings and posts.
+- Rules: outbuildings count in `grundflaeche_mit_terrassen` and `grz_mit_terrassen` and are a part of their own
+  (`nebengebaeude`). Outbuildings and dormers that rise far above the ground are named when they may need a free area of their
+  own; the result is then unclear if the space there is too small. `grenzabstand` and `grz_haus` stay values of the house alone.
+- Light: undersides of roofs and floors of outbuildings are cut at walls like those of the house. The lines of clear height
+  are marks and take no part in the light.
+- A dormer with `zurueck` 0 has cheeks too; they were missing before.
 
 ## Checked by hand, not by tests
 

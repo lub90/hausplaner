@@ -1,23 +1,34 @@
 import * as THREE from 'three'
 import { placeName } from '../kern/place.ts'
-import { bounds } from '../kern/plane.ts'
-import { createWorld, startPose, type Position, type World } from '../kern/walk.ts'
+import { createWorld, startPose, type Pose, type Position, type World } from '../kern/walk.ts'
+import type { Location } from '../kern/notes.ts'
+import { placeHere, visit } from '../kern/visit.ts'
 import type { Plot } from '../kern/schema.ts'
 import type { AppState } from '../server/load.ts'
+import { comparePanel } from './compare.ts'
 import { Controls, stride } from './controls.ts'
+import { Daylight, type Progress } from './daylight.ts'
+import { button, byId } from './dom.ts'
 import { Looks, TextureStore } from './looks.ts'
-import { buildScene, disposeScene, toView, type Drawing } from './scene.ts'
+import { Panels } from './panels.ts'
+import { pointsPanel, talksPanel } from './points.ts'
+import { areasPanel } from './areas.ts'
+import { floorsPanel } from './floors.ts'
+import { firstChoice, lightPanel, positionFor } from './light.ts'
+import { plansPanel } from './plans.ts'
+import { rulesPanel } from './rules.ts'
+import { buildScene, disposeScene, toView, type Built } from './scene.ts'
+import { statesPanel, type ViewedState } from './states.ts'
 import { texts } from './texts.ts'
 import { eyeHeight, verticalAngle } from './view.ts'
 
-const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const canvas = byId<HTMLCanvasElement>('view')
 const variantList = byId<HTMLSelectElement>('variant')
 const heights = byId<HTMLInputElement>('heights')
 const entrance = byId<HTMLButtonElement>('entrance')
 
 byId('variant-label').textContent = texts.variant
-byId('heights-label').textContent = texts.heights
+byId('heights-label').textContent = texts.heightLines
 byId('help').textContent = texts.help
 byId('place').textContent = texts.loading
 entrance.textContent = texts.entrance
@@ -26,10 +37,14 @@ let state: AppState | null = null
 let connected = true
 let drawingError: string | null = null
 let chosen: string | null = null
+/** An old state shown instead of the current one. */
+let viewed: ViewedState | null = null
 let world: World | null = null
-let shown: Drawing | null = null
+let shown: Built | null = null
 const textures = new TextureStore()
 let at: Position | null = null
+/** Where the viewer last went on their own. Another house may lack that floor for a while. */
+let stood: Position | null = null
 /** Height of the eyes; follows the feet smoothly on steps. */
 let eyes = 0
 
@@ -37,7 +52,8 @@ const renderer = createRenderer()
 const scene = new THREE.Scene()
 const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 600)
 camera.rotation.order = 'YXZ'
-const sun = new THREE.DirectionalLight(0xfff3df, 2.6)
+let daylight: Daylight | null = null
+const choice = firstChoice()
 const controls = new Controls(canvas)
 
 function createRenderer(): THREE.WebGLRenderer | null {
@@ -52,11 +68,8 @@ function createRenderer(): THREE.WebGLRenderer | null {
 function setUp(view: THREE.WebGLRenderer) {
   view.setPixelRatio(Math.min(devicePixelRatio, 2))
   view.shadowMap.enabled = true
-  view.toneMapping = THREE.ACESFilmicToneMapping
-  scene.add(new THREE.HemisphereLight(0xdfeaf5, 0x8d8a7a, 2.2), sun, sun.target)
-  sun.castShadow = true
-  sun.shadow.mapSize.set(4096, 4096)
-  sun.shadow.normalBias = 0.05
+  view.toneMapping = THREE.AgXToneMapping
+  daylight = new Daylight(view, scene, showProgress)
   const resize = () => {
     view.setSize(innerWidth, innerHeight, false)
     camera.aspect = innerWidth / innerHeight
@@ -67,22 +80,26 @@ function setUp(view: THREE.WebGLRenderer) {
   resize()
 }
 
-function placeSun(w: World) {
-  const box = bounds(w.plot.grundstueck.grenze)
-  const middle: [number, number] = [(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2]
-  const reach = Math.hypot(box.maxX - box.minX, box.maxY - box.minY) / 2 + 10
-  const target = toView([...middle, w.terrain(middle)])
-  sun.target.position.copy(target)
-  // Fixed afternoon sun from the south-west; real sun positions come later.
-  sun.position.copy(target).add(new THREE.Vector3(-0.5, 0.9, 0.6).multiplyScalar(reach * 1.5))
-  Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: reach * 4 })
-  sun.shadow.camera.updateProjectionMatrix()
+/** Calculates the light anew, after a change of the model or of date, time and sky. */
+function light() {
+  if (world && shown) daylight?.show(world, shown, choice.sky, positionFor(state?.place ?? null, choice))
+}
+
+function showProgress(progress: Progress) {
+  lights.progress(progress)
+  const badge = byId('light')
+  badge.hidden = progress.kind === 'done'
+  badge.textContent = progress.kind === 'failed' ? texts.progress('failed', 0) : texts.previewBadge(progress.share)
 }
 
 function goToEntrance() {
   if (!world) return
-  const pose = startPose(world)
-  at = pose
+  stand(startPose(world))
+}
+
+function stand(pose: Pose) {
+  if (!world) return
+  at = stood = pose
   eyes = eyeHeight(pose.feet, world.ceiling(pose))
   controls.heading = pose.heading
   controls.pitch = 0
@@ -92,7 +109,10 @@ function goToEntrance() {
 function show() {
   if (!state) return
   const ids = state.variants.map((v) => v.id)
-  if (chosen === null || !ids.includes(chosen)) chosen = state.activeVariant
+  if (chosen === null || !ids.includes(chosen)) {
+    chosen = state.activeVariant
+    viewed = null
+  }
   byId('project').textContent = state.name ?? ''
   document.title = state.name ? `${state.name} · Hausplaner` : 'Hausplaner'
   variantList.replaceChildren(
@@ -111,26 +131,34 @@ function show() {
   }
 }
 
+const currentHouse = () => viewed?.house ?? state?.variants.find((v) => v.id === chosen)?.house ?? null
+
+/** What is on screen; the light need not be calculated again while it stays the same. */
+let drawn = ''
+
 function draw(plot: Plot) {
-  const nextWorld = createWorld(plot, state!.variants.find((v) => v.id === chosen)?.house ?? null)
+  const what = JSON.stringify([plot, currentHouse(), state?.place, state?.surroundings, state?.images])
+  if (world && what === drawn) return
+  const nextWorld = createWorld(plot, currentHouse())
   const { surroundings, images } = state!
-  const next = buildScene(nextWorld, surroundings, new Looks(surroundings, images, textures))
+  const next = buildScene(nextWorld, surroundings, new Looks(surroundings, images, textures, () => daylight?.renewShadows()))
   textures.keepOnly(Object.values(images))
   world = nextWorld
   if (shown) {
     scene.remove(shown.group)
-    disposeScene(shown.group)
+    if (shown.distance) scene.remove(shown.distance)
+    if (shown.heights) scene.remove(shown.heights)
+    disposeScene(shown)
   }
   shown = next
   showHeights()
   scene.add(next.group)
-  // Distant ground fades into the sky.
-  const haze = new THREE.Color(surroundings?.himmel?.unten ?? 0xbcd3e6)
-  scene.background = haze
-  scene.fog = new THREE.Fog(haze, 80, 300)
-  placeSun(world)
-  if (at) at = world.settle(at)
+  if (next.distance) scene.add(next.distance)
+  if (next.heights) scene.add(next.heights)
+  light()
+  if (stood) at = world.settle(stood)
   else goToEntrance()
+  drawn = what
 }
 
 /** Only houses with a sloping roof have such lines. */
@@ -157,6 +185,11 @@ function showNotes() {
   const notes: HTMLElement[] = []
   if (!connected) notes.push(note('error', texts.disconnected))
   if (drawingError) notes.push(note('error', texts.drawing, [drawingError]))
+  if (viewed) {
+    const box = note('warning', viewed.comparing === undefined ? texts.viewing(viewed.label) : texts.comparing(viewed.label))
+    box.append(button(texts.backToNow, () => view(null)))
+    notes.push(box)
+  }
   if (state) {
     if (!state.plot) notes.push(note('error', texts.nothingToShow))
     notes.push(...state.problems.map((p) => note('error', texts.problem(p.file, p.kept), p.messages)))
@@ -165,8 +198,37 @@ function showNotes() {
   byId('notes').replaceChildren(...notes)
 }
 
+function view(old: ViewedState | null) {
+  viewed = old
+  show()
+  panels.refresh()
+}
+
+const panels = new Panels()
+const lights = lightPanel({ place: () => state?.place ?? null, world: () => world }, choice, light)
+panels.add(statesPanel(() => chosen, () => viewed, view))
+const places = {
+  state: () => state,
+  variant: () => chosen,
+  here: () => (world && at ? placeHere(world, at) : null),
+  visit(place: Location) {
+    const pose = world && visit(world, place)
+    if (pose) stand(pose)
+    return Boolean(pose)
+  },
+  reload: load,
+}
+panels.add(comparePanel({ state: () => state, variant: () => chosen, view, viewed: () => viewed }))
+panels.add(areasPanel({ state: () => state, house: currentHouse }))
+panels.add(floorsPanel(currentHouse))
+panels.add(lights)
+panels.add(plansPanel(() => chosen, () => viewed))
+panels.add(rulesPanel({ state: () => state, world: () => world }))
+panels.add(pointsPanel(places))
+panels.add(talksPanel(places))
+
 let loading: Promise<void> = Promise.resolve()
-function load() {
+function load(): Promise<void> {
   // One after another, so an older answer never replaces a newer one.
   loading = loading.then(async () => {
     try {
@@ -180,7 +242,9 @@ function load() {
       return showNotes()
     }
     show()
+    panels.refresh()
   })
+  return loading
 }
 
 let before = performance.now()
@@ -189,20 +253,25 @@ function frame(now: number) {
   before = now
   if (world && at) {
     const by = stride(controls.pressed, controls.heading, controls.run, seconds)
-    if (by[0] || by[1]) at = world.move(at, by)
+    if (by[0] || by[1]) at = stood = world.move(at, by)
     const goal = eyeHeight(at.feet, world.ceiling(at))
     eyes += (goal - eyes) * Math.min(1, seconds * 12)
     camera.position.copy(toView([at.x, at.y, eyes]))
     camera.rotation.set((controls.pitch * Math.PI) / 180, ((controls.heading - 90) * Math.PI) / 180, 0)
+    const place = placeName(world, at)
+    byId('place').textContent = texts.place(place ?? texts.outside, at.feet)
+    daylight!.look(place === null, seconds)
     shown?.distance?.position.copy(camera.position)
-    byId('place').textContent = texts.place(placeName(world, at) ?? texts.outside, at.feet)
+    daylight!.shadows(camera)
     renderer!.render(scene, camera)
   }
 }
 
 variantList.addEventListener('change', () => {
   chosen = variantList.value
+  viewed = null
   show()
+  panels.refresh()
   canvas.focus()
 })
 heights.addEventListener('change', () => {
@@ -218,7 +287,7 @@ if (renderer) {
   setUp(renderer)
   // Sends a message on connecting and after every change.
   const events = new EventSource('/api/ereignisse')
-  events.onmessage = load
+  events.onmessage = () => void load()
   events.onerror = () => {
     connected = false
     showNotes()

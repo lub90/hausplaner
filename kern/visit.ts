@@ -1,0 +1,148 @@
+import { carrier, houseToWorld, isPassage, levels, worldToHouse } from './house.ts'
+import type { Location } from './notes.ts'
+import { storeyAt } from './place.ts'
+import { along, bounds, contains, crossing, distance, distanceToSegment, middle, type Vec2 } from './plane.ts'
+import type { House, Wall } from './schema.ts'
+import { startPose, type Pose, type Position, type World } from './walk.ts'
+
+/** Distances in metres to try, the best view first. */
+const AROUND = [1.5, 2, 1, 2.5, 0.6, 0.4]
+/** Directions around a place in degrees. */
+const ALL_AROUND = Array.from({ length: 16 }, (_, i) => (i * 360) / 16)
+/** Turns away from the straight view at a wall. */
+const FACING = [0, 20, -20, 40, -40, 60, -60]
+const FLOOR_GAP = 0.35
+const EYES = 1.5
+
+interface Target {
+  /** In house coordinates. */
+  point: Vec2
+  /** Above the finished ground floor. */
+  floor: number
+  /** Where to stand, if that matters. */
+  within?: Vec2[]
+  /** Too close to see it from its own middle. */
+  solid?: boolean
+  /** Direction straight at a wall, in degrees; it is seen from either side. */
+  normal?: number
+}
+
+const normalOf = (wall: Wall) => (Math.atan2(wall.bis[1] - wall.von[1], wall.bis[0] - wall.von[0]) * 180) / Math.PI + 90
+
+/** A point inside the outline, also for angled rooms. */
+function inside(outline: Vec2[]): Vec2 {
+  const box = bounds(outline)
+  const centre: Vec2 = [(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2]
+  if (contains(outline, centre)) return centre
+  const steps = Array.from({ length: 19 }, (_, i) => (i + 1) / 20)
+  const points = steps.flatMap((s) => steps.map((t): Vec2 => [box.minX + (box.maxX - box.minX) * s, box.minY + (box.maxY - box.minY) * t]))
+  return points.filter((p) => contains(outline, p)).sort((a, b) => distance(a, centre) - distance(b, centre))[0] ?? middle(outline)
+}
+
+/** Where a part is; 'house' for parts that are best seen from outside; null when it does not exist. */
+function find(house: House, id: string): Target | 'house' | null {
+  if (house.dach?.id === id || house.dach?.gauben.some((g) => g.id === id)) return 'house'
+  for (const level of levels(house)) {
+    const at = { floor: level.hoehe_ok, within: level.umriss }
+    const wall = level.waende.find((w) => w.id === id)
+    if (wall) return { ...at, point: along(wall.von, wall.bis, 0.5), solid: true, normal: normalOf(wall) }
+    const opening = level.oeffnungen.find((o) => o.id === id)
+    if (opening) {
+      const of = carrier(house, level, opening)
+      const centre = (opening.abstand + opening.breite / 2) / distance(of.von, of.bis)
+      return { ...at, point: along(of.von, of.bis, centre), solid: true, normal: normalOf(of) }
+    }
+  }
+  for (const storey of house.geschosse) {
+    if (storey.id === id) return 'house'
+    const at = { floor: storey.hoehe_ok, within: storey.umriss }
+    const room = storey.raeume.find((r) => r.id === id)
+    if (room) return { floor: storey.hoehe_ok, within: room.umriss, point: inside(room.umriss) }
+    const item = storey.moebel.find((m) => m.id === id)
+    // From the front, which is opposite its back.
+    if (item) return { ...at, point: item.ort, solid: true, normal: item.drehung - 90 }
+    const stair = storey.treppen.find((t) => t.id === id)
+    if (stair) return { ...at, point: along(stair.von, stair.bis, 0.5), solid: true }
+  }
+  for (const building of house.aussen.nebengebaeude) {
+    const at = { floor: building.hoehe_ok, within: building.umriss }
+    if (building.id === id) return { ...at, point: inside(building.umriss) }
+    const post = building.stuetzen.find((p) => p.id === id)
+    if (post) return { ...at, point: post.ort, solid: true }
+  }
+  const terrace = house.aussen.terrassen.find((t) => t.id === id)
+  if (terrace) return { floor: terrace.hoehe_ok, within: terrace.umriss, point: inside(terrace.umriss) }
+  const stair = house.aussen.treppen.find((t) => t.id === id)
+  return stair ? { floor: stair.hoehe_von, point: along(stair.von, stair.bis, 0.5), solid: true } : null
+}
+
+/** Whether a house has the place. Points on the plot do not depend on the house. */
+export function hasPlace(house: House, location: Location): boolean {
+  if ('bauteil' in location) return find(house, location.bauteil) !== null
+  return !('geschoss' in location) || house.geschosse.some((g) => g.id === location.geschoss)
+}
+
+/** Whether a wall at eye level stands between two points. Doors and passages are open; the wall of the goal itself does not count. */
+function hidden(house: House, floor: number, from: Vec2, goal: Vec2): boolean {
+  const storey = house.geschosse.findLast((g) => g.hoehe_ok <= floor + EYES) ?? house.geschosse[0]!
+  return storey.waende.some((wall) => {
+    if (distanceToSegment(wall.von, wall.bis, goal) <= wall.staerke / 2 + 1e-6) return false
+    const s = crossing(wall.von, wall.bis, from, goal)
+    if (s === null) return false
+    const place = s * distance(wall.von, wall.bis)
+    return !storey.oeffnungen.some((o) => o.wand === wall.id && isPassage(o) && place > o.abstand && place < o.abstand + o.breite)
+  })
+}
+
+/** A free spot near a place, looking at it. Null when the place does not exist here or cannot be reached. */
+export function visit(world: World, location: Location): Pose | null {
+  const { house, terrain } = world
+  if (!('bauteil' in location) && !('geschoss' in location)) {
+    return look(world, null, { point: location.punkt, floor: terrain(location.punkt) }, false)
+  }
+  if (!house) return null
+  if ('bauteil' in location) {
+    const target = find(house, location.bauteil)
+    if (target === 'house') return startPose(world)
+    // Better a view from beside it than none.
+    return target && (look(world, house, target, true) ?? look(world, house, target, false))
+  }
+  const storey = house.geschosse.find((g) => g.id === location.geschoss)
+  if (!storey) return null
+  const room = storey.raeume.find((r) => contains(r.umriss, location.punkt))
+  const target = { point: location.punkt, floor: storey.hoehe_ok }
+  return look(world, house, { ...target, within: room?.umriss ?? storey.umriss }, true) ?? look(world, house, { ...target, within: storey.umriss }, true)
+}
+
+/** The first good spot around the target. All in house coordinates if there is a house, so its turn makes no difference. */
+function look(world: World, house: House | null, target: Target, strict: boolean): Pose | null {
+  const { point: goal, normal } = target
+  const toWorld = (p: Vec2) => (house ? houseToWorld(house.lage, p) : p)
+  const feet = target.floor + (house?.lage.ok_eg_nn ?? 0)
+  const spots: [away: number, degrees: number][] =
+    normal === undefined
+      ? AROUND.flatMap((away) => ALL_AROUND.map((degrees): [number, number] => [away, degrees]))
+      : FACING.flatMap((turn) => AROUND.flatMap((away) => [0, 180].map((side): [number, number] => [away, normal + side + turn])))
+  if (!target.solid) spots.unshift([0, 0])
+  for (const [away, degrees] of spots) {
+    const angle = (degrees * Math.PI) / 180
+    const spot: Vec2 = [goal[0] + away * Math.cos(angle), goal[1] + away * Math.sin(angle)]
+    if (strict && target.within && !contains(target.within, spot)) continue
+    const [x, y] = toWorld(spot)
+    const at = world.settle({ x, y, feet })
+    if ((house && Math.abs(at.feet - feet) > FLOOR_GAP) || world.blocked(at)) continue
+    if (house && away > 0 && hidden(house, target.floor, spot, goal)) continue
+    return { ...at, heading: away === 0 ? 0 : degrees + 180 + (house?.lage.drehung ?? 0) }
+  }
+  return null
+}
+
+const round = (value: number) => Math.round(value * 100) / 100
+
+/** The place where someone stands, as it is written into a point. */
+export function placeHere(world: World, at: Position): Location {
+  const storey = storeyAt(world, at)
+  if (!storey) return { punkt: [round(at.x), round(at.y)] }
+  const [x, y] = worldToHouse(world.house!.lage, [at.x, at.y])
+  return { geschoss: storey.id, punkt: [round(x), round(y)] }
+}

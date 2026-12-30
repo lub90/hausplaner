@@ -1,8 +1,10 @@
-import { flights, houseToWorld, openableWalls, platforms, stairRuns, wallShapes } from './house.ts'
+import { areaInside, areaOutside, areaWithout, splitBy } from './area.ts'
+import { furnitureOutline, passageZone } from './furniture.ts'
+import { flights, houseToWorld, isPassage, openableWalls, platforms, stairRuns, stairsFromBelow, stairwell, storeyAbove, wallHeight, wallOutlines, wallShapes } from './house.ts'
 import { along, contains, distance, strip, type Vec2 } from './plane.ts'
-import type { House, Opening, Storey, Wall } from './schema.ts'
+import type { House, Storey, Wall } from './schema.ts'
 import { texts } from './texts.ts'
-import type { World } from './walk.ts'
+import { BODY, type World } from './walk.ts'
 
 // Things that are possible but usually forgotten follow-up changes. They never block a design.
 
@@ -13,13 +15,17 @@ const LANDING = 0.8
 const GROUND_GAP = 0.25
 const SOIL = 0.05
 const DOOR_STEP = 0.6
+/** Free depth wanted before and behind a door. */
+const DOOR_DEPTH = 0.6
+/** Flatter things, such as carpets, are in nobody's way. */
+const FLAT = 0.05
+/** Overlaps smaller than this many square metres are rounding. */
+const SMALL = 1e-5
 
 const samples = (a: Vec2, b: Vec2): Vec2[] => {
   const parts = Math.max(1, Math.ceil(distance(a, b) / SAMPLE))
   return Array.from({ length: parts }, (_, i) => along(a, b, (i + 0.5) / parts))
 }
-
-const isPassage = (o: Opening) => o.art !== 'fenster' && o.bruestung === 0
 
 /** Whether p lies in the solid part of the wall, at least `depth` below its surface. */
 function inWall(storey: Storey, wall: Wall, p: Vec2, depth = 0): boolean {
@@ -127,6 +133,44 @@ function openingHints(world: World, house: House): string[] {
   })
 }
 
+function furnitureHints(house: House): string[] {
+  return house.geschosse.flatMap((storey) => {
+    if (!storey.moebel.length) return []
+    const walls = wallOutlines(house, storey)
+    const doors = storey.oeffnungen.filter(isPassage).map((o) => {
+      const wall = storey.waende.find((w) => w.id === o.wand)!
+      const zone = (depth: number) => passageZone(wall, o.abstand, o.abstand + o.breite, depth)
+      // What another wall hides from the door is not in its way.
+      const free = splitBy(zone(DOOR_DEPTH), [], walls.filter((w) => w.wall !== wall).map((w) => w.outline))
+        .filter((p) => p.layer === 0 && areaInside([p.outline], zone(0)) > SMALL)
+      return { o, wall, free: free.map((p) => p.outline) }
+    })
+    const roofed = storeyAbove(house, storey) !== undefined || house.dach !== null
+    return storey.moebel.flatMap((f) => {
+      const [outline, inner] = [furnitureOutline(f), furnitureOutline(f, -TOLERANCE)]
+      const top = f.unterkante + f.hoehe
+      const under = doors.filter(({ o }) => top <= o.hoehe)
+      const free = Math.min(...outline.map((p) => wallHeight(house, storey, p)))
+      return [
+        ...walls
+          .filter(({ wall, outline: solid }) => {
+            const gaps = under.filter((d) => d.wall === wall).map(({ o }) => passageZone(wall, o.abstand, o.abstand + o.breite, TOLERANCE))
+            return areaWithout([solid], gaps, [inner]) > SMALL
+          })
+          .map(({ wall }) => texts.furnitureInWall(f.id, wall.id)),
+        ...doors
+          .filter(({ o, free }) => top > FLAT && f.unterkante < o.hoehe && areaInside(free, inner) > SMALL)
+          .map(({ o }) => texts.furnitureAtDoor(f.id, o.id, DOOR_DEPTH)),
+        ...stairsFromBelow(house, storey)
+          .filter(({ stair }) => f.unterkante < BODY && areaInside([inner], stairwell(stair)) > SMALL)
+          .map(({ stair }) => texts.furnitureOverStair(f.id, stair.id)),
+        ...(areaOutside([inner], storey.umriss) > SMALL ? [texts.furnitureOutside(f.id)] : []),
+        ...(roofed && top > free + TOLERANCE ? [texts.furnitureTooHigh(f.id, free)] : []),
+      ]
+    })
+  })
+}
+
 /** Outside stairs with their lower end and the ground there, both above the finished ground floor. */
 export function stairFeet(world: World): { id: string; bottom: number; ground: number }[] {
   const { house, terrain } = world
@@ -149,6 +193,7 @@ export function hints(world: World): string[] {
     ...stairHints(house),
     ...roomHints(house),
     ...openingHints(world, house),
+    ...furnitureHints(house),
     ...stairFeet(world)
       .filter((s) => Math.abs(s.bottom - s.ground) > GROUND_GAP && !onTerrace(s.id))
       .map((s) => texts.stairFoot(s.id, s.bottom - s.ground)),

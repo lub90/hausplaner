@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { houseToWorld, slabs, stairRuns, wallFace, wallShapes, worldToHouse } from './house.ts'
 import { signedArea } from './plane.ts'
-import { ridgeHeight, roofFaces, roofUnderside } from './roof.ts'
+import { roofFaces, roofSkin, roofUnderside } from './roof.ts'
 import { testHouse } from './testhouse.ts'
 import { parseHouse } from './validate.ts'
 import type { House } from './schema.ts'
@@ -34,12 +34,12 @@ describe('roof', () => {
     const under = roofUnderside(h)!
     expect(under([5, 0])).toBeCloseTo(4)
     expect(under([5, 8])).toBeCloseTo(4)
-    expect(ridgeHeight(h)).toBeCloseTo(4 + 4 * Math.tan(Math.PI / 6))
+    expect(roofSkin(h)!.ridge).toBeCloseTo(0.3 / Math.cos(Math.PI / 6) + 4 + 4 * Math.tan(Math.PI / 6))
   })
   it('follows the ridge direction', () => {
     const h = house((r) => (r.dach.firstrichtung = 'y'))
     expect(roofUnderside(h)!([0, 4])).toBeCloseTo(4)
-    expect(ridgeHeight(h)).toBeCloseTo(4 + 5 * Math.tan(Math.PI / 6))
+    expect(roofSkin(h)!.ridge).toBeCloseTo(0.3 / Math.cos(Math.PI / 6) + 4 + 5 * Math.tan(Math.PI / 6))
   })
   it('slopes on all four sides as a hip roof', () => {
     const h = house((r) => (r.dach.form = 'walmdach'))
@@ -108,6 +108,14 @@ it('cuts the stairwell into the slab above only', () => {
   const [ground, attic] = slabs(house())
   expect(ground!.holes).toHaveLength(0)
   expect(attic!.holes).toEqual([[[2, 5.5], [6, 5.5], [6, 6.5], [2, 6.5]]])
+})
+
+it('cuts the stairwell into every slab the stair passes', () => {
+  const holes = slabs(house((h) => {
+    h.geschosse.splice(1, 0, { ...h.geschosse[1], id: 'og', waende: [], hoehe_ok: 2.8 })
+    h.geschosse[2].hoehe_ok = 5.6
+  })).map((s) => s.holes.length)
+  expect(holes).toEqual([0, 1, 1])
 })
 
 it('gives stairs their height from the storeys', () => {

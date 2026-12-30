@@ -1,5 +1,5 @@
 import { along, distance, type Vec2, type Vec3 } from './plane.ts'
-import type { Plot, Surroundings } from './schema.ts'
+import type { House, Plot, Surroundings } from './schema.ts'
 import { texts } from './texts.ts'
 
 /** What does not fit the neighbours of the plot. */
@@ -14,6 +14,10 @@ export function misfits(surroundings: Surroundings, plot: Plot): string[] {
     return errors
   })
 }
+
+/** Materials of a house whose texture the surroundings do not have. */
+export const missingTextures = (house: House, surroundings: Surroundings | null): string[] =>
+  house.materialien.flatMap(({ id, textur }) => (textur === undefined || surroundings?.texturen.some((t) => t.id === textur) ? [] : [texts.missingTexture(id, textur)]))
 
 /** Null when the outline has no such edge. */
 function edgeLength(outline: Vec2[], index: number): number | null {

@@ -51,7 +51,7 @@ export class Controls {
       this.run = event.shiftKey
       const direction = directionOf(event.code)
       if (!direction || event.ctrlKey || event.metaKey || event.altKey) return
-      if (event.target instanceof HTMLSelectElement) return
+      if (event.target instanceof Element && event.target.closest('input, select, textarea')) return
       event.preventDefault()
       this.pressed.add(direction)
     })

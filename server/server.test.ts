@@ -9,6 +9,7 @@ import { testHouse, testPlot } from '../kern/testhouse.ts'
 import { readArgs } from './args.ts'
 import { createAppServer, listen } from './http.ts'
 import { ProjectStore } from './load.ts'
+import { States } from './states.ts'
 import { watchProject } from './watch.ts'
 
 let base: string
@@ -62,11 +63,11 @@ describe('store', () => {
     const store = await load()
     write('varianten/a/haus.json', content)
     await store.reload()
-    expect(store.state.variants[0]!.house!.name).toBe('Testhaus')
+    expect(store.state.variants[0]).toMatchObject({ current: false, house: { name: 'Testhaus' } })
     expect(store.state.problems).toEqual([{ file: 'varianten/a/haus.json', messages: [expect.stringMatching(message)], kept: true }])
     write('varianten/a/haus.json', { ...testHouse(), name: 'Neu' })
     await store.reload()
-    expect(store.state.variants[0]!.house!.name).toBe('Neu')
+    expect(store.state.variants[0]).toMatchObject({ current: true, house: { name: 'Neu' } })
     expect(store.state.problems).toEqual([])
   })
 
@@ -82,6 +83,20 @@ describe('store', () => {
     await store.reload()
     expect(store.state.name).toBe('Test')
     expect(store.state.variants).toHaveLength(1)
+  })
+
+  it('passes the place on, rounded to some kilometres, and keeps it while the project file is faulty', async () => {
+    expect((await load()).state.place).toBeNull()
+    write('projekt.json', project({ standort: { breite: 47.98765, laenge: -8.04321 } }))
+    const store = await load()
+    const place = { breite: 48, laenge: -8, zeitzone: 'Europe/Berlin' }
+    expect(store.state.place).toEqual(place)
+    write('projekt.json', '{')
+    await store.reload()
+    expect(store.state.place).toEqual(place)
+    write('projekt.json', project({ standort: { breite: 47.951, laenge: 8.04 } }))
+    await store.reload()
+    expect(store.state.place).toMatchObject({ breite: 48, laenge: 8 })
   })
 
   it('offers all variants, sorted, starting with the active one', async () => {
@@ -104,8 +119,8 @@ describe('store', () => {
     addVariant('b')
     write('varianten/b/haus.json', '{')
     const { state } = await load()
-    expect(state.variants[0]!.house).not.toBeNull()
-    expect(state.variants[1]!.house).toBeNull()
+    expect(state.variants[0]).toMatchObject({ current: true, house: { name: 'Testhaus' } })
+    expect(state.variants[1]).toMatchObject({ current: false, house: null })
     expect(state.problems).toMatchObject([{ file: 'varianten/b/haus.json', kept: false }])
     write('projekt.json', project({ varianten: 'fehlt', aktive_variante: null }))
     expect((await load()).state.problems).toMatchObject([{ file: 'fehlt', kept: false }])
@@ -117,6 +132,7 @@ describe('store', () => {
     renameSync(join(root, 'varianten'), join(root, 'anders'))
     await store.reload()
     expect(store.state.problems[0]).toMatchObject({ file: 'varianten', kept })
+    expect(store.state.variants[0]!.current).toBe(false)
   })
 
   it('survives an unexpected error and works again afterwards', async () => {
@@ -129,7 +145,7 @@ describe('store', () => {
     await store.reload()
     expect(store.state.problems[0]!.messages[0]).toMatch(/Unerwarteter Fehler.*kaputt/)
     expect(store.state.problems[0]!.kept).toBe(true)
-    expect(store.state.variants).toHaveLength(2)
+    expect(store.state.variants.map((v) => v.current)).toEqual([false, false])
     await store.reload()
     expect(store.state.problems).toEqual([])
   })
@@ -240,20 +256,33 @@ describe('watcher', () => {
     // Late events of the set-up must not count.
     await pause(300)
     let calls = 0
+    /** Notices may come late on a busy computer, but no more than expected. */
+    const reported = async (count: number) => {
+      await vi.waitFor(() => expect(calls).toBeGreaterThanOrEqual(count), { timeout: 20_000 })
+      await pause(300)
+      expect(calls).toBe(count)
+    }
     cleanup.push(watchProject(root, () => calls++))
     await pause(100)
     write('.git/index', 'x')
     await pause(300)
     expect(calls).toBe(0)
     write('.git/config', 'x')
+    await reported(1)
+    // A new commit or name changes the list of states.
+    mkdirSync(join(root, '.git/logs'))
+    write('.git/logs/HEAD', 'x')
+    await reported(2)
+    mkdirSync(join(root, '.git/refs/tags/stand'), { recursive: true })
     await pause(300)
-    expect(calls).toBe(1)
-    for (let i = 0; i < 5; i++) {
-      write('varianten/a/haus.json', { ...testHouse(), name: `${i}` })
-      await pause(15)
-    }
+    calls = 0
+    write('.git/refs/tags/v1', 'x')
     await pause(300)
-    expect(calls).toBe(2)
+    expect(calls).toBe(0)
+    write('.git/refs/tags/stand/x', 'x')
+    await reported(1)
+    for (let i = 0; i < 5; i++) write('varianten/a/haus.json', { ...testHouse(), name: `${i}` })
+    await reported(2)
   })
 })
 
@@ -281,6 +310,19 @@ describe('check command', () => {
     expect(output).toMatch(/Hinweis +Tür „tuer“/)
     expect(status).toBe(0)
   })
+  it('counts points and conversations and mentions links that lead nowhere', () => {
+    mkdirSync(join(root, 'punkte'))
+    const head = 'id: 001\ntitel: T\nstatus: offen\nmit: x\nprioritaet: hoch\nangelegt: 2026-01-01'
+    writeFileSync(join(root, 'punkte/001.md'), `---\n${head}\nort: { bauteil: gibtesnicht }\n---\n`)
+    const good = check()
+    expect(good.output).toContain('1 Punkt, 0 Gespräche')
+    expect(good.output).toMatch(/Hinweis +Punkt 001: .*„gibtesnicht“/)
+    expect(good.status).toBe(0)
+    writeFileSync(join(root, 'punkte/002.md'), `---\n${head.replace('offen', 'fertig')}\n---\n`)
+    const bad = check()
+    expect(bad.output).toMatch(/FEHLER +punkte\/002\.md: status/)
+    expect(bad.status).toBe(1)
+  })
   it('fails without a project folder', () => {
     const { status, output } = check(join(base, 'fehlt'))
     expect(output).toContain('Projektordner nicht gefunden')
@@ -293,8 +335,9 @@ async function serve() {
   const page = join(base, 'dist')
   mkdirSync(page)
   writeFileSync(join(page, 'index.html'), '<title>Seite</title>')
+  writeFileSync(join(page, 'worker.js'), '')
   writeFileSync(join(base, 'geheim.txt'), 'geheim')
-  const app = createAppServer(store, page)
+  const app = createAppServer(store, page, new States(store))
   await new Promise<void>((done) => listen(app.server, 0, done))
   cleanup.push(() => {
     app.server.closeAllConnections()
@@ -310,7 +353,7 @@ const get = (port: number, path: string, options: { host?: string; method?: stri
       Host: options.host ?? `127.0.0.1:${port}`,
       ...(options.site && { 'Sec-Fetch-Site': options.site }),
     }
-    request({ host: '127.0.0.1', port, path, method: options.method ?? 'GET', headers }, (response) => {
+    request({ agent: false, host: '127.0.0.1', port, path, method: options.method ?? 'GET', headers }, (response) => {
       const parts: Buffer[] = []
       response.on('data', (part) => parts.push(part)).on('end', () => {
         const data = Buffer.concat(parts)
@@ -341,11 +384,15 @@ describe('server', () => {
 
   it('keeps other pages from embedding or reading anything', async () => {
     const { port } = await serve()
-    for (const path of ['/', '/api/stand']) {
+    // A worker follows the policy sent with its own file.
+    for (const path of ['/', '/worker.js', '/api/stand']) {
       const { headers } = await get(port, path)
       expect(headers['cross-origin-resource-policy']).toBe('same-origin')
       expect(headers['x-content-type-options']).toBe('nosniff')
       expect(headers['content-security-policy']).toContain("frame-ancestors 'none'")
+      expect(headers['content-security-policy']).toContain("script-src 'self';")
+      expect(headers['content-security-policy']).toContain("default-src 'none';")
+      expect(headers['content-security-policy']).toContain("connect-src 'self';")
       expect(headers['access-control-allow-origin']).toBeUndefined()
     }
     for (const path of ['/api/ereignisse', '/api/stand']) {
@@ -360,7 +407,7 @@ describe('server', () => {
     expect((await get(port, '/api/stand')).body).not.toContain('vertraulich')
   })
 
-  it('only reads', async () => {
+  it('does not accept changes of the model', async () => {
     const { port } = await serve()
     expect((await get(port, '/api/stand', { method: 'POST' })).status).toBe(405)
   })
@@ -633,6 +680,21 @@ describe('surroundings', () => {
     expect(await store.image(ID)).toBeNull()
   })
 
+  it('names textures of a house that are missing, and shows the house', async () => {
+    const material = { id: 'eiche', name: 'Eiche', farbe: '#b48a5e', textur: ID }
+    write('varianten/a/haus.json', { ...testHouse(), materialien: [material] })
+    write('umgebung.json', { format: 1 })
+    const store = await load()
+    const missing = [{ file: 'varianten/a/haus.json', messages: [expect.stringMatching(/„eiche“.*Textur/)], kept: false }]
+    expect(store.state.problems).toEqual(missing)
+    expect(store.state.variants.find((v) => v.id === 'a')!.house).toMatchObject({ materialien: [material] })
+    write('umgebung.json', textures([ID, 'bild.dat']))
+    await store.reload()
+    expect(store.state.problems).toEqual([])
+    write('projekt.json', project())
+    await store.reload()
+    expect(store.state.problems).toEqual(missing)
+  })
   it('names unknown neighbours but shows everything else', async () => {
     write('umgebung.json', { format: 1, gebaeude: [{ name: 'Fremd' }] })
     const { state } = await load()

@@ -13,6 +13,26 @@ Anleitung für Claude. Der Nutzer beschreibt eine Änderung in eigenen Worten, d
 
 Committen nur, wenn der Nutzer es will oder die CLAUDE.md des Projekts es vorsieht. Nie pushen.
 
+## Stände
+
+Im Ordner des Programms. Ohne `--variante` gilt die aktive Variante.
+
+```
+npm run stand -- --projekt <Projektordner> liste
+npm run stand -- --projekt <Projektordner> speichern --name "Küche nach Süden"
+npm run stand -- --projekt <Projektordner> wiederherstellen --stand "Küche nach Süden"
+```
+
+- Vor einem größeren Umbau anbieten, den jetzigen Stand zu speichern.
+- Zum Speichern und Wiederherstellen immer diesen Befehl nehmen, nicht `git commit`, `checkout` oder `reset`: Er nimmt nur die Variante mit und sichert vorher ungespeicherte Änderungen.
+
+## Punkte und Gespräche
+
+- Neuer Punkt: Datei `punkte/<nächste Nummer>-<kurzer-titel>.md`, Felder nach [projektformat.md](projektformat.md). Die Nummer dreistellig und noch nicht vergeben, `angelegt` ist heute.
+- Nach einem Gespräch: `gespraeche/JJJJ-MM-TT-<mit>.md` anlegen, besprochene Punkte in `punkte` nennen und in ihren Dateien `status` und Text ergänzen. Eine Antwort des Ansprechpartners nie selbst erfinden.
+- Bezieht sich ein Punkt auf eine Stelle, `ort` setzen, am besten mit `bauteil`.
+- Danach prüfen wie oben.
+
 ## Richtungen
 
 In `haus.json` gelten Hauskoordinaten. „Osten“ oder „zur Straße“ meint das Grundstück: `lage.drehung` beachten. Bei Drehung 0 zeigt x nach Osten und y nach Norden, bei 90 zeigt x nach Norden. Im Uhrzeigersinn drehen heißt `drehung` verkleinern.
@@ -43,9 +63,15 @@ Von außen ist es umgekehrt. `abstand` wächst in Richtung `von` → `bis`.
 | Treppe mit Podest versetzen | Auch `umriss`, `von` und `bis` aller `podeste`. Darunter liegende Treppen im selben Treppenhaus mitnehmen |
 | Gaube versetzen | `abstand` der Gaube, ihre Fenster wandern mit. Innenwände, die an ihren Seiten oder ihrer Front enden, und `umriss` der Räume anpassen |
 | Garage oder Carport versetzen | `umriss`, `waende`, `stuetzen`. `hoehe_ok` so wählen, dass die Stufe zum Gelände und zur Haustür höchstens 0,6 m hat, sonst kommt man nicht hindurch |
+| Fußboden ändern | `schichten` von oben nach unten, Decke oder Bodenplatte mit `rohbau: true`. `hoehe_ok` bleibt die fertige Höhe. Wird der Aufbau dicker, entweder die Rohdecke tiefer planen (`deckenstaerke` größer, der Raum darunter wird niedriger) oder nachfragen. Gilt für alle Räume mit diesem Aufbau |
+| Material ändern | Farbe oder Muster in `materialien` ändern, dann gilt es überall. Nur an einer Stelle: neues Material anlegen und dort eintragen. Welche Seite einer Wand gemeint ist: `material_links` und `material_rechts` von `von` nach `bis` gesehen |
+| Möbel stellen | Eintrag in `moebel` des Geschosses. `ort` ist die Mitte: an einer Wand also Wandoberfläche plus halbe `tiefe`. Echte Maße nehmen, sonst übliche annehmen und nennen. Vor Türen 0,6 m frei lassen |
+| Raum oder Innenwand verschieben | Auch die Möbel darin prüfen und mitnehmen |
 | Neue Variante | Ordner der alten kopieren, `name` und `notiz.md` anpassen |
 
 Außenwände liegen mit ihrer Achse eine halbe Wandstärke innerhalb des Umrisses.
+
+Nach jeder Änderung an Räumen, Wänden oder Dach nennt `npm run pruefen` Wohnfläche und Raumfläche. Neue Räume bekommen einen Umriss, sonst fehlen sie in der Summe. Ob ein Raum als Wohnfläche zählt (`wohnflaeche`), im Zweifel nachfragen.
 
 ## Umgebung
 
@@ -53,5 +79,6 @@ Das Aussehen von Boden, Straße, Zäunen, Nachbarhäusern, Bäumen und Ferne ste
 
 ## Nicht tun
 
+- `vollgeschoss` nicht selbst festlegen, sondern nachfragen.
 - Keine Maße aus `grundstueck/`, `regeln/` oder `rohdateien/` ändern, um einen Entwurf passend zu machen.
-- Nicht behaupten, etwas sei zulässig oder standsicher. Die Regelprüfung gibt es noch nicht. Bei `tragend: ja` oder `unbekannt` auf den Statiker hinweisen.
+- Nicht behaupten, etwas sei zulässig oder standsicher. `npm run pruefen` zeigt je Regel das Ergebnis, das ersetzt keine Auskunft vom Architekten oder Baurechtsamt. Neue Verstöße und unklare Regeln nennen. Bei `tragend: ja` oder `unbekannt` auf den Statiker hinweisen.

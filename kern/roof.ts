@@ -122,10 +122,65 @@ export function roofProfile(house: House, a: Vec2, b: Vec2): Vec2[] {
   return profile
 }
 
+/** Where the underside of the main roof lies at least this high above the finished ground floor; null without a roof. */
+export function roofZone(house: House, height: number): 'all' | 'none' | Vec2[] | null {
+  const s = shape(house)
+  if (!s) return null
+  const { box, slope } = s
+  const missing = height - s.eaves
+  if (slope === 0) return missing <= 1e-9 ? 'all' : 'none'
+  // Each slope reaches the height at this distance from its eaves; beyond the walls it goes on.
+  const inset = missing / slope
+  const far = 1e4
+  const hip = house.dach!.form === 'walmdach'
+  const [x, y] = [hip || !s.ridgeAlongX, hip || s.ridgeAlongX]
+  const span = (cut: boolean, min: number, max: number) => (cut ? [Math.max(min + inset, -far), Math.min(max - inset, far)] as const : [-far, far] as const)
+  const [x0, x1] = span(x, box.minX, box.maxX)
+  const [y0, y1] = span(y, box.minY, box.maxY)
+  return x0 >= x1 || y0 >= y1 ? 'none' : [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+}
+
+/**
+ * The same with the dormers: outlines that may overlap. A dormer counts between its walls, or with `whole` up to their
+ * outer faces.
+ */
+export function ceilingZone(house: House, height: number, whole = false): 'all' | 'none' | Vec2[][] | null {
+  const main = roofZone(house, height)
+  if (main === null || main === 'all') return main
+  const raised = dormers(house).filter((d) => d.ceiling >= height - 1e-9).map((d) => {
+    const wall = whole ? 0 : d.wall
+    // Without distance the outer wall is the front.
+    const front = d.front + (d.front > 0 ? wall : 0)
+    return [d.at(d.from + wall, front), d.at(d.to - wall, front), d.at(d.to - wall, d.back), d.at(d.from + wall, d.back)]
+  })
+  const all = [...(main === 'none' ? [] : [main]), ...raised]
+  return all.length ? all : 'none'
+}
+
+/** Underside of the main roof at its highest line. */
 export function ridgeHeight(house: House): number | null {
   const s = shape(house)
   const height = mainUnderside(house)
   return s && height ? height([(s.box.minX + s.box.maxX) / 2, (s.box.minY + s.box.maxY) / 2]) : null
+}
+
+export interface RoofSkin {
+  /** Heights of the outer skin above the finished ground floor: over the outer wall face, and at the highest line. */
+  eaves: number
+  ridge: number
+  /** Degrees; 0 for a flat roof. */
+  slope: number
+}
+
+export function roofSkin(house: House): RoofSkin | null {
+  const s = shape(house)
+  const height = mainUnderside(house)
+  if (!s || !height) return null
+  const slope = house.dach!.form === 'flachdach' ? 0 : house.dach!.neigung
+  // `dicke` is measured across the roof, heights are vertical.
+  const thickness = house.dach!.dicke / Math.cos((slope * Math.PI) / 180)
+  const middle: Vec2 = [(s.box.minX + s.box.maxX) / 2, (s.box.minY + s.box.maxY) / 2]
+  return { eaves: s.eaves + thickness, ridge: height(middle) + thickness, slope }
 }
 
 /** Underside faces of the main roof including the overhang, not cut out at dormers, counterclockwise seen from above. */

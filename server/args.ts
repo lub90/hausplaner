@@ -25,7 +25,11 @@ export function readArgs(argv: string[]): Args {
   if (typeof values.projekt !== 'string' || !values.projekt) throw new Error(texts.usage)
   const port = Number(values.port)
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(texts.invalidPort(String(values.port)))
-  const project = resolve(values.projekt)
+  return { project: projectFolder(values.projekt), port }
+}
+
+export function projectFolder(path: string): string {
+  const project = resolve(path)
   if (!statSync(project, { throwIfNoEntry: false })?.isDirectory()) throw new Error(texts.noFolder(project))
-  return { project, port }
+  return project
 }

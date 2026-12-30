@@ -1,6 +1,6 @@
 import { along, bounds, closestParameter, contains, distance, distanceToSegment, strip, type Vec2 } from './plane.ts'
 import { dormers, mainUnderside, roofProfile, roofUnderside } from './roof.ts'
-import type { House, Level, Opening, Outbuilding, Storey, Wall } from './schema.ts'
+import type { House, Level, Opening, Outbuilding, Stair, Storey, Wall } from './schema.ts'
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180
 
@@ -17,6 +17,9 @@ export function worldToHouse(lage: House['lage'], [x, y]: Vec2): Vec2 {
   const dy = y - lage.bezugspunkt[1]
   return [dx * c + dy * s, -dx * s + dy * c]
 }
+
+/** Whether one can walk through. */
+export const isPassage = (o: Opening) => o.art !== 'fenster' && o.bruestung === 0
 
 export const storeyAbove = (house: House, storey: Storey): Storey | undefined =>
   house.geschosse[house.geschosse.indexOf(storey) + 1]
@@ -78,14 +81,17 @@ function cornerExtension(storey: Level, wall: Wall, end: Vec2): number {
 
 const openingsIn = (level: Level, wall: string) => level.oeffnungen.filter((o) => o.wand === wall)
 
+/** Where the cheeks of a dormer without a front of its own begin: inside the outer wall. */
+const IN_WALL = 0.02
+
 /** Fronts and cheeks of the dormers. The front has the id of its dormer and can carry openings. */
 function dormerWalls(house: House): WallShape[] {
   const storey = house.geschosse.find((g) => g.id === house.dach?.geschoss)
   const roof = mainUnderside(house)
   if (!storey || !roof) return []
-  // A dormer without distance rises from the outer wall itself.
-  return dormers(house).filter((d) => d.front > 0).flatMap((d) => {
-    const inner = d.front + d.wall
+  return dormers(house).flatMap((d) => {
+    // Without distance the outer wall itself rises and is the front.
+    const inner = d.front > 0 ? d.front + d.wall : IN_WALL
     const height = d.ceiling - storey.hoehe_ok
     const part = (id: string, von: Vec2, bis: Vec2): WallShape => {
       const length = distance(von, bis)
@@ -102,7 +108,7 @@ function dormerWalls(house: House): WallShape[] {
       // It ends in a point where the main roof is as high as the dormer.
       return { ...cheek, top: [[0, height]] as Vec2[], bottom: [[0, under(cheek.wall.von)], [cheek.length, height]] as Vec2[] }
     })
-    return [front, ...cheeks]
+    return d.front > 0 ? [front, ...cheeks] : cheeks
   })
 }
 
@@ -111,6 +117,10 @@ export function openableWalls(house: House, level: Level): WallShape[] {
   const fronts = house.dach?.gauben.map((g) => g.id) ?? []
   return wallShapes(house).filter((w) => w.storey === level && (level.waende.includes(w.wall) || fronts.includes(w.wall.id)))
 }
+
+/** The wall that carries an opening; it may be the front of a dormer. */
+export const carrier = (house: House, level: Level, opening: Opening): Wall =>
+  level.waende.find((w) => w.id === opening.wand) ?? dormerWalls(house).find((w) => w.wall.id === opening.wand)!.wall
 
 export function wallShapes(house: House): WallShape[] {
   const own = levels(house).flatMap((storey) =>
@@ -151,19 +161,69 @@ export function wallFace({ length, before, after, top, bottom, openings }: WallS
 export interface Slab {
   storey: Storey
   outline: Vec2[]
-  /** Stairwells coming up from the storey below. */
+  /** Stairwells coming up from below. */
   holes: Vec2[][]
   top: number
   bottom: number
 }
 
+/** One end of a wall seen from above, or null if it is a plain straight end. */
+function mitre(storey: Storey, wall: Wall, end: Vec2, other: Vec2): { left: Vec2; right: Vec2 } | null {
+  const length = distance(end, other)
+  const d: Vec2 = [(other[0] - end[0]) / length, (other[1] - end[1]) / length]
+  const meeting = storey.waende.flatMap((w) => {
+    if (w === wall) return []
+    const far = samePoint(w.von, end) ? w.bis : samePoint(w.bis, end) ? w.von : null
+    if (!far) return []
+    // Counterclockwise from this wall to the other one, 0 to 360°.
+    const turn = Math.atan2(d[0] * (far[1] - end[1]) - d[1] * (far[0] - end[0]), d[0] * (far[0] - end[0]) + d[1] * (far[1] - end[1]))
+    return [{ turn: turn < 0 ? turn + 2 * Math.PI : turn, half: w.staerke / 2 }]
+  })
+  const [sin, cos] = [(m: { turn: number }) => Math.sin(m.turn), (m: { turn: number }) => Math.cos(m.turn)]
+  if (!meeting.some((m) => Math.abs(sin(m)) > 0.1 && Math.abs(cos(m)) > 0.001)) return null
+  meeting.sort((a, b) => a.turn - b.turn)
+  const own = wall.staerke / 2
+  /** Where the face of this wall meets the face of its neighbour on the same side. */
+  const corner = (m: (typeof meeting)[number], side: 1 | -1): Vec2 => {
+    const reach = Math.abs(sin(m)) > 0.1 ? (side * (m.half + own * cos(m))) / sin(m) : 0
+    const t = Math.min(length, Math.max(-6 * Math.max(own, m.half), reach))
+    return [end[0] + d[0] * t - side * own * d[1], end[1] + d[1] * t + side * own * d[0]]
+  }
+  return { left: corner(meeting[0]!, 1), right: corner(meeting.at(-1)!, -1) }
+}
+
+/** The walls that stand on the floor of a storey, seen from above, corners filled. */
+export const wallOutlines = (house: House, storey: Storey): { wall: Wall; outline: Vec2[] }[] =>
+  wallShapes(house)
+    .filter((w) => w.storey === storey && !w.bottom)
+    .map(({ wall, length, before, after }) => {
+      const [a, b, c, d] = strip(along(wall.von, wall.bis, -before / length), along(wall.von, wall.bis, 1 + after / length), wall.staerke) as [Vec2, Vec2, Vec2, Vec2]
+      const [start, end] = [mitre(storey, wall, wall.von, wall.bis), mitre(storey, wall, wall.bis, wall.von)]
+      return {
+        wall,
+        outline: [...(start ? [start.right] : [a]), ...(end ? [end.left, wall.bis, end.right] : [b, c]), ...(start ? [start.left, wall.von] : [d])],
+      }
+    })
+
+export const wallStrips = (house: House, storey: Storey): Vec2[][] => wallOutlines(house, storey).map((w) => w.outline)
+
+/** Stairs that end on this storey or pass it. */
+export function stairsFromBelow(house: House, storey: Storey): { stair: Stair; from: Storey }[] {
+  const level = house.geschosse.indexOf(storey)
+  return house.geschosse
+    .slice(0, level)
+    .flatMap((from) => from.treppen.filter((t) => house.geschosse.findIndex((g) => g.id === t.nach) >= level).map((stair) => ({ stair, from })))
+}
+
+/** Openings above those stairs. */
+export const stairwells = (house: House, storey: Storey): Vec2[][] =>
+  stairsFromBelow(house, storey).map(({ stair }) => stairwell(stair))
+
 export function slabs(house: House): Slab[] {
   return house.geschosse.map((storey) => ({
     storey,
     outline: storey.umriss,
-    holes: house.geschosse.flatMap((below) =>
-      below.treppen.filter((t) => t.nach === storey.id).map(stairwell),
-    ),
+    holes: stairwells(house, storey),
     top: storey.hoehe_ok,
     bottom: storey.hoehe_ok - storey.deckenstaerke,
   }))
@@ -180,16 +240,14 @@ export interface StairRun {
   outside: boolean
 }
 
-type StoreyStair = Storey['treppen'][number]
-
 /** All flights of a stair between two storeys, from the bottom up. */
-export const flights = (stair: StoreyStair) => [stair, ...stair.podeste].map(({ von, bis, steigungen }) => ({ von, bis, steigungen }))
+export const flights = (stair: Stair) => [stair, ...stair.podeste].map(({ von, bis, steigungen }) => ({ von, bis, steigungen }))
 
 /**
  * Hole in the slab above a stair, counterclockwise. With landings it is the rectangle around everything, along the first
  * flight; the floor reaches in as far as the end of the last flight.
  */
-export function stairwell(stair: StoreyStair): Vec2[] {
+export function stairwell(stair: Stair): Vec2[] {
   if (!stair.podeste.length) return strip(stair.von, stair.bis, stair.breite)
   const length = distance(stair.von, stair.bis)
   const [ux, uy] = [(stair.bis[0] - stair.von[0]) / length, (stair.bis[1] - stair.von[1]) / length]
@@ -225,11 +283,18 @@ export function stairwell(stair: StoreyStair): Vec2[] {
   return distinct.filter((p, i) => !isTip(p, i)).map(([s, t]) => [s * ux - t * uy, s * uy + t * ux])
 }
 
+/** Seen from above: every flight, and every landing. */
+export const stairOutlines = (stair: Stair) => ({
+  flights: flights(stair).map((f) => strip(f.von, f.bis, stair.breite)),
+  landings: stair.podeste.map((p) => p.umriss),
+})
+
+export const stairSteps = (stair: Stair) => flights(stair).reduce((sum, f) => sum + f.steigungen, 0)
+
 /** Height after the given number of steps. */
-function stairLevel(house: House, storey: Storey, stair: StoreyStair, steps: number): number {
-  const all = flights(stair).reduce((sum, f) => sum + f.steigungen, 0)
+function stairLevel(house: House, storey: Storey, stair: Stair, steps: number): number {
   const top = house.geschosse.find((g) => g.id === stair.nach)!.hoehe_ok
-  return storey.hoehe_ok + ((top - storey.hoehe_ok) * steps) / all
+  return storey.hoehe_ok + ((top - storey.hoehe_ok) * steps) / stairSteps(stair)
 }
 
 /** One entry for each flight. */
