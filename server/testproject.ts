@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'vitest'
@@ -65,6 +65,18 @@ export class TestProject {
   }
   initGit(folder = this.root) {
     cpSync(join(this.#template, '.git'), join(folder, '.git'), { recursive: true })
+  }
+  addHook(name: string, script: string) {
+    mkdirSync(join(this.root, '.git/hooks'), { recursive: true })
+    writeFileSync(join(this.root, '.git/hooks', name), `#!/bin/sh\n${script}\n`)
+    chmodSync(join(this.root, '.git/hooks', name), 0o755)
+  }
+  /** Damages the repository: git cannot read this file of a state any more. */
+  removeObject(revision: string) {
+    const hash = this.run('rev-parse', revision)
+    const file = join(this.root, '.git/objects', hash.slice(0, 2), hash.slice(2))
+    chmodSync(file, 0o666)
+    rmSync(file)
   }
   async open() {
     const store = new ProjectStore(this.root)
