@@ -59,6 +59,9 @@ export interface Soil {
 const OFF = 0.002
 const INSET = 0.01
 const MAP_WIDTH = 1024
+const LONGEST = MAP_WIDTH - 2
+/** Points in the house and its neighbours; an ordinary house has fewer than 100,000. */
+const MOST = 300_000
 /** How far the ground reaches down at its edge. */
 const DEEP = 100
 
@@ -73,6 +76,8 @@ export function chartsOf(group: THREE.Object3D, size: number, soil?: Soil): Char
   const triangles: number[] = []
   const owner: number[] = []
   const members: number[][] = []
+  /** Distance of the points wanted for each chart. */
+  const texels: number[] = []
   const uvs: { mesh: THREE.Mesh; chart: Int32Array; spots: Float32Array }[] = []
 
   group.traverse((part) => {
@@ -119,8 +124,9 @@ export function chartsOf(group: THREE.Object3D, size: number, soil?: Soil): Char
       const { r, g, b } = material.color
       const index = charts.push({
         origin: array(first.clone().addScaledVector(u, minA).addScaledVector(v, minB)), u: array(u), v: array(v), normal: array(normal), width, height,
-        columns: Math.max(2, Math.ceil(width / texel - 1e-3) + 1), rows: Math.max(2, Math.ceil(height / texel - 1e-3) + 1), first: 0, x: 0, y: 0, albedo: [r, g, b],
+        columns: 0, rows: 0, first: 0, x: 0, y: 0, albedo: [r, g, b],
       }) - 1
+      texels.push(texel)
       members.push(flat.flatMap((p) => [p.a - minA, p.b - minB]))
       for (const { i, a, b: across } of flat) {
         chartOf[i] = index
@@ -146,13 +152,24 @@ export function chartsOf(group: THREE.Object3D, size: number, soil?: Soil): Char
     for (let i = 0; i < ground.triangles.length / 9; i++) owner.push(index)
   }
 
-  let texels = 0
+  // Very large or very many surfaces get coarser grids, so that memory and time stay within bounds.
+  for (let coarse = 1; ; coarse *= 1.5) {
+    let count = 0
+    texels.forEach((texel, i) => {
+      const chart = charts[i]!
+      const points = (length: number) => Math.min(LONGEST, Math.max(2, Math.ceil(length / (texel * coarse) - 1e-3) + 1))
+      Object.assign(chart, { columns: points(chart.width), rows: points(chart.height) })
+      count += chart.columns * chart.rows
+    })
+    if (count <= Math.max(MOST, texels.length * 4)) break
+  }
+  let total = 0
   for (const chart of charts) {
-    chart.first = texels
-    texels += chart.columns * chart.rows
+    chart.first = total
+    total += chart.columns * chart.rows
   }
   const height = pack(charts)
-  const [points, normals, covered] = [new Float32Array(texels * 3), new Float32Array(texels * 3), new Uint8Array(texels)]
+  const [points, normals, covered] = [new Float32Array(total * 3), new Float32Array(total * 3), new Uint8Array(total)]
   charts.forEach((chart, index) => {
     const soilChart = ground !== null && index === charts.length - 1
     for (let row = 0; row < chart.rows; row++) {
@@ -167,9 +184,9 @@ export function chartsOf(group: THREE.Object3D, size: number, soil?: Soil): Char
         const [a, b] = [spot(column, chart.columns, chart.width), spot(row, chart.rows, chart.height)]
         points.set(chart.origin.map((o, i) => o + chart.u[i]! * a + chart.v[i]! * b + chart.normal[i]! * OFF), at * 3)
         normals.set(chart.normal, at * 3)
-        covered[at] = inTriangles(members[index]!, a, b) ? 1 : 0
       }
     }
+    if (!soilChart) cover(chart, members[index]!, covered)
   })
   for (const { mesh, chart, spots } of uvs) {
     const uv = new Float32Array(chart.length * 2)
@@ -181,7 +198,7 @@ export function chartsOf(group: THREE.Object3D, size: number, soil?: Soil): Char
     })
     mesh.geometry.setAttribute('uv1', new THREE.BufferAttribute(uv, 2))
   }
-  return { charts, texels, triangles: new Float32Array(triangles), owner: new Int32Array(owner), soil: ground !== null, points, normals, covered, width: MAP_WIDTH, height }
+  return { charts, texels: total, triangles: new Float32Array(triangles), owner: new Int32Array(owner), soil: ground !== null, points, normals, covered, width: MAP_WIDTH, height }
 }
 
 /** Places of a ground mesh in the light map, by position; the ground is the last chart. */
@@ -216,13 +233,24 @@ function longestSide(faces: number[], corners: THREE.Vector3[]) {
   return best.lengthSq() > 0 ? best : new THREE.Vector3(1, 0, 0)
 }
 
-function inTriangles(flat: number[], a: number, b: number): boolean {
+/** Marks the points of a chart that lie in one of its triangles. */
+function cover({ first, columns, rows, width, height }: Chart, flat: number[], covered: Uint8Array) {
+  const range = (values: number[], count: number, size: number) =>
+    [Math.max(0, Math.floor((Math.min(...values) / size) * (count - 1)) - 1), Math.min(count - 1, Math.ceil((Math.max(...values) / size) * (count - 1)) + 1)] as const
   for (let i = 0; i < flat.length; i += 6) {
-    const side = (p: number, q: number) => (flat[i + q]! - flat[i + p]!) * (b - flat[i + p + 1]!) - (flat[i + q + 1]! - flat[i + p + 1]!) * (a - flat[i + p]!)
-    const [x, y, z] = [side(0, 2), side(2, 4), side(4, 0)]
-    if ((x >= -1e-6 && y >= -1e-6 && z >= -1e-6) || (x <= 1e-6 && y <= 1e-6 && z <= 1e-6)) return true
+    const [ax, ay, bx, by, cx, cy] = flat.slice(i, i + 6) as [number, number, number, number, number, number]
+    const [left, right] = range([ax, bx, cx], columns, width)
+    const [low, high] = range([ay, by, cy], rows, height)
+    for (let row = low; row <= high; row++) {
+      for (let column = left; column <= right; column++) {
+        const [a, b] = [spot(column, columns, width), spot(row, rows, height)]
+        const x = (bx - ax) * (b - ay) - (by - ay) * (a - ax)
+        const y = (cx - bx) * (b - by) - (cy - by) * (a - bx)
+        const z = (ax - cx) * (b - cy) - (ay - cy) * (a - cx)
+        if ((x >= -1e-6 && y >= -1e-6 && z >= -1e-6) || (x <= 1e-6 && y <= 1e-6 && z <= 1e-6)) covered[first + row * columns + column] = 1
+      }
+    }
   }
-  return false
 }
 
 function groundChart({ minX, minY, step, columns, rows, height, albedo }: Soil) {

@@ -81,6 +81,9 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Text from project files runs as code in the page | shown only as text or drawn on a canvas, only numbers reach the shader, CSP `script-src 'self'` (`web/safety.test.ts`, no browser test) |
 | Valid file with extreme sizes freezes the view | limits for coordinates, sizes, number of steps and layers (`kern/validate.test.ts`) |
 | Private data or machine details in older commits of a branch | local git hooks; check the whole branch history before pushing, not only the final diff |
+| The project's place (`standort`) leaves the computer | sun and light are calculated in the page itself; CSP `connect-src 'self'` allows no other server |
+| Valid file with huge or very many surfaces exhausts memory while light is calculated | limited number of measuring points, coarser grid (`web/bake.test.ts`); calculation runs in background workers that end with the next change |
+| A wrong light is taken for the real one | "Vorschau" or a percentage until it is finished, a message when it fails; a missing place or height is named, never assumed (`web/light.test.ts`) |
 | More data than needed reaches the browser | unknown fields are refused (house) or dropped (project, plot) |
 
 ## Accepted risks

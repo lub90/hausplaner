@@ -138,6 +138,28 @@ describe('light map', () => {
     const { at } = bake(charts, outside(), [256])
     expect(at([2, 0, 2], UP)).toBeGreaterThan(3)
   })
+  it('knows which points lie on the surface', () => {
+    // An L: the notch from 2, 2 to 4, 4 is no surface.
+    const shape = new THREE.Shape([[0, 0], [4, 0], [4, 2], [2, 2], [2, 4], [0, 4]].map(([x, y]) => new THREE.Vector2(x, y)))
+    const charts = chartsOf(group(new THREE.Mesh(new THREE.ShapeGeometry(shape), material())), 0.5)
+    const [c] = charts.charts
+    expect([charts.charts.length, c!.columns, c!.rows]).toEqual([1, 9, 9])
+    for (let i = 0; i < charts.texels; i++) {
+      const [x, y] = charts.points.slice(i * 3)
+      if (Math.abs(x! - 2) > 0.1 && Math.abs(y! - 2) > 0.1) expect(charts.covered[i], `${x} ${y}`).toBe(x! < 2 || y! < 2 ? 1 : 0)
+    }
+  })
+  it('stays within bounds for huge and for very many surfaces', () => {
+    const huge = chartsOf(group(box([0, 0, 0], [2000, 1, 2000])), 0.2)
+    expect(huge.texels).toBeLessThanOrEqual(300_000)
+    for (const c of huge.charts) expect(c.x + c.columns).toBeLessThan(huge.width)
+    const many = chartsOf(group(...Array.from({ length: 2000 }, (_, i) => box([i * 10, 0, 0], [i * 10 + 8, 3, 0.3]))), 0.2)
+    expect(many.charts).toHaveLength(12_000)
+    expect(many.texels).toBeLessThanOrEqual(300_000)
+    // A long narrow strip alone.
+    const strip = chartsOf(group(box([0, 0, 0], [2000, 0.1, 0.1])), 0.2)
+    for (const c of strip.charts) expect(Math.max(c.columns, c.rows)).toBeLessThanOrEqual(1022)
+  })
   it('gives every point of a surface its own place', () => {
     const charts = chartsOf(group(...room()), 0.5)
     const taken = new Set<number>()

@@ -128,7 +128,12 @@ function show() {
 
 const currentHouse = () => viewed?.house ?? state?.variants.find((v) => v.id === chosen)?.house ?? null
 
+/** What is on screen; the light need not be calculated again while it stays the same. */
+let drawn = ''
+
 function draw(plot: Plot) {
+  const what = JSON.stringify([plot, currentHouse(), state?.place])
+  if (world && what === drawn) return
   const nextWorld = createWorld(plot, currentHouse())
   const next = buildScene(nextWorld)
   world = nextWorld
@@ -137,6 +142,7 @@ function draw(plot: Plot) {
     disposeScene(shown.group)
   }
   shown = next
+  drawn = what
   scene.add(next.group)
   light()
   if (stood) at = world.settle(stood)

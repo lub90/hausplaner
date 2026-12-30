@@ -24,7 +24,7 @@ export function lightNotes(place: Place | null, choice: LightChoice, world: Worl
   const position = positionFor(place, choice)
   const unknown = world?.neighbours.filter((n) => n.certainty === 'unknown').map((n) => n.name) ?? []
   return [
-    ...(place ? [] : [texts.placeUnknown]),
+    ...(place || !world ? [] : [texts.placeUnknown]),
     ...(position && position.altitude <= 0 ? [texts.night] : []),
     ...(unknown.length ? [texts.noShadowFrom(unknown)] : []),
   ]

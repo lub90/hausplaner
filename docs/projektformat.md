@@ -17,17 +17,19 @@ mein-projekt/
 
 ## Koordinaten
 
-Grundstück: örtliche Koordinaten bis 1000 m um den Ursprung, keine Kartenkoordinaten. x = Osten, y = Norden, z = Höhe über NN. Ursprung und Standort stehen in `grundstueck.json`.
+Grundstück: örtliche Koordinaten bis 1000 m um den Ursprung, keine Kartenkoordinaten. x = Osten, y = Norden, z = Höhe über NN. Den Ursprung beschreibt `grundstueck.json`, den Standort für die Sonne `projekt.json`.
 
 ## projekt.json
 
-`format` (1), `name`, `vertraulich` (fehlt es, gilt ja), `grundstueck`, `varianten` (Ordner), `aktive_variante` (Ordnername oder null), optional `regelsatz` (siehe Regeln) und `terrassen_anteil` (Anteil der Terrassen an der Wohnfläche, 0 bis 0,5, sonst 0,25). Verweise dürfen den Projektordner nicht verlassen.
+`format` (1), `name`, `vertraulich` (fehlt es, gilt ja), `grundstueck`, `varianten` (Ordner), `aktive_variante` (Ordnername oder null), optional `regelsatz` (siehe Regeln) und `terrassen_anteil` (Anteil der Terrassen an der Wohnfläche, 0 bis 0,5, sonst 0,25) und `standort`. Verweise dürfen den Projektordner nicht verlassen.
+
+`standort` braucht die Sonne: `breite` und `laenge` in Grad (Norden und Osten positiv), optional `zeitzone` (sonst `Europe/Berlin`). Eine Nachkommastelle genügt, das sind höchstens einige Kilometer. Fehlt er, nimmt das Programm keinen Ort an, sondern sagt es und zeigt einen bewölkten Himmel mit 10.000 Lux. In `lage.drehung` und in den Koordinaten gilt y = Norden, deshalb müssen sie zur echten Himmelsrichtung passen.
 
 ## grundstueck.json
 
 - `grundstueck.grenze`: Eckpunkte `[x, y]`
 - `gelaende_hoehenpunkte`: `[x, y, z]`. Dazwischen wird linear gerechnet (Dreiecke), außerhalb gilt die Höhe des nächsten Randpunkts.
-- `nachbargebaeude[]`: `name`, `grundriss`, `hoehe_m` (höchster Punkt über dem höchsten Gelände an den Ecken, oder null), `hoehe_geschaetzt`. Ohne Höhe erscheint das Gebäude durchscheinend 3 m hoch mit dem Hinweis „Höhe unbekannt“.
+- `nachbargebaeude[]`: `name`, `grundriss`, `hoehe_m` (höchster Punkt über dem höchsten Gelände an den Ecken, oder null), `hoehe_geschaetzt`. Ohne Höhe erscheint das Gebäude durchscheinend 3 m hoch mit dem Hinweis „Höhe unbekannt“ und wirft keinen Schatten.
 
 Weitere Felder sind erlaubt, das Programm zeigt sie nicht an. Regeln können darauf verweisen.
 

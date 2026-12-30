@@ -19,6 +19,7 @@ One can judge how bright a room really gets: light comes from sun and sky only, 
 
 ## Light in the model
 
+- At first the page shows today, 12:00, sunny. The panel "Licht" changes date, time and sky.
 - Every flat surface gets a grid of measuring points (0.2 m in the house, coarser outside). For each point rays are sent over
   the hemisphere: they end in the sky, or at a surface that passes on the light it got in the round before. Rounds with more and more rays follow each other,
   so bounced light builds up. Calculated with `three-mesh-bvh` in background workers.
@@ -26,16 +27,20 @@ One can judge how bright a room really gets: light comes from sun and sky only, 
 - Glass lets 80 % through, for sun and sky alike. Doors have no leaf in the model, so they stand open for light as well.
 - Terrain, neighbours and the house cast shadows. Neighbours of unknown height cast none, and the page names them.
 - Points inside other solids get their value from the points beside them.
+- At most 300,000 points besides the ground; larger models get a coarser grid.
+- The ground reaches 100 m down at its edge, so no light enters a cellar from below. Pits are open.
 - No other light exists in the finished picture.
 
 ## Preview
 
 After a change the new geometry and the sun are visible at once, with an even light in place of the calculated one; the page
-says "Vorschau". The first round replaces it after about a second, later rounds make it more exact.
+says "Vorschau". The first round replaces it after one or two seconds, later rounds make it more exact; the example is finished
+after about 20 seconds on a laptop. A change of points or rules does not start it again.
 
 ## Exposure
 
-Fixed for all rooms and storeys, whatever the weather, so dark rooms stay dark. Outside, the eye adapts to the light there.
+Fixed for all rooms and storeys, whatever the weather, so dark rooms stay dark. Outside, the eye adapts to the light there. The tone curve (AgX) has a
+wide range, so a sunny patch and a dim corner are both visible in one picture.
 
 ## Approaches considered
 

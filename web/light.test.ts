@@ -25,6 +25,8 @@ describe('notes', () => {
   })
   it('name what is missing', () => {
     expect(positionFor(null, noon)).toBeNull()
+    // Nothing is loaded yet, so nothing is missing either.
+    expect(lightNotes(null, noon, null)).toEqual([])
     expect(lightNotes(null, noon, world(6))).toEqual([expect.stringContaining('standort')])
     expect(lightNotes(place, noon, world(null))).toEqual([expect.stringContaining('ohne Schatten: Nachbar')])
   })
