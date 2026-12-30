@@ -50,6 +50,19 @@ export class TestElement {
     else this.attributes.delete(name)
   }
   setPointerCapture() {}
+  /** Open as a popover. */
+  popped = false
+  matches(selector: string) {
+    if (selector !== ':popover-open') throw new Error(`unknown selector ${selector}`)
+    return this.popped
+  }
+  hidePopover() {
+    this.popped = false
+  }
+  focused = false
+  focus() {
+    this.focused = true
+  }
   addEventListener(name: string, listener: (event: unknown) => unknown) {
     this.listeners.set(name, listener)
   }

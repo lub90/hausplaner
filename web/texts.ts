@@ -2,6 +2,8 @@ import type { Location } from '../kern/notes.ts'
 import { format, texts as common } from '../kern/texts.ts'
 
 export const texts = {
+  menus: { design: 'Entwurf', move: 'Bewegen & Ansicht', tools: 'Werkzeuge', analysis: 'Auswertung', notes: 'Notizen', export: 'Export' },
+  chosenVariant: (id: string) => `Variante „${id}“`,
   variant: 'Variante',
   noVariant: 'keine',
   entrance: 'Zum Eingang',
@@ -123,7 +125,7 @@ export const texts = {
   footprint: (area: string) => `Grundfläche des Hauses von oben: ${area}`,
   roomShare: (name: string, share: number) => (share === 1 ? name : `${name} (${share === 0 ? 'zählt nicht als Wohnfläche' : 'zählt zur Hälfte'})`),
   panelFailed: 'Das lässt sich gerade nicht anzeigen.',
-  plans: 'Grundrisse',
+  plans: 'Grundrisse als PDF',
   plansWhat: (variant: string, state: string | null) => `Ein Blatt A3 je Geschoss, Variante „${variant}“, ${state === null ? 'wie sie jetzt ist' : `Stand „${state}“`}.`,
   plansScale: 'Maßstab',
   plansLoad: 'PDF herunterladen',

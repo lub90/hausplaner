@@ -1,3 +1,7 @@
+import {
+  AlignVerticalSpaceAround, Box, ChartColumn, Columns2, DoorOpen, DraftingCompass, FileDown, Footprints, History, House,
+  Layers, ListChecks, Map as MapIcon, MapPin, MessagesSquare, NotebookPen, Share, SquareDashed, Sun, Wrench,
+} from 'lucide'
 import * as THREE from 'three'
 import { placeName } from '../kern/place.ts'
 import { createWorld, startPose, type Pose, type Position, type World } from '../kern/walk.ts'
@@ -5,10 +9,11 @@ import type { Location } from '../kern/notes.ts'
 import { placeHere, visit } from '../kern/visit.ts'
 import type { Plot } from '../kern/schema.ts'
 import type { AppState } from '../server/load.ts'
+import { Menu } from './bar.ts'
 import { comparePanel } from './compare.ts'
 import { Controls, stride } from './controls.ts'
 import { Daylight, type Progress } from './daylight.ts'
-import { button, byId } from './dom.ts'
+import { button, byId, el } from './dom.ts'
 import { Looks, TextureStore } from './looks.ts'
 import { Panels } from './panels.ts'
 import { pointsPanel, talksPanel } from './points.ts'
@@ -24,15 +29,23 @@ import { texts } from './texts.ts'
 import { eyeHeight, verticalAngle } from './view.ts'
 
 const canvas = byId<HTMLCanvasElement>('view')
-const variantList = byId<HTMLSelectElement>('variant')
-const heights = byId<HTMLInputElement>('heights')
-const entrance = byId<HTMLButtonElement>('entrance')
 
-byId('variant-label').textContent = texts.variant
-byId('heights-label').textContent = texts.heightLines
+const bar = byId('menus')
+const menus = {
+  design: new Menu(bar, texts.menus.design, DraftingCompass),
+  move: new Menu(bar, texts.menus.move, Footprints),
+  tools: new Menu(bar, texts.menus.tools, Wrench),
+  analysis: new Menu(bar, texts.menus.analysis, ChartColumn),
+  notes: new Menu(bar, texts.menus.notes, NotebookPen),
+  export: new Menu(bar, texts.menus.export, Share),
+}
+const variantList = el('select')
+menus.design.field(texts.variant, House, variantList)
+// The bar may take several lines; notes and panels start below it.
+new ResizeObserver(() => document.body.style.setProperty('--below-bar', `${byId('bar').getBoundingClientRect().bottom + 12}px`)).observe(byId('bar'))
+
 byId('help').textContent = texts.help
 byId('place').textContent = texts.loading
-entrance.textContent = texts.entrance
 
 let state: AppState | null = null
 let connected = true
@@ -114,6 +127,7 @@ function show() {
     viewed = null
   }
   byId('project').textContent = state.name ?? ''
+  byId('chosen').textContent = chosen === null ? '' : texts.chosenVariant(chosen)
   document.title = state.name ? `${state.name} · Hausplaner` : 'Hausplaner'
   variantList.replaceChildren(
     ...(ids.length ? ids : ['']).map((id) => new Option(id || texts.noVariant, id, id === chosen, id === chosen)),
@@ -162,8 +176,8 @@ function draw(plot: Plot) {
 
 /** Only houses with a sloping roof have such lines. */
 function showHeights() {
-  showHeightsBox()
-  if (shown?.heights) shown.heights.visible = heights.checked
+  showHeightsEntry()
+  if (shown?.heights) shown.heights.visible = heightsOn
 }
 
 function note(kind: 'error' | 'warning', title: string, lines: string[] = []) {
@@ -204,11 +218,25 @@ function view(old: ViewedState | null) {
 }
 
 const plan = new PlanView(byId('plan'), { house: currentHouse, viewer: () => (world && at ? viewerIn(world, at, controls.heading) : null) })
-const planToggle = byId('plan-toggle')
+
+menus.move.entry(texts.entrance, DoorOpen, () => {
+  goToEntrance()
+  if (plan.shown) showPlan(false)
+  canvas.focus()
+})
+const planEntry = menus.move.entry(texts.plan2d, MapIcon, () => showPlan(!plan.shown))
+let heightsOn = true
+const heightsEntry = menus.move.entry(texts.heightLines, AlignVerticalSpaceAround, () => {
+  heightsOn = !heightsOn
+  heightsEntry.press(heightsOn)
+  showHeights()
+  canvas.focus()
+})
+heightsEntry.press(heightsOn)
 
 /** The plan has a switch of its own. */
-function showHeightsBox() {
-  byId('heights-box').hidden = plan.shown || !shown?.heights?.children.length
+function showHeightsEntry() {
+  heightsEntry.hidden = plan.shown || !shown?.heights?.children.length
 }
 
 /** Switches between walking and the floor plan. The viewer stays where they are. */
@@ -216,17 +244,16 @@ function showPlan(on: boolean) {
   if (on) plan.open()
   else plan.close()
   if (on && document.pointerLockElement) document.exitPointerLock()
-  showHeightsBox()
-  planToggle.textContent = on ? texts.view3d : texts.plan2d
+  showHeightsEntry()
+  if (on) planEntry.show(texts.view3d, Box)
+  else planEntry.show(texts.plan2d, MapIcon)
   byId('help').textContent = on ? texts.planHelp : texts.help
   if (!on) canvas.focus()
 }
-planToggle.addEventListener('click', () => showPlan(!plan.shown))
-planToggle.textContent = texts.plan2d
 
 const panels = new Panels()
 const lights = lightPanel({ place: () => state?.place ?? null, world: () => world }, choice, light)
-panels.add(statesPanel(() => chosen, () => viewed, view))
+panels.add(statesPanel(() => chosen, () => viewed, view), menus.design, History)
 const places = {
   state: () => state,
   variant: () => chosen,
@@ -239,14 +266,14 @@ const places = {
   },
   reload: load,
 }
-panels.add(comparePanel({ state: () => state, variant: () => chosen, view, viewed: () => viewed }))
-panels.add(areasPanel({ state: () => state, house: currentHouse }))
-panels.add(floorsPanel(currentHouse))
-panels.add(lights)
-panels.add(plansPanel(() => chosen, () => viewed))
-panels.add(rulesPanel({ state: () => state, world: () => world }))
-panels.add(pointsPanel(places))
-panels.add(talksPanel(places))
+panels.add(comparePanel({ state: () => state, variant: () => chosen, view, viewed: () => viewed }), menus.design, Columns2)
+panels.add(areasPanel({ state: () => state, house: currentHouse }), menus.analysis, SquareDashed)
+panels.add(floorsPanel(currentHouse), menus.analysis, Layers)
+panels.add(lights, menus.tools, Sun)
+panels.add(plansPanel(() => chosen, () => viewed), menus.export, FileDown)
+panels.add(rulesPanel({ state: () => state, world: () => world }), menus.analysis, ListChecks)
+panels.add(pointsPanel(places), menus.notes, MapPin)
+panels.add(talksPanel(places), menus.notes, MessagesSquare)
 
 let loading: Promise<void> = Promise.resolve()
 function load(): Promise<void> {
@@ -291,19 +318,11 @@ function frame(now: number) {
 }
 
 variantList.addEventListener('change', () => {
+  menus.design.close()
   chosen = variantList.value
   viewed = null
   show()
   panels.refresh()
-  canvas.focus()
-})
-heights.addEventListener('change', () => {
-  showHeights()
-  canvas.focus()
-})
-entrance.addEventListener('click', () => {
-  goToEntrance()
-  if (plan.shown) showPlan(false)
   canvas.focus()
 })
 

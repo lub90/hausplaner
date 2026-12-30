@@ -67,6 +67,10 @@ Formeln stehen fest im Programm (`kern/measures.ts`), Grenzwerte nur in Dateien:
 
 `kern/plan.ts` bestimmt, was ein Grundriss zeigt, `server/pdf.ts` setzt es mit `pdfkit` auf A3. Der Maßstab stimmt genau: Passt ein Geschoss nicht aufs Blatt, gibt es eine Meldung statt eines kleineren Plans. Entspricht die Variante dem letzten Stand, kommt das Haus aus diesem Commit, damit Beschriftung und Zeichnung zusammengehören. Der Server schickt die Datei nur an die eigene Seite und legt sie nirgends ab. Die Tests messen das fertige PDF mit einem zweiten Paket (`pdfjs-dist`) nach.
 
+## Leiste
+
+`web/bar.ts` baut die Menüs der Leiste: eine Gruppe je Aufgabe, jeder Eintrag mit Icon und Text. Auf- und Zuklappen übernimmt der Browser (Popover). Welche Gruppen es gibt, steht in `web/main.ts`; ein neues Werkzeug mit Seitenfenster kommt mit `panels.add(fenster, menü, icon)` dazu. Die Icons stammen aus dem Paket `lucide` und werden fest in die Seite gebaut.
+
 ## 2D-Plan im Programm
 
 - `kern/dimensions.ts` rechnet die Maße. Raummaße gehen von Wandoberfläche zu Wandoberfläche. Grundlage sind die Wände, nicht die gezeichneten Raumgrenzen: Räume ohne Wand dazwischen bekommen ein gemeinsames Maß. Flächen mit Ecken werden in Abschnitte geteilt.
