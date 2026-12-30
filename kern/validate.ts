@@ -85,8 +85,9 @@ function checkHouse(house: House): string[] {
   const errors: string[] = []
   const storeys = house.geschosse
   const ids = [
-    ...storeys.flatMap((g) => [g, ...g.waende, ...g.oeffnungen, ...g.raeume, ...g.treppen]),
+    ...storeys.flatMap((g) => [g, ...g.waende, ...g.oeffnungen, ...g.raeume, ...g.treppen, ...g.moebel]),
     ...house.bodenaufbauten,
+    ...house.materialien,
     ...house.aussen.terrassen,
     ...house.aussen.treppen,
     ...(house.dach ? [house.dach] : []),
@@ -118,10 +119,25 @@ function checkHouse(house: House): string[] {
     if (distance(stair.von, stair.bis) < EPS) errors.push(texts.stairWithoutLength(stair.id))
   }
 
+  for (const [part, material] of usedMaterials(house)) {
+    if (!house.materialien.some((m) => m.id === material)) errors.push(texts.unknownMaterial(part, material))
+  }
+
   errors.push(...checkRoof(house))
   // Opening heights depend on sound storeys and roof.
   if (errors.length === 0) for (const storey of storeys) errors.push(...checkOpenings(house, storey))
   return errors
+}
+
+/** Every use of a material, as id of the part and id of the material. */
+function usedMaterials(house: House): [string, string][] {
+  const uses = house.geschosse.flatMap((g) => [
+    [g.id, g.boden],
+    ...g.raeume.map((r) => [r.id, r.boden]),
+    ...g.waende.flatMap((w) => [w.material, w.material_links, w.material_rechts].map((m) => [w.id, m])),
+    ...g.moebel.map((f) => [f.id, f.material]),
+  ])
+  return [...uses, [house.dach?.id, house.dach?.material]].filter((use): use is [string, string] => use[1] !== undefined)
 }
 
 function checkRoof(house: House): string[] {

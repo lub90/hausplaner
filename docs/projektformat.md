@@ -63,17 +63,42 @@ Alle Maße im Haus stehen in **Hauskoordinaten**: Meter ab `lage.bezugspunkt`, H
 
 - `format` (1), `name`, `beispiel` (true bei erfundenen Häusern)
 - `lage`: `bezugspunkt` `[x, y]` auf dem Grundstück, `drehung` in Grad gegen den Uhrzeigersinn, `ok_eg_nn` (Oberkante Fertigfußboden Erdgeschoss über NN)
+- `materialien[]` (optional): siehe Materialien und Möbel
 - `geschosse[]`, von unten nach oben:
-  - `id`, `name`, `hoehe_ok` (Oberkante Fertigfußboden), `deckenstaerke` (gesamter Boden unter dieser Oberkante), `umriss` (Außenkante), optional `vollgeschoss` (true oder false, vom Architekten bestätigt)
-  - `waende[]` (höchstens 200): `id`, `von`, `bis` (Wandachse; Innenwände enden an der Oberfläche der Außenwand oder in der Achse einer anderen Innenwand), `staerke`, `tragend` (ja, nein, unbekannt). Die Höhe ergibt sich aus der nächsten Decke oder dem Dach.
+  - `id`, `name`, `hoehe_ok` (Oberkante Fertigfußboden), `deckenstaerke` (gesamter Boden unter dieser Oberkante), `umriss` (Außenkante), optional `vollgeschoss` (true oder false, vom Architekten bestätigt), `boden` (Material)
+  - `waende[]` (höchstens 200): `id`, `von`, `bis` (Wandachse; Innenwände enden an der Oberfläche der Außenwand oder in der Achse einer anderen Innenwand), `staerke`, `tragend` (ja, nein, unbekannt), optional `material`, `material_links`, `material_rechts`. Die Höhe ergibt sich aus der nächsten Decke oder dem Dach.
   - `oeffnungen[]`: `id`, `wand`, `art` (tuer, fenster, durchgang), `abstand` (vom Punkt `von` der Wand bis zum Anfang der Öffnung), `breite`, `hoehe`, `bruestung` (Unterkante über dem Boden, sonst 0)
-  - `raeume[]`: `id`, `name`, `umriss` (entlang der Wandoberflächen), `bodenaufbau` (id, optional), `wohnflaeche` (voll, halb oder keine, sonst voll; siehe Flächen)
+  - `raeume[]` (höchstens 200): `id`, `name`, `umriss` (entlang der Wandoberflächen), `bodenaufbau` (id, optional), `wohnflaeche` (voll, halb oder keine, sonst voll; siehe Flächen), `boden` (Material, optional)
   - `treppen[]`: gerade Treppe mit `id`, `von` (unten) und `bis` (oben) auf der Mittellinie, `breite`, `steigungen`, `nach` (Geschoss). Die Deckenöffnung entsteht über der ganzen Treppe.
+  - `moebel[]` (optional): siehe Materialien und Möbel
 - `bodenaufbauten[]`: `id`, `name`, `schichten[]` von oben nach unten mit `material`, `dicke` und `rohbau` (true bei Decke oder Bodenplatte; siehe Fußböden)
-- `dach` (oder null): `id`, `form` (satteldach, walmdach, flachdach), `geschoss` (das oberste), `neigung` in Grad, `firstrichtung` (x oder y im Haus), `kniestock` (Fußboden bis Unterkante Sparren an der Außenseite der Wand), `ueberstand`, `dicke`, `deckung`. Das oberste Geschoss muss derzeit rechteckig sein.
+- `dach` (oder null): `id`, `form` (satteldach, walmdach, flachdach), `geschoss` (das oberste), `neigung` in Grad, `firstrichtung` (x oder y im Haus), `kniestock` (Fußboden bis Unterkante Sparren an der Außenseite der Wand), `ueberstand`, `dicke`, `deckung`, optional `material`. Das oberste Geschoss muss derzeit rechteckig sein.
 - `aussen` (optional): `terrassen[]` mit `id`, `name`, `umriss`, `hoehe_ok`, `wohnflaeche` (false: zählt nicht mit); `treppen[]` mit `id`, `von`, `bis`, `breite`, `steigungen`, `hoehe_von`, `hoehe_bis`. Garage, Carport, Zufahrt und Zäune folgen.
 
 Jedes Bauteil hat eine feste, im Haus eindeutige `id`. Daran erkennt der Vergleich, was verschoben, geändert oder gelöscht wurde.
+
+## Materialien und Möbel
+
+`materialien[]`, höchstens 200:
+
+- `id`, `name`, `farbe` (`#rrggbb`). Die Farbe bestimmt auch, wie viel Licht die Fläche zurückwirft, also wie hell der Raum wird. Muster und Bilder zählen dafür nicht.
+- `muster`: glatt (sonst), dielen, fliesen oder ziegel. Das Programm zeichnet es selbst.
+- `masse`: Länge und Breite einer Diele, Fliese oder eines Ziegels, sonst übliche Maße
+- `textur`: id aus `texturen` in `umgebung.json`, ersetzt das Muster. Fehlt sie dort, gibt es einen Hinweis und es gilt die Farbe.
+
+Verwendet wird ein Material mit seiner `id`:
+
+- Wand: `material` für alle Seiten. `material_links` und `material_rechts` gehen vor, gesehen von `von` nach `bis`.
+- `boden` eines Geschosses und eines Raums, der Raum geht vor. Türdurchgänge haben den Boden des Geschosses. Überdecken sich Räume, gilt der erste mit eigenem `boden`.
+- `material` von Dach (nur die Oberseite) und Möbeln. Möbel zeigen nur die Farbe. Die `deckung` des Dachs bleibt der Text für die Regeln.
+
+`moebel[]` eines Geschosses, höchstens 500:
+
+- `id`, `name`, `art` (block, tisch, stuhl, sofa, bett, regal), `ort` (Mitte), `breite`, `tiefe`, `hoehe`, optional `material`
+- `drehung` in Grad gegen den Uhrzeigersinn: bei 0 zeigt die Rückseite nach +y, bei 90 nach −x, bei 180 nach −y, bei −90 nach +x
+- `unterkante` über dem Boden, sonst 0
+
+Breite, Tiefe und Höhe sind genau, die Form darin ist vereinfacht. Möbel versperren den Weg mit ihrem ganzen Rechteck, außer sie sind höchstens 0,6 m hoch oder hängen mindestens 1,7 m über dem Boden. Sie werfen Schatten und zählen beim Tageslicht mit. Hinweise gibt es, wenn sie in einer Wand oder näher als 0,6 m vor einer Tür stehen, über einem Treppenloch oder außerhalb des Geschosses liegen oder in Decke oder Dach ragen. Grundrisse als PDF zeigen keine Möbel.
 
 ## Flächen
 
@@ -161,7 +186,7 @@ Punkt:
 
 - Pflicht: `id` (im Projekt eindeutig), `titel`, `status` (offen, wartet, geklaert, verworfen), `mit` (Ansprechpartner, einer oder eine Liste), `prioritaet` (hoch, mittel, niedrig), `angelegt` (JJJJ-MM-TT)
 - Optional: `regeln`, `varianten` (Listen von ids und Ordnernamen) und `ort`, eines davon:
-  - `{ bauteil: tuer-wohnen }`: ein Bauteil, Raum oder Geschoss der gezeigten Variante
+  - `{ bauteil: tuer-wohnen }`: ein Bauteil, Möbel, Raum oder Geschoss der gezeigten Variante
   - `{ geschoss: eg, punkt: [3.5, 2] }`: ein Punkt in Hauskoordinaten
   - `{ punkt: [12, 8] }`: ein Punkt auf dem Grundstück
 

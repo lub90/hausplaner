@@ -188,6 +188,178 @@ it('takes the largest plot with a limited number of points', () => {
   expect(Math.max(soil.columns, soil.rows)).toBeLessThanOrEqual(101)
 })
 
+describe('materials and furniture', () => {
+  const materialien = [['rot', '#ff0000'], ['gruen', '#00ff00'], ['blau', '#0000ff'], ['gelb', '#ffff00']].map(([id, farbe]) => ({ id, name: id, farbe }))
+  /** Colours of the surfaces that face a way and lie at a place, on the test house at x 0 to 10 and y 0 to 8. */
+  const colours = (house: (h: any) => void) => {
+    const { built } = build({ house: (h) => { h.materialien = materialien; house(h) } })
+    const ray = new THREE.Raycaster()
+    return (from: number[], to: number[]) => {
+      const [a, b] = [from, to].map(([x, y, z]) => new THREE.Vector3(x, z, -y!)) as [THREE.Vector3, THREE.Vector3]
+      ray.set(a, b.sub(a).normalize())
+      const hits = ray.intersectObject(built.group, true)
+      // Two surfaces in the same place would flicker.
+      const first = hits.filter((h) => h.distance < hits[0]!.distance + 1e-4)
+      return [...new Set(first.map((h) => ((h.object as THREE.Mesh).material as THREE.MeshStandardMaterial).color.getHexString()))].join()
+    }
+  }
+  it('of walls also cover the corners of the house, and free ends', () => {
+    const at = colours((h) => {
+      for (const wall of h.geschosse[0].waende) Object.assign(wall, { material: 'gelb', material_rechts: 'rot' })
+      h.geschosse[0].waende.push({ id: 'frei', von: [8, 3], bis: [8, 5], staerke: 0.3, material: 'gruen' })
+    })
+    for (const [x, y] of [[0.1, 0], [9.9, 0], [0.1, 8], [9.9, 8]] as const) expect(at([x, y ? 11 : -3, 101], [x, y, 101]), `${x} ${y}`).toBe('ff0000')
+    for (const [x, y] of [[0, 0.1], [0, 7.9], [10, 0.1], [10, 7.9]] as const) expect(at([x ? 13 : -3, y, 101], [x, y, 101]), `${x} ${y}`).toBe('ff0000')
+    expect(at([8, 1, 101], [8, 3, 101])).toBe('00ff00')
+  })
+  it.each([['opening at the corner', { abstand: 0, breite: 1 }], ['opening that nearly reaches it', { abstand: 0.1, breite: 1 }], ['opening further away', { abstand: 0.2, breite: 1 }], ['opening at the other corner', { abstand: 8.7, breite: 1 }]])('leave no hole beside an %s', (_, place) => {
+    const { built } = build({ house: (h) => (h.geschosse[0].oeffnungen = [{ id: 'd', wand: 'eg-s', art: 'durchgang', hoehe: 2, ...place }]) })
+    // From the south at the ends of the west and the east wall.
+    for (const x of [0.17, 0.25, 9.75, 9.83]) {
+      const [hit] = new THREE.Raycaster(new THREE.Vector3(x, 101, 3), new THREE.Vector3(0, 0, -1)).intersectObject(built.group, true)
+      expect(hit!.distance, String(x)).toBeLessThan(3.31)
+    }
+  })
+  it('keep the end of a wall at a corner that is not square, also when a thinner wall meets there', () => {
+    const a = { id: 'a', von: [4, 3], bis: [6, 3], staerke: 0.3, material: 'gruen' }
+    const b = { id: 'b', von: [6, 3], bis: [8, 5], staerke: 0.3, material: 'gruen' }
+    for (const more of [[], [{ id: 'c', von: [6, 3], bis: [6, 5], staerke: 0.1, material: 'gruen' }]]) {
+      const { built } = build({ house: (h) => { h.materialien = materialien; h.geschosse[0].waende.push(a, b, ...more) } })
+      const [hit] = new THREE.Raycaster(new THREE.Vector3(9, 101, -2.87), new THREE.Vector3(-1, 0, 0)).intersectObject(built.group, true)
+      expect(hit!.point.x).toBeCloseTo(6.15, 3)
+    }
+  })
+  it('lie upright and unmirrored on both sides and at the ends of a wall', () => {
+    const { built } = build({ house: (h) => {
+      h.materialien = [{ id: 'z', name: 'Z', farbe: '#00ff00', muster: 'fliesen', masse: [1, 1] }]
+      h.geschosse[0].waende.push({ id: 'frei', von: [8, 3], bis: [8, 5], staerke: 0.3, material: 'z' })
+    } })
+    const uv = (from: number[], to: number[]) => {
+      const [a, b] = [from, to].map(([x, y, z]) => new THREE.Vector3(x, z, -y!)) as [THREE.Vector3, THREE.Vector3]
+      const [hit] = new THREE.Raycaster(a, b.sub(a).normalize()).intersectObject(built.group, true)
+      expect(((hit!.object as THREE.Mesh).material as THREE.MeshStandardMaterial).color.getHexString()).toBe('00ff00')
+      return hit!.uv!
+    }
+    /** What one metre to the right and one metre up change in the picture. */
+    const steps = (from: number[], to: number[], right: number[]) => {
+      const shift = (p: number[], by: number[], length: number) => p.map((v, i) => v + by[i]! * length)
+      const start = uv(from, to)
+      return [[...right, 0], [0, 0, 1]].flatMap((by) => {
+        const end = uv(shift(from, by, 0.1), shift(to, by, 0.1))
+        return [(end.x - start.x) * 10, (end.y - start.y) * 10].map((v) => Math.round(v * 1000) / 1000 + 0)
+      })
+    }
+    // Seen from the east, the north is on the right; from the west, the south.
+    expect(steps([9, 4, 101], [8, 4, 101], [0, 1])).toEqual([1, 0, 0, 1])
+    expect(steps([7, 4, 101], [8, 4, 101], [0, -1])).toEqual([1, 0, 0, 1])
+    // The ends may be mirrored, but have to stand upright.
+    expect(steps([8, 1, 101], [8, 3, 101], [1, 0]).map(Math.abs)).toEqual([1, 0, 0, 1])
+  })
+  it('of walls lie on the side seen from start to end', () => {
+    // The south wall runs from west to east: outside, in the south, is on its right.
+    const at = colours((h) => Object.assign(h.geschosse[0].waende[0], { material: 'gelb', material_rechts: 'rot' }))
+    expect(at([2, -3, 101], [2, 0, 101])).toBe('ff0000')
+    expect(at([2, 3, 101], [2, 0, 101])).toBe('ffff00')
+    // The reveal of the door at x = 4.15 has the material of the wall as a whole.
+    expect(at([4.8, 0.27, 101], [4, 0.27, 101])).toBe('ffff00')
+    // Drawn from east to west, the inside is on its right.
+    const turned = colours((h) => {
+      Object.assign(h.geschosse[0].waende[0], { von: [9.85, 0.15], bis: [0.15, 0.15], material_links: 'blau', material_rechts: 'rot' })
+      h.geschosse[0].oeffnungen = []
+    })
+    expect(turned([2, -3, 101], [2, 0, 101])).toBe('0000ff')
+    expect(turned([2, 3, 101], [2, 0, 101])).toBe('ff0000')
+  })
+  it('of floors belong to storey and room, that of the roof covers the roof', () => {
+    const at = colours((h) => {
+      h.geschosse[0].boden = 'gruen'
+      h.geschosse[0].raeume = [{ id: 'r', name: 'R', umriss: [[6, 0.3], [9.7, 0.3], [9.7, 7.7], [6, 7.7]], boden: 'blau' }]
+      h.dach.material = 'gelb'
+    })
+    expect(at([2, 2, 102], [2, 2, 100])).toBe('00ff00')
+    expect(at([8, 2, 102], [8, 2, 100])).toBe('0000ff')
+    expect(at([8, 2, 120], [8, 2, 100])).toBe('ffff00')
+    // The edge above the eaves, at y = -0.5.
+    expect(at([5, -5, 103.9], [5, 0, 103.9])).toBe('ffff00')
+  })
+  /** Corners of the triangles in one colour: place in the house (x east, y north, z up) and in the picture in metres. */
+  const triangles = (house: (h: any) => void) => {
+    // Tiles of 2 × 0.5 m, one to a picture.
+    const { built } = build({ house: (h) => { h.materialien = [{ id: 'z', name: 'Z', farbe: '#00ff00', muster: 'fliesen', masse: [2, 0.5] }]; house(h) } })
+    const found: { p: THREE.Vector3; uv: THREE.Vector2 }[][] = []
+    built.group.traverse((part) => {
+      if (!(part instanceof THREE.Mesh) || part.material.map === null || part.material.color?.getHexString() !== '00ff00') return
+      const geometry: THREE.BufferGeometry = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry
+      const [position, uv] = [geometry.getAttribute('position'), geometry.getAttribute('uv')]
+      for (let i = 0; i < position.count; i += 3) {
+        found.push([0, 1, 2].map((k) => {
+          const { x, y, z } = new THREE.Vector3().fromBufferAttribute(position as THREE.BufferAttribute, i + k).applyMatrix4(part.matrixWorld)
+          return { p: new THREE.Vector3(x, -z, y), uv: new THREE.Vector2(uv.getX(i + k) * 2, uv.getY(i + k) * 0.5) }
+        }))
+      }
+    })
+    expect(found.length).toBeGreaterThan(1)
+    return found
+  }
+  const trueSize = (found: ReturnType<typeof triangles>) => {
+    for (const t of found) for (const [a, b] of [[0, 1], [1, 2], [2, 0]] as const) expect(t[a]!.uv.distanceTo(t[b]!.uv)).toBeCloseTo(t[a]!.p.distanceTo(t[b]!.p), 3)
+  }
+  it('of floors and walls have the size of the project', () => {
+    trueSize(triangles((h) => (h.geschosse[0].boden = 'z')))
+    trueSize(triangles((h) => (h.geschosse[0].waende[0].material = 'z')))
+  })
+  it.each([['satteldach', 'x'], ['satteldach', 'y'], ['walmdach', 'x'], ['flachdach', 'x']])('of a %s along %s run along the eaves and up the slope, in true size', (form, firstrichtung) => {
+    const found = triangles((h) => Object.assign(h.dach, { form, firstrichtung, material: 'z', neigung: form === 'flachdach' ? 0 : 30 }))
+    trueSize(found)
+    // Up the slope, 1 m of the picture climbs half a metre at 30°; along the eaves nothing.
+    // Seen from outside, the picture is not mirrored: it turns the same way as the triangle seen against its normal.
+    for (const [a, b, c] of found as [any, any, any][]) {
+      const normal = b.p.clone().sub(a.p).cross(c.p.clone().sub(a.p))
+      expect(normal.z).toBeGreaterThan(0)
+      expect(b.uv.clone().sub(a.uv).cross(c.uv.clone().sub(a.uv))).toBeGreaterThan(0)
+    }
+    if (form !== 'flachdach') for (const t of found) for (const c of t) expect(c.p.z - t[0]!.p.z).toBeCloseTo((c.uv.y - t[0]!.uv.y) / 2, 3)
+  })
+  it('furniture turns counterclockwise, with its back at +y before', () => {
+    const at = colours((h) => (h.geschosse[0].moebel = [
+      { id: 'a', name: 'A', art: 'sofa', ort: [8, 5], breite: 2, tiefe: 1, hoehe: 1, drehung: 90, material: 'rot' },
+      { id: 'b', name: 'B', art: 'block', ort: [8, 2], breite: 2, tiefe: 0.2, hoehe: 1, drehung: 30, material: 'blau' },
+    ]))
+    // 0.8 m above the floor only the back is left: in the west after 90°.
+    expect(at([7.55, 7, 100.8], [7.55, 5, 100.8])).toBe('ff0000')
+    expect(at([8.45, 7, 100.8], [8.45, 5, 100.8])).not.toBe('ff0000')
+    // The right end goes up to the north.
+    const [c, s] = [Math.cos(Math.PI / 6) * 0.9, Math.sin(Math.PI / 6) * 0.9]
+    expect(at([8 + c, 2 + s, 102], [8 + c, 2 + s, 100])).toBe('0000ff')
+    expect(at([8 + c, 2 - s, 102], [8 + c, 2 - s, 100])).not.toBe('0000ff')
+  })
+  it('furniture stands on its own storey, or hangs above it', () => {
+    const { built } = build({ house: (h) => {
+      h.materialien = materialien
+      h.geschosse[1].moebel = [{ id: 'a', name: 'A', art: 'block', ort: [8, 4], breite: 1, tiefe: 1, hoehe: 0.7, unterkante: 0.4, material: 'rot' }]
+    } })
+    const box = new THREE.Box3()
+    built.group.traverse((part) => {
+      if (part instanceof THREE.Mesh && part.material.color?.getHexString() === 'ff0000') box.expandByObject(part)
+    })
+    // The attic is at 103 m.
+    expect([box.min.y, box.max.y]).toEqual([expect.closeTo(103.4, 6), expect.closeTo(104.1, 6)])
+  })
+  it('furniture stands where it should, turned, with its colour, and shades the room', async () => {
+    const block = { id: 'm', name: 'M', art: 'block', ort: [8, 4], breite: 2, tiefe: 0.4, hoehe: 1, drehung: 90, material: 'rot' }
+    const at = colours((h) => (h.geschosse[0].moebel = [block]))
+    expect(at([8, 4.9, 102], [8, 4.9, 100])).toBe('ff0000')
+    expect(at([8.9, 4, 102], [8.9, 4, 100])).not.toBe('ff0000')
+    // A cupboard right in front of the window.
+    const south = { position: { altitude: 35, azimuth: 180 }, size: 0.4, rounds: [32] }
+    const room = async (moebel: object[]) => {
+      const { charts, map } = await lit({ single: true, house: (h) => { h.materialien = materialien; h.geschosse[0].treppen = []; h.geschosse[0].moebel = moebel } }, south)
+      return values(charts, map.source, ([x, y, z]) => x! > 5.5 && x! < 9.5 && y! > 1.5 && y! < 7 && Math.abs(z! - 100) < 0.01).reduce((a, b) => a + b, 0)
+    }
+    expect(await room([{ ...block, ort: [7.9, 0.6], breite: 3.4, drehung: 0, hoehe: 2.6 }])).toBeLessThan((await room([])) / 3)
+  })
+})
+
 describe('ground', () => {
   it('reflects the colour of the project', () => {
     const { soil } = build({ house: null, around: { boden: { farbe: '#ff0000' } } })

@@ -51,7 +51,7 @@ describe('floors and ceilings', () => {
     expect(area(pieces[west]!)).toBeCloseTo((4.05 - 0.0575 - 0.3) * 7.4, 4)
   })
   it('stay in one piece without walls', () => {
-    expect(lidPieces(slab, [square(1, 1, 2, 2)], [])).toEqual([{ outline: expect.anything(), holes: [expect.anything()] }])
+    expect(lidPieces(slab, [square(1, 1, 2, 2)], [])).toEqual([{ outline: expect.anything(), holes: [expect.anything()], layer: 0 }])
   })
 })
 

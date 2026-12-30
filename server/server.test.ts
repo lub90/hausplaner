@@ -680,6 +680,21 @@ describe('surroundings', () => {
     expect(await store.image(ID)).toBeNull()
   })
 
+  it('names textures of a house that are missing, and shows the house', async () => {
+    const material = { id: 'eiche', name: 'Eiche', farbe: '#b48a5e', textur: ID }
+    write('varianten/a/haus.json', { ...testHouse(), materialien: [material] })
+    write('umgebung.json', { format: 1 })
+    const store = await load()
+    const missing = [{ file: 'varianten/a/haus.json', messages: [expect.stringMatching(/„eiche“.*Textur/)], kept: false }]
+    expect(store.state.problems).toEqual(missing)
+    expect(store.state.variants.find((v) => v.id === 'a')!.house).toMatchObject({ materialien: [material] })
+    write('umgebung.json', textures([ID, 'bild.dat']))
+    await store.reload()
+    expect(store.state.problems).toEqual([])
+    write('projekt.json', project())
+    await store.reload()
+    expect(store.state.problems).toEqual(missing)
+  })
   it('names unknown neighbours but shows everything else', async () => {
     write('umgebung.json', { format: 1, gebaeude: [{ name: 'Fremd' }] })
     const { state } = await load()

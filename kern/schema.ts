@@ -18,6 +18,7 @@ function isTimeZone(name: string): boolean {
 }
 const point2 = z.tuple([place, place])
 const point3 = z.tuple([place, place, altitude])
+const colour = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Farbe als #rrggbb angeben')
 const polygon = z.array(point2).min(3).max(500)
 const id = z.string().min(1)
 
@@ -69,6 +70,10 @@ const wall = z.strictObject({
   bis: point2,
   staerke: size,
   tragend: z.enum(['ja', 'nein', 'unbekannt']).default('unbekannt'),
+  /** Both sides; the other two win, seen from `von` to `bis`. */
+  material: id.optional(),
+  material_links: id.optional(),
+  material_rechts: id.optional(),
 })
 
 const opening = z.strictObject({
@@ -86,6 +91,8 @@ const room = z.strictObject({
   name: z.string(),
   umriss: polygon,
   bodenaufbau: id.optional(),
+  /** Material of the floor, instead of that of the storey. */
+  boden: id.optional(),
   /** How the room counts as living area: fully, half (conservatory that cannot be heated) or not (cellar, heating, garage). */
   wohnflaeche: z.enum(['voll', 'halb', 'keine']).default('voll'),
 })
@@ -99,6 +106,37 @@ const stair = z.strictObject({
   nach: id,
 })
 
+export const FURNITURE = ['block', 'tisch', 'stuhl', 'sofa', 'bett', 'regal'] as const
+
+const furniture = z.strictObject({
+  id,
+  name: z.string(),
+  art: z.enum(FURNITURE),
+  /** Middle of the rectangle. */
+  ort: point2,
+  breite: size,
+  tiefe: size,
+  hoehe: size,
+  /** Counterclockwise; at 0 the back faces +y. */
+  drehung: z.number().min(-360).max(360).default(0),
+  unterkante: level.min(0).default(0),
+  material: id.optional(),
+})
+
+export const PATTERNS = ['glatt', 'dielen', 'fliesen', 'ziegel'] as const
+
+const material = z.strictObject({
+  id,
+  name: z.string(),
+  /** Also what counts for the light it reflects, whatever the pattern or image. */
+  farbe: colour,
+  /** Texture of umgebung.json; it takes the place of the pattern. */
+  textur: id.optional(),
+  muster: z.enum(PATTERNS).default('glatt'),
+  /** Length and width of one board, tile or brick. */
+  masse: z.tuple([z.number().min(0.01).max(10), z.number().min(0.01).max(10)]).optional(),
+})
+
 const storey = z.strictObject({
   id,
   name: z.string(),
@@ -107,10 +145,13 @@ const storey = z.strictObject({
   /** Whether it counts as a full storey under building law; left out: unknown. */
   vollgeschoss: z.boolean().optional(),
   umriss: polygon,
+  /** Material of the floor. */
+  boden: id.optional(),
   waende: z.array(wall).max(200).default([]),
   oeffnungen: z.array(opening).default([]),
-  raeume: z.array(room).default([]),
+  raeume: z.array(room).max(200).default([]),
   treppen: z.array(stair).default([]),
+  moebel: z.array(furniture).max(500).default([]),
 })
 
 export const ROOF_FORMS = ['satteldach', 'walmdach', 'flachdach'] as const
@@ -125,6 +166,8 @@ const roof = z.strictObject({
   ueberstand: z.number().min(0).max(10),
   dicke: size,
   deckung: z.string().optional(),
+  /** Only for the picture; rules read `deckung`. */
+  material: id.optional(),
 })
 
 export const houseSchema = z.strictObject({
@@ -143,6 +186,7 @@ export const houseSchema = z.strictObject({
       }),
     )
     .default([]),
+  materialien: z.array(material).max(200).default([]),
   dach: roof.nullable().default(null),
   aussen: z
     .strictObject({
@@ -166,7 +210,6 @@ export const houseSchema = z.strictObject({
     .default({ terrassen: [], treppen: [] }),
 })
 
-const colour = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Farbe als #rrggbb angeben')
 const look = { textur: id.optional(), farbe: colour.optional() }
 const image = { id, bild: z.string().min(1) }
 const edge = z.int().min(1).max(500)
@@ -260,3 +303,5 @@ export type Opening = Storey['oeffnungen'][number]
 export type Stair = Storey['treppen'][number]
 export type Terrace = House['aussen']['terrassen'][number]
 export type Roof = NonNullable<House['dach']>
+export type Furniture = Storey['moebel'][number]
+export type Material = House['materialien'][number]

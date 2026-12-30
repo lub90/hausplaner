@@ -159,7 +159,8 @@ describe('comparison', () => {
     ])
     expect(list[0]!.fields).toEqual([
       { label: 'Länge', before: null, after: '7,40 m' }, { label: 'Stärke', before: null, after: '0,10 m' },
-      { label: 'Tragend', before: null, after: 'unbekannt' }, { label: 'Anfang', before: null, after: '(5,00; 0,30)' },
+      { label: 'Tragend', before: null, after: 'unbekannt' }, { label: 'Material der Seiten', before: null, after: 'ohne / ohne' },
+      { label: 'Anfang', before: null, after: '(5,00; 0,30)' },
       { label: 'Ende', before: null, after: '(5,00; 7,70)' },
     ])
     expect(list[1]!.fields).toContainEqual({ label: 'Breite', before: '1,50 m', after: null })
@@ -293,7 +294,7 @@ describe('comparison', () => {
       kind: 'Raum', id: 'kueche', name: 'Küche', storey: 'Erdgeschoss', change: 'removed',
       fields: [
         { label: 'Name', before: 'Küche', after: null }, { label: 'Bodenaufbau', before: 'ohne', after: null },
-        { label: 'Zählt als Wohnfläche', before: 'voll', after: null },
+        { label: 'Zählt als Wohnfläche', before: 'voll', after: null }, { label: 'Boden', before: 'ohne', after: null },
         { label: 'Fläche des Umrisses', before: '34,04 m²', after: null }, { label: 'Außenmaße x × y', before: '4,60 × 7,40 m', after: null },
         { label: 'Kleinste Ecke', before: '(5,10; 0,30)', after: null },
       ],
