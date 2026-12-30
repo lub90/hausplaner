@@ -28,7 +28,9 @@ edits plain text files. This is the first small version that runs.
 - An invalid file: last valid state plus a German message naming file and field.
 - A neighbour without height is drawn 3 m high, translucent, labelled "Höhe unbekannt"; an estimated one is
   labelled "geschätzt".
-- A confidential project (`vertraulich` is not `false`) without `core.hooksPath` gives a warning.
+- A confidential project (`vertraulich` is not `false`) in which git finds no `pre-push` hook gives a warning.
+- `npm run pruefen` also gives hints on likely forgotten follow-up changes (outer edge without wall, wall in a
+  stair, room in a wall, doors and outside stairs that miss the ground). Hints never block a design.
 
 ## Geometry
 

@@ -25,10 +25,10 @@ Allgemeines Programm zum Entwerfen und Begehen von Häusern. Oberfläche und Ant
 
 ## Project settings
 
-- Issue tracker: Markdown-Dateien unter `docs/issues/` (Labels im Kopf), bis es ein GitHub-Repository gibt
+- Issue tracker: GitHub issues
 - Merge mode: local merge commit
 - Pushing: only when the owner says so
 - CI: none
 - Review gates: security, test
-- Security policy: none (bis zur Veröffentlichung)
-- Protection: none (bis zur Veröffentlichung)
+- Security policy: SECURITY.md
+- Protection: branches, tags
