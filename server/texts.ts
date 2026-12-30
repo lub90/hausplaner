@@ -127,5 +127,8 @@ export const texts = {
     scaleUnknown: 'Diesen Maßstab gibt es nicht. Möglich sind 1:100 und 1:50.',
     invalid: 'haus.json ist gerade ungültig. Einen Grundriss gibt es erst, wenn der Fehler behoben ist.',
   },
+  adviceUsage: 'Aufruf: npm run beraten -- --projekt <Projektordner> [--variante <Ordner>]',
+  adviceFor: (variant: string) => `Variante ${variant}`,
+  advice: (kind: string, place: string, id: string | null, text: string) => `${kind.padEnd(12)}${place}${id === null ? '' : ` [${id}]`}: ${text}`,
   noVariants: 'Noch keine Variante vorhanden.',
 }

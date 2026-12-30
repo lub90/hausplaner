@@ -11,6 +11,7 @@
     "prestart": "vite build --logLevel warn",
     "start": "node server/main.ts",
     "pruefen": "node server/check.ts",
+    "beraten": "node server/advice-command.ts",
     "stand": "node server/state-command.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

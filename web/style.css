@@ -72,3 +72,5 @@ textarea { width: 100%; resize: vertical; }
   #print h1 { font-size: 1.4em; }
   #print h2 { font-size: 1.1em; margin: 8px 0 0; }
 }
+.advice-hinweis { border-left: 4px solid var(--warning); }
+.advice-fehlt { border-left: 4px dashed #8ec5ff; }

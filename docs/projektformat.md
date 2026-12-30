@@ -112,6 +112,18 @@ Das Programm rechnet nach der Wohnflächenverordnung (`kern/living.ts`) und nenn
 
 Unklar ist die Wohnfläche, wenn das oberste Geschoss kein Dach hat, das Geschoss darüber einen Raum nicht ganz abdeckt, oder Terrassen sich überdecken oder im Haus liegen. Hat ein Geschoss keine Räume, überdecken sie sich oder ragen sie über den Umriss, ist auch die Raumfläche unklar. Überdeckungen bis 0,05 m² gelten als Zeichenungenauigkeit. Eine kurze Wand als Pfeiler wird immer abgezogen, auch wenn sie unter 0,1 m² bleibt. Gehört mehr als 0,5 m² eines Geschosses zu keinem Raum, gibt es einen Hinweis.
 
+## Beratung
+
+`npm run beraten` und die Seite messen am Modell (`kern/advice.ts`). Die Grenzen sind Faustwerte, keine Vorschriften:
+
+- Türen, Durchgänge und Treppen mindestens 0,80 m breit. Schrittmaß (2 × Steigung + Auftritt) 59 bis 65 cm, Steigung höchstens 20 cm. Der Auftritt ist die Länge der Treppe geteilt durch die Steigungen, wie im Grundriss.
+- Fensterfläche mindestens ein Achtel der Raumfläche, gerechnet mit `breite` × `hoehe` der Öffnung. Ein Fenster über zwei Räume zählt anteilig.
+- Die Ecke, die am schlechtesten liegt, höchstens 2,5-mal so weit vom nächsten Fenster entfernt, wie dessen Oberkante hoch ist.
+- Öffnungen nach draußen höchstens 2,50 m breit. Umriss höchstens 15 % länger als ein Quadrat gleicher Fläche. Gelände an den Hausecken höchstens 1 m Unterschied.
+- Eine tragende Wand steht bis auf 0,30 m über tragenden Wänden. Öffnungen in der unteren Wand zählen dabei nicht.
+
+Offen bleibt, was im Modell fehlt: Verglasung von Außentüren, Nutzung der Räume, `tragend: unbekannt`, Gelände außerhalb der Höhenpunkte. Räume mit `wohnflaeche: keine` bekommen keine Angaben zum Tageslicht.
+
 ## Fußböden
 
 Alle Höhen in `haus.json` meinen den **fertigen** Fußboden. Die Höhe des **Rohfußbodens** (Oberkante Rohdecke) rechnet das Programm aus dem Bodenaufbau (`kern/floors.ts`) und zeigt beide getrennt:

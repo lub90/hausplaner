@@ -2,7 +2,7 @@
 
 Begehbares 3D-Modell für Hausentwürfe im Browser. Entwürfe liegen als Textdateien in einem eigenen Projektordner und lassen sich mit Claude per Sprache ändern.
 
-Stand: erste lauffähige Version. Grundstück mit Hang, Nachbargebäude und Haus sind begehbar, die Umgebung bekommt Bilder aus dem Projekt, Änderungen an den Projektdateien erscheinen sofort. Stände einer Variante lassen sich speichern, benennen, ansehen, vergleichen und wiederherstellen; dafür muss der Projektordner ein eigenes git-Repository sein. Offene Punkte und Gespräche lassen sich filtern, bearbeiten, im Modell besuchen und als Liste für den nächsten Termin drucken. Regeln aus Bebauungsplan und Landesrecht (bisher Baden-Württemberg) werden mit Wert, Abweichung und Fundstelle geprüft. Wohnfläche und Grundfläche werden nach der Wohnflächenverordnung berechnet, der Fußbodenaufbau je Raum mit fertiger und roher Höhe gezeigt. Grundrisse gibt es als maßstäbliches PDF. Das Tageslicht wird aus Ort, Datum, Uhrzeit und Himmel berechnet und kommt nur durch die Öffnungen. Böden, Wände und Dach haben Materialien, Räume lassen sich mit Möbeln in echter Größe einrichten. Geplantes steht in [docs/anforderungen.md](docs/anforderungen.md).
+Stand: erste lauffähige Version. Grundstück mit Hang, Nachbargebäude und Haus sind begehbar, die Umgebung bekommt Bilder aus dem Projekt, Änderungen an den Projektdateien erscheinen sofort. Stände einer Variante lassen sich speichern, benennen, ansehen, vergleichen und wiederherstellen; dafür muss der Projektordner ein eigenes git-Repository sein. Offene Punkte und Gespräche lassen sich filtern, bearbeiten, im Modell besuchen und als Liste für den nächsten Termin drucken. Regeln aus Bebauungsplan und Landesrecht (bisher Baden-Württemberg) werden mit Wert, Abweichung und Fundstelle geprüft. Wohnfläche und Grundfläche werden nach der Wohnflächenverordnung berechnet, der Fußbodenaufbau je Raum mit fertiger und roher Höhe gezeigt. Hinweise zu Aufteilung, Tageslicht, Stauraum und Kostentreibern nennen den gemessenen Wert und die Stelle. Grundrisse gibt es als maßstäbliches PDF. Das Tageslicht wird aus Ort, Datum, Uhrzeit und Himmel berechnet und kommt nur durch die Öffnungen. Böden, Wände und Dach haben Materialien, Räume lassen sich mit Möbeln in echter Größe einrichten. Geplantes steht in [docs/anforderungen.md](docs/anforderungen.md).
 
 ## Starten
 
@@ -19,10 +19,11 @@ Dann die angezeigte Adresse im Browser öffnen. Gehen mit W, A, S, D, umsehen mi
 |---|---|
 | `npm start -- --projekt <Ordner> [--port 4173]` | Ansicht starten |
 | `npm run pruefen -- --projekt <Ordner>` | Projektdateien prüfen |
+| `npm run beraten -- --projekt <Ordner>` | Aufteilung, Tageslicht, Stauraum und Kostentreiber einer Variante |
 | `npm run stand -- --projekt <Ordner> liste` | Stände einer Variante auflisten, `speichern` oder `wiederherstellen` |
 | `npm test`, `npm run typecheck` | Programm testen |
 
-Entwürfe mit Claude Code ändern: [docs/aendern-mit-claude.md](docs/aendern-mit-claude.md).
+Entwürfe mit Claude Code ändern: [docs/aendern-mit-claude.md](docs/aendern-mit-claude.md), bewerten: [docs/bewerten-mit-claude.md](docs/bewerten-mit-claude.md).
 
 ## Mehr
 
