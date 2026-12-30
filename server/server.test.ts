@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { request, type IncomingHttpHeaders } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -111,6 +111,14 @@ describe('store', () => {
     expect((await load()).state.problems).toMatchObject([{ file: 'fehlt', kept: false }])
   })
 
+  it.each([[testHouse(), true], ['{', false]])('says whether a house is still shown when the folder is gone', async (house, kept) => {
+    write('varianten/a/haus.json', house)
+    const store = await load()
+    renameSync(join(root, 'varianten'), join(root, 'anders'))
+    await store.reload()
+    expect(store.state.problems[0]).toMatchObject({ file: 'varianten', kept })
+  })
+
   it('survives an unexpected error and works again afterwards', async () => {
     addVariant('b')
     const store = await load()
@@ -120,6 +128,7 @@ describe('store', () => {
     cleanup.push(() => spy.mockRestore())
     await store.reload()
     expect(store.state.problems[0]!.messages[0]).toMatch(/Unerwarteter Fehler.*kaputt/)
+    expect(store.state.problems[0]!.kept).toBe(true)
     expect(store.state.variants).toHaveLength(2)
     await store.reload()
     expect(store.state.problems).toEqual([])
@@ -239,7 +248,10 @@ describe('watcher', () => {
     write('.git/config', 'x')
     await pause(300)
     expect(calls).toBe(1)
-    for (let i = 0; i < 5; i++) write('varianten/a/haus.json', { ...testHouse(), name: `${i}` })
+    for (let i = 0; i < 5; i++) {
+      write('varianten/a/haus.json', { ...testHouse(), name: `${i}` })
+      await pause(15)
+    }
     await pause(300)
     expect(calls).toBe(2)
   })

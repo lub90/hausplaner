@@ -45,6 +45,12 @@ describe('house errors', () => {
     ['stair with one step', (h) => (h.geschosse[0].treppen[0].steigungen = 1), /steigungen/],
     ['stair with absurdly many steps', (h) => (h.geschosse[0].treppen[0].steigungen = 1e9), /steigungen/],
     ['wall of absurd length', (h) => (h.geschosse[0].waende[0].bis = [1e9, 0.15]), /waende\.0\.bis/],
+    ['wall of absurd thickness', (h) => (h.geschosse[0].waende[0].staerke = 101), /staerke/],
+    ['storey of absurd height', (h) => (h.geschosse[1].hoehe_ok = 101), /hoehe_ok/],
+    ['house of absurd altitude', (h) => (h.lage.ok_eg_nn = 9001), /ok_eg_nn/],
+    ['more than a full turn', (h) => (h.lage.drehung = 361), /drehung/],
+    ['absurd overhang', (h) => (h.dach.ueberstand = 11), /ueberstand/],
+    ['outline with too many points', (h) => (h.geschosse[0].umriss = Array.from({ length: 501 }, (_, i) => [i, i * i / 1000])), /umriss/],
     ['outline with two points', (h) => (h.geschosse[0].umriss = [[0, 0], [1, 1]]), /umriss/],
     ['another format version', (h) => (h.format = 2), /format/],
     ['text instead of a number', (h) => (h.lage.drehung = '10'), /lage\.drehung/],
@@ -55,9 +61,18 @@ describe('house errors', () => {
     expect(errors((h) => (h.geschosse[1].oeffnungen = [gable(3.35, 2.9)]))).toBe('')
   })
 
-  it('allows windows that touch', () => {
+  it('allows values at the limits', () => {
+    const change = (h: any) => {
+      h.lage = { bezugspunkt: [1000, -1000], drehung: -360, ok_eg_nn: 9000 }
+      h.geschosse[0].treppen[0].steigungen = 100
+      h.dach.ueberstand = 10
+    }
+    expect(errors(change)).toBe('')
+  })
+
+  it.each([8.5, 6.5])('allows a window that touches another one, at %d m', (abstand) => {
     const change = (h: any) =>
-      h.geschosse[0].oeffnungen.push({ id: 'daneben', wand: 'eg-s', art: 'fenster', abstand: 8.5, breite: 0.5, hoehe: 2.2 })
+      h.geschosse[0].oeffnungen.push({ id: 'daneben', wand: 'eg-s', art: 'fenster', abstand, breite: 0.5, hoehe: 2.2 })
     expect(errors(change)).toBe('')
   })
 

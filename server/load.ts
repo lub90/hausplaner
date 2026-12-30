@@ -158,7 +158,7 @@ export class ProjectStore {
     } catch (error) {
       const code = errorCode(error)
       const message = code === 'ENOENT' ? texts.missingFile : code ? texts.unreadable(code) : (error as Error).message
-      return { names: [], problem: { file: folder, messages: [message], kept: this.#houses.size > 0 } }
+      return { names: [], problem: { file: folder, messages: [message], kept: [...this.#houses.values()].some((h) => h !== null) } }
     }
   }
 }

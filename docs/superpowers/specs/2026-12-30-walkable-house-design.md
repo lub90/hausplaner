@@ -9,6 +9,7 @@ edits plain text files. This is the first small version that runs.
 
 - Goals: steps 1 to 3 of `docs/anforderungen.md`.
 - Non-goals: saving states, comparison, open points, rule checks, areas, PDF, realistic light, furniture.
+- Checked by hand, not by tests: drawing, neighbour labels, ground left out inside the house, position kept on update.
 - Anti-goals: real project data in this public repo; a house or plot fixed in the code; a view that hides that
   a value is missing or estimated.
 

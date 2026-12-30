@@ -202,6 +202,7 @@ describe('name of the place', () => {
 })
 
 it('puts the label of a neighbour on the edge that faces the plot', () => {
-  // The plot's middle is (5, 5); the neighbour starts at x = 20.
-  expect(world().neighbours[0]!.front).toEqual([20, expect.closeTo(5)])
+  // The plot's middle is (5, 5); the neighbour's west side runs from (20, 0) to (20, 12).
+  const w = world((_, p) => (p.nachbargebaeude[0].grundriss = [[20, 0], [25, 0], [25, 12], [20, 12]]))
+  expect(w.neighbours[0]!.front).toEqual([20, expect.closeTo(5)])
 })
