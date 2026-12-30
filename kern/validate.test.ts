@@ -62,6 +62,10 @@ describe('house errors', () => {
     expect(errors((h) => (h.geschosse[0].umriss = bow))).toMatch(/eg.*überschneidet/)
     expect(errors((h) => (h.geschosse[0].raeume = [{ id: 'r', name: 'R', umriss: bow }]))).toMatch(/„r“.*überschneidet/)
     expect(errors((h) => (h.aussen = { terrassen: [{ id: 't', name: 'T', umriss: bow, hoehe_ok: 0 }] }))).toMatch(/„t“.*überschneidet/)
+    // Two parts that meet in one corner, once the outline has been there before.
+    expect(errors((h) => (h.geschosse[0].umriss = [[0, 0], [5, 4], [10, 0], [10, 8], [5, 4], [0, 8]]))).toMatch(/eg.*überschneidet/)
+    // Points that repeat, also the first one at the end, are no mistake.
+    expect(errors((h) => (h.geschosse[0].umriss = [[0, 0], [10, 0], [10, 0], [10, 8], [0, 8], [0, 0]]))).toBe('')
     const plot: any = testPlot()
     plot.grundstueck.grenze = [[-20, -20], [30, 30], [30, -20], [-20, 25]]
     expect(parsePlot(JSON.stringify(plot))).toEqual({ ok: false, errors: [expect.stringMatching(/grenze.*überschneidet/)] })

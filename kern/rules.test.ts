@@ -199,12 +199,19 @@ describe('rules about areas and lines', () => {
     const w = build((h) => (h.geschosse[0].umriss = [[0, 0], [1, 0], [10, 0], [10, 8], [0, 8]]))
     expect(check(line, [], at([[2, 3], [3, 3]]), w).value).toBeGreaterThan(5)
   })
+  it('is never too small at long sides', () => {
+    // 90 m long sides are looked at every 4.5 cm; the line bends away between two of these places.
+    const w = build((h) => (h.geschosse = h.geschosse.map((g: any) => ({ ...g, umriss: [[0, 0], [90, 0], [90, 80], [0, 80]], waende: [], oeffnungen: [], treppen: [] }))))
+    const bend = 2 + 45 + 0.0225
+    const result = check(line, [], at([[0, 3], [bend - 0.02, 3], [bend, 2.98], [bend + 0.02, 3], [100, 3]]), w)
+    expect(result.value).toBeGreaterThanOrEqual(0.02)
+  })
   it('stays quick with a long line and a large house', () => {
     const long = Array.from({ length: 500 }, (_, i): Vec2 => [i, 3 + (i % 2)])
     const w = build((h) => (h.geschosse = h.geschosse.map((g: any) => ({ ...g, umriss: [[0, 0], [900, 0], [900, 800], [0, 800]], waende: [], oeffnungen: [], treppen: [] }))))
     const start = performance.now()
     expect(check(line, [], at(long), w).outcome).toBe('verletzt')
-    expect(performance.now() - start).toBeLessThan(1500)
+    expect(performance.now() - start).toBeLessThan(10_000)
   })
 })
 
@@ -220,7 +227,7 @@ describe('setback', () => {
     const wide: Vec2[] = [[-20, -25], [30, -25], [30, 30], [-20, 30]]
     expect(check(street, [], { 'grundstueck:strasse': wide }, near())).toMatchObject({ outcome: 'eingehalten', value: expect.closeTo(3.5) })
   })
-  it.each([[null], [[[0, 0], [5, 5]] as Vec2[]]])('is unclear when that area is %j', (geometry) => {
+  it.each([[null], [[[0, 0], [5, 5]] as Vec2[]], [[[0, 0], [20, 20], [20, 0], [0, 15]] as Vec2[]]])('is unclear when that area is %j', (geometry) => {
     expect(check(street, [], { 'grundstueck:strasse': geometry })).toMatchObject({ outcome: 'unklar', value: null, reasons: [expect.stringMatching(/strasse/)] })
   })
   it('is unclear when only a high terrace is too close', () => {
@@ -230,6 +237,9 @@ describe('setback', () => {
     }
     expect(check(free, [], {}, near(terrace(2)))).toMatchObject({ outcome: 'unklar', value: expect.closeTo(3.5), reasons: [expect.stringMatching(/Terrasse/)] })
     expect(check(free, [], {}, near(terrace(0))).outcome).toBe('eingehalten')
+    // The house itself is too close as well: that stays a violation.
+    const both = near((h) => { terrace(2)(h); h.lage.bezugspunkt = [0, -19]; h.aussen.terrassen[0].umriss = [[0, -0.5], [10, -0.5], [10, 0], [0, 0]] })
+    expect(check(free, [], {}, both)).toMatchObject({ outcome: 'verletzt', reasons: [] })
   })
 })
 

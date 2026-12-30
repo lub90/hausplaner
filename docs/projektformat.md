@@ -1,6 +1,6 @@
 # Projektformat
 
-Version 1. `projekt.json`, `grundstueck.json` und `haus.json` prüft das Programm (`kern/schema.ts`, `kern/validate.ts`), ebenso Regeln (`kern/rules.ts`), Punkte und Gespräche (`kern/notes.ts`). Maße in Metern, Winkel in Grad. Alle Dateien sind in UTF-8 gespeichert. Die Seiten eines Umrisses dürfen sich nicht überschneiden.
+Version 1. `projekt.json`, `grundstueck.json` und `haus.json` prüft das Programm (`kern/schema.ts`, `kern/validate.ts`), ebenso Regeln (`kern/rules.ts`), Punkte und Gespräche (`kern/notes.ts`). Maße in Metern, Winkel in Grad. Alle Dateien sind in UTF-8 gespeichert. Die Seiten eines Umrisses dürfen sich nicht überschneiden oder berühren.
 
 ```
 mein-projekt/
@@ -104,7 +104,7 @@ Trauf- und Firsthöhe gibt es mit den Endungen `nn` (über NN), `ueber_eg` (übe
 
 `abstandsflaeche_reserve` braucht das Feld `abstandsflaeche`: `faktor` (Anteil der Wandhöhe), `mindestens`, optional `schmale_wand` (`bis`, `mindestens`), `dach` (Liste aus `ueber` in Grad und `anteil` der Dachhöhe), `giebel_anteil`, `ueberstand_bis`, `aussen_bis` (siehe unten) und optional `bis` (Verweis auf eine Fläche, bis zu deren Rand die Abstandsfläche reichen darf, etwa bis zur Straßenmitte). Je Wand gilt: freie Tiefe davor minus nötige Tiefe. Die kleinste Reserve zählt, negativ heißt zu nah. Die Wandhöhe zählt ab dem Mittel des Geländes an beiden Enden der Wand. Ob das Baurechtsamt so misst oder das Mittel aller Hausecken nimmt, bitte erfragen. Wände ganz unter der Erde zählen nicht.
 
-Ragt eine Terrasse oder Außentreppe mehr als `aussen_bis` Meter über das Gelände und reicht der Platz davor nicht, ist das Ergebnis unklar. Dasselbe gilt, wenn eine Ecke außerhalb der Höhenpunkte liegt.
+Ragt eine Terrasse oder Außentreppe mehr als `aussen_bis` Meter über das Gelände und reicht der Platz davor nicht, ist das Ergebnis unklar. Dasselbe gilt, wenn eine Ecke von Haus, Terrasse oder Außentreppe außerhalb der Höhenpunkte oder das ganze Haus unter dem Gelände liegt.
 
 Nicht berücksichtigt: Garagen, andere Gebäude auf dem Grundstück, Vorbauten, Gauben und Abstandsflächen der Nachbarn.
 

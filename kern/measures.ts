@@ -1,6 +1,6 @@
 import { unionArea } from './area.ts'
 import { houseToWorld, storeyAbove } from './house.ts'
-import { along, bounds, contains, corners, crosses, crossing, distance, distanceToOutline, distanceToSegment, edges, signedArea, strip, type Vec2 } from './plane.ts'
+import { bounds, contains, corners, crossing, distance, distanceToOutline, distanceToSegment, edges, middlesBetween, signedArea, strip, type Vec2 } from './plane.ts'
 import { roofSkin, type RoofSkin } from './roof.ts'
 import type { House, Storey } from './schema.ts'
 import { format, texts } from './texts.ts'
@@ -112,10 +112,7 @@ function gap(a: Vec2[], b: Vec2[]): number {
 function reach(line: Vec2[], outline: Vec2[]): number {
   let deepest = 0
   for (const [a, b] of edges(line)) {
-    const cuts = edges(outline).map(([c, d]) => crossing(a, b, c, d)).filter((t) => t !== null)
-    const stops = [0, ...cuts, 1].sort((x, y) => x - y)
-    const places = [0, ...stops.slice(1).map((t, i) => (t + stops[i]!) / 2)].map((t) => along(a, b, t))
-    for (const p of places) if (contains(outline, p)) deepest = Math.max(deepest, distanceToOutline(outline, p))
+    for (const p of [a, ...middlesBetween(a, b, outline)]) if (contains(outline, p)) deepest = Math.max(deepest, distanceToOutline(outline, p))
   }
   return deepest
 }
@@ -130,8 +127,7 @@ function boundaryDistance(house: House, boundary: Vec2[]): number {
 
 /** Free depth straight in front of the whole side a→b; `out` points away from the house. */
 function freeDepth([a, b]: [Vec2, Vec2], out: Vec2, boundary: Vec2[]): number {
-  if (!contains(boundary, along(a, b, 1e-6)) || !contains(boundary, along(a, b, 1 - 1e-6))) return 0
-  if (edges(boundary).some(([p, q]) => crosses(a, b, p, q))) return 0
+  if (middlesBetween(a, b, boundary).some((p) => !contains(boundary, p))) return 0
   const length = distance(a, b)
   const [ux, uy] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length]
   const local = (p: Vec2): Vec2 => [(p[0] - a[0]) * ux + (p[1] - a[1]) * uy, (p[0] - a[0]) * out[0] + (p[1] - a[1]) * out[1]]
@@ -160,13 +156,11 @@ function roofShare(skin: RoofSkin, side: [Vec2, Vec2], house: House, rule: Setba
   return rise * (steep?.anteil ?? 0)
 }
 
-/** Terraces and outside stairs that rise more than `limit` over the ground at one of their corners. */
-function highOutside(house: House, terrain: World['terrain'], limit: number) {
-  const { terrassen, treppen } = house.aussen
+function outsideParts({ aussen: { terrassen, treppen } }: House) {
   return [
     ...terrassen.map((t) => ({ name: t.name, outline: t.umriss, top: t.hoehe_ok })),
     ...treppen.map((t) => ({ name: t.id, outline: strip(t.von, t.bis, t.breite), top: Math.max(t.hoehe_von, t.hoehe_bis) })),
-  ].filter(({ outline, top }) => outline.some((p) => house.lage.ok_eg_nn + top - terrain(houseToWorld(house.lage, p)) > limit + 1e-6))
+  ]
 }
 
 function setbackReserve({ terrain, measured, plot }: World, house: House, rule: Setback, line: Vec2[] | undefined): Measured {
@@ -174,9 +168,11 @@ function setbackReserve({ terrain, measured, plot }: World, house: House, rule: 
   if (!skin) return unknown(texts.noRoof)
   if (house.dach!.ueberstand > rule.ueberstand_bis) return unknown(texts.wideOverhang(rule.ueberstand_bis))
   const boundary = line ?? plot.grundstueck.grenze
-  const high = highOutside(house, terrain, rule.aussen_bis)
-  const all = [...house.geschosse.map((g) => g.umriss), ...high.map((h) => h.outline)].flat()
+  const parts = outsideParts(house)
+  const all = [...house.geschosse.map((g) => g.umriss), ...parts.map((p) => p.outline)].flat()
   if (!all.every((p) => measured(houseToWorld(house.lage, p)))) return unknown(texts.terrainNotMeasured)
+  // Those that rise too much over the ground at one of their corners.
+  const high = parts.filter(({ outline, top }) => outline.some((p) => house.lage.ok_eg_nn + top - terrain(houseToWorld(house.lage, p)) > rule.aussen_bis + 1e-6))
   /** Free depth minus needed depth; `height` is that of the wall's upper edge over the ground floor. */
   const reserve = ([from, to]: [Vec2, Vec2], outward: 1 | -1, upper: number) => {
     const top = house.lage.ok_eg_nn + upper
@@ -194,6 +190,7 @@ function setbackReserve({ terrain, measured, plot }: World, house: House, rule: 
   const topOf = (storey: Storey) => (side: [Vec2, Vec2]) =>
     storeyAbove(house, storey)?.hoehe_ok ?? skin.eaves + roofShare(skin, side, house, rule)
   const value = Math.min(...house.geschosse.map((g) => smallest(g.umriss, topOf(g))))
+  if (value === Infinity) return unknown(texts.underground)
   const outside = high.map((h) => ({ name: h.name, value: smallest(h.outline, () => h.top) })).sort((a, b) => a.value - b.value)[0]
   return { ...known(value), ...(outside && { outside }) }
 }
