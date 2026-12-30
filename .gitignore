@@ -5,6 +5,8 @@ dist/
 # Hausprojekte sind privat und gehoeren nie in dieses Repository
 /projekte/
 /hausprojekt-*/
+# Erzeugte Plaene enthalten Projektdaten
+*.pdf
 # Lokale Arbeitsdateien
 .worktrees/
 .superpowers/

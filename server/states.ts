@@ -78,6 +78,30 @@ export class States {
     return { states, unsaved }
   }
 
+  /** The saved state that equals the files of the variant right now; null when something is not saved. */
+  async current(variant: string): Promise<SavedState | null> {
+    const path = await this.#open(variant)
+    if (!(await this.#hasCommits()) || (await this.#isUnsaved(path))) return null
+    return this.#described(variant, path, 'HEAD')
+  }
+
+  /** The state at a commit; for `HEAD` the last one that changed the variant. */
+  async state(variant: string, commit: string): Promise<SavedState> {
+    if (!HASH.test(commit)) throw new UserError(texts.stateUnknown(commit))
+    const found = await this.#described(variant, await this.#open(variant), commit)
+    if (!found) throw new UserError(texts.stateUnknown(commit))
+    return found
+  }
+
+  async #described(variant: string, path: string, commit: string): Promise<SavedState | null> {
+    const [log, names] = await Promise.all([
+      commit === 'HEAD' ? this.#git('log', ['-1', LOG_FORMAT, '--', path]) : this.#git('log', ['--no-walk', LOG_FORMAT, commit, '--']).catch(() => ''),
+      this.#names(variant, path),
+    ])
+    const [state] = this.#parseLog(log)
+    return state ? { ...state, names: names.get(state.commit) ?? [] } : null
+  }
+
   /** The commit of a state given by name or by the beginning of its hash. */
   async find(variant: string, wanted: string): Promise<string> {
     const { states } = await this.list(variant)

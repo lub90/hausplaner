@@ -1,0 +1,158 @@
+import { describe, expect, it } from 'vitest'
+import { contains, signedArea, type Vec2 } from './plane.ts'
+import { floorPlan } from './plan.ts'
+import { testHouse } from './testhouse.ts'
+import { parseHouse } from './validate.ts'
+
+/** The test house: 10 × 8 m, walls of 0.3 m, door at 4 to 5 m and window at 7 to 8.5 m along the south wall from x = 0.15. */
+function plan(level = 0, change: (h: any) => void = () => {}) {
+  const raw: any = testHouse()
+  change(raw)
+  const house = parseHouse(JSON.stringify(raw))
+  if (!house.ok) throw new Error(house.errors.join())
+  return floorPlan(house.value, house.value.geschosse[level]!)
+}
+const area = (paths: Vec2[][]) => paths.reduce((all, p) => all + signedArea(p), 0)
+const room = (id: string, umriss: number[][], change: object = {}) => ({ id, name: id, umriss, ...change })
+const noOpenings = (h: any) => (h.geschosse[0].oeffnungen = [])
+const chain = (p: ReturnType<typeof plan>, side: string, row = 0) => p.dimensions.filter((d) => d.side === side)[row]?.points
+
+describe('walls', () => {
+  it('are one ring around the storey, corners filled', () => {
+    // 10 × 8 m outside, 9.4 × 7.4 m inside.
+    expect(area(plan(0, noOpenings).walls)).toBeCloseTo(80 - 69.56, 6)
+  })
+  it('are interrupted by openings that reach through 1 m', () => {
+    // Door 1 m and window 1.5 m wide in a wall of 0.3 m.
+    expect(area(plan().walls)).toBeCloseTo(10.44 - 0.3 - 0.45, 6)
+    const { openings } = plan()
+    expect(openings).toMatchObject([
+      { id: 'tuer', art: 'tuer', cut: true, ends: [[expect.closeTo(4.15, 9), 0.15], [expect.closeTo(5.15, 9), 0.15]], thickness: 0.3, width: 1, height: 2.1, sill: 0 },
+      { id: 'fenster', cut: true, width: 1.5, height: 2.2 },
+    ])
+  })
+  it('go on below and above openings the cut does not meet', () => {
+    const only = (bruestung: number, hoehe: number) => plan(0, (h) => (h.geschosse[0].oeffnungen = [{ id: 'f', wand: 'eg-s', art: 'fenster', abstand: 1, breite: 2, hoehe, bruestung }]))
+    const cut = [[0.9, 1.2], [1, 0.8], [0, 1], [0, 1.01]].map(([sill, height]) => only(sill!, height!).openings[0]!.cut)
+    expect(cut).toEqual([true, false, false, true])
+    expect(area(only(1, 0.8).walls)).toBeCloseTo(10.44, 6)
+  })
+  it('of other storeys are left out', () => {
+    expect(area(plan(1, (h) => (h.geschosse[1].waende.length = 1)).walls)).toBeCloseTo(9.7 * 0.3, 6)
+  })
+})
+
+describe('stairs', () => {
+  it('show treads and the way up, below and above', () => {
+    for (const level of [0, 1]) {
+      const [stair] = plan(level).stairs
+      expect(stair).toMatchObject({ id: 'treppe', walk: [[2, 6], [6, 6]], steps: 16, rise: 0.1875, run: 0.25 })
+      expect(stair!.outline).toEqual([[2, 5.5], [6, 5.5], [6, 6.5], [2, 6.5]])
+      expect(stair!.treads).toHaveLength(15)
+      expect(stair!.treads[0]).toEqual([[2.25, 5.5], [2.25, 6.5]])
+      expect(stair!.treads[14]).toEqual([[5.75, 5.5], [5.75, 6.5]])
+    }
+  })
+  it('appear in every storey they pass, not in others', () => {
+    const three = (nach: string) => (h: any) => {
+      h.geschosse.splice(1, 0, { ...h.geschosse[1], id: 'og', waende: [], hoehe_ok: 2.8 })
+      h.geschosse[2].hoehe_ok = 5.6
+      h.geschosse[0].treppen[0].nach = nach
+    }
+    expect([0, 1, 2].map((level) => plan(level, three('dg')).stairs.length)).toEqual([1, 1, 1])
+    expect([0, 1, 2].map((level) => plan(level, three('og')).stairs.length)).toEqual([1, 1, 0])
+  })
+})
+
+describe('rooms', () => {
+  const rooms = (list: object[], level = 0) => plan(level, (h) => (h.geschosse[level].raeume = list)).rooms
+  it('carry area, living area and their clear size', () => {
+    expect(rooms([room('a', [[0.3, 0.3], [4.3, 0.3], [4.3, 3.3], [0.3, 3.3]])])).toMatchObject([
+      { name: 'a', floor: expect.closeTo(12, 6), living: expect.closeTo(12, 6), size: [expect.closeTo(4, 9), expect.closeTo(3, 9)] },
+    ])
+    // Not a rectangle: no size, because one pair of numbers would be wrong.
+    expect(rooms([room('l', [[0.3, 0.3], [4.3, 0.3], [4.3, 1], [2, 1], [2, 3.3], [0.3, 3.3]])])[0]!.size).toBeNull()
+  })
+  it('have their text where the room is, also in an L and beside a stair', () => {
+    const outline: Vec2[] = [[0.3, 0.3], [9.7, 0.3], [9.7, 1.3], [2.3, 1.3], [2.3, 7.7], [0.3, 7.7]]
+    const [l] = rooms([room('l', outline)])
+    expect(contains(outline, l!.at)).toBe(true)
+    expect(l!.radius).toBeGreaterThan(0.9)
+    // The stair covers y 5.5 to 6.5, x 2 to 6.
+    const [around] = rooms([room('r', [[0.3, 4.5], [9.7, 4.5], [9.7, 7.7], [0.3, 7.7]])])
+    expect(around!.at[0]).toBeGreaterThan(6)
+  })
+  it('keep a text even if a stair covers everything', () => {
+    const [r] = rooms([room('r', [[3, 5.6], [5, 5.6], [5, 6.4], [3, 6.4]])])
+    expect(r).toMatchObject({ at: [4, 6], radius: 0, floor: 0 })
+  })
+})
+
+describe('sloping roof', () => {
+  it('shows where the clear height is 1 m and 2 m', () => {
+    // Knee wall 1 m, 30°: 2 m high 1.7321 m from the eaves, and 1 m right at them.
+    const { heights } = plan(1)
+    expect(heights.map((h) => h.height)).toEqual([2, 2])
+    expect(heights.map((h) => h.line.map((p) => p.map((v) => Number(v.toFixed(3)))))).toEqual([[[0, 1.732], [10, 1.732]], [[0, 6.268], [10, 6.268]]])
+    expect(plan(0).heights).toEqual([])
+    expect(plan(1, (h) => (h.dach.kniestock = 0)).heights.map((h) => h.height)).toEqual([1, 1, 2, 2])
+    expect(plan(1, (h) => (h.dach = null)).heights).toEqual([])
+  })
+  it('has four such lines under a hip roof', () => {
+    expect(plan(1, (h) => (h.dach.form = 'walmdach')).heights).toHaveLength(4)
+  })
+})
+
+describe('dimensions', () => {
+  it('give corners and openings, and the whole length', () => {
+    const p = plan()
+    expect(chain(p, 'south')).toEqual([0, 4.15, 5.15, 7.15, 8.65, 10].map((v) => expect.closeTo(v, 6)))
+    expect(chain(p, 'south', 1)).toEqual([0, 10])
+    // Nothing to divide: only the whole length.
+    expect(p.dimensions.filter((d) => d.side === 'north')).toEqual([{ side: 'north', row: 0, points: [0, 10] }])
+    expect(chain(p, 'west')).toEqual([0, 8])
+  })
+  it('follow a wall drawn the other way round and an outline given clockwise', () => {
+    const p = plan(0, (h) => {
+      const [wall] = h.geschosse[0].waende
+      ;[wall.von, wall.bis] = [wall.bis, wall.von]
+      h.geschosse[0].umriss = h.geschosse[0].umriss.toReversed()
+    })
+    // Openings 4 to 5 m and 7 to 8.5 m from x = 9.85 on, towards x = 0.
+    expect(chain(p, 'south')).toEqual([0, 1.35, 2.85, 4.85, 5.85, 10].map((v) => expect.closeTo(v, 6)))
+  })
+  it('show the steps of an L, but nothing that lies behind another part', () => {
+    const p = plan(0, (h) => {
+      h.geschosse[0].umriss = [[0, 0], [10, 0], [10, 3], [4, 3], [4, 8], [0, 8]]
+      h.geschosse[0].waende = []
+      noOpenings(h)
+    })
+    expect(chain(p, 'north')).toEqual([0, 4, 10])
+    expect(chain(p, 'east')).toEqual([0, 3, 8])
+    expect(chain(p, 'south')).toEqual([0, 10])
+    // Open to the west: the inner side faces south as well, but the lower arm hides it.
+    const u = plan(0, (h) => {
+      h.geschosse[0].umriss = [[0, 0], [10, 0], [10, 8], [2, 8], [2, 6], [8, 6], [8, 2], [0, 2]]
+      h.geschosse[0].waende = [{ id: 'innen', von: [2, 6.15], bis: [8, 6.15], staerke: 0.3 }]
+      h.geschosse[0].oeffnungen = [{ id: 'f', wand: 'innen', art: 'fenster', abstand: 1, breite: 1, hoehe: 2 }]
+    })
+    expect(chain(u, 'south')).toEqual([0, 10])
+  })
+  it('leave out inner walls', () => {
+    const p = plan(0, (h) => {
+      noOpenings(h)
+      h.geschosse[0].waende.push({ id: 'innen', von: [0.3, 4], bis: [9.7, 4], staerke: 0.1 })
+      h.geschosse[0].oeffnungen.push({ id: 'd', wand: 'innen', art: 'tuer', abstand: 1, breite: 1, hoehe: 2 })
+    })
+    expect(chain(p, 'south')).toEqual([0, 10])
+  })
+})
+
+it('knows north in the drawing, and the box of the storey', () => {
+  const north = (drehung: number) => plan(0, (h) => (h.lage.drehung = drehung)).north.map((v) => Number(v.toFixed(6)) + 0)
+  expect(north(0)).toEqual([0, 1])
+  // The house turned by 90° counterclockwise: its x axis points north.
+  expect(north(90)).toEqual([1, 0])
+  expect(north(-90)).toEqual([-1, 0])
+  expect(plan(0, (h) => (h.geschosse[0].umriss = [[-2, 1], [10, 1], [10, 8], [-2, 8]])).box).toEqual({ minX: -2, maxX: 10, minY: 1, maxY: 8 })
+})

@@ -1,6 +1,6 @@
 import { along, distance, strip, type Vec2 } from './plane.ts'
 import { roofBreaks, roofUnderside } from './roof.ts'
-import type { House, Opening, Storey, Wall } from './schema.ts'
+import type { House, Opening, Stair, Storey, Wall } from './schema.ts'
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180
 
@@ -107,14 +107,23 @@ export interface Slab {
   bottom: number
 }
 
-/** Openings above stairs that end on this storey or pass it. */
-export function stairwells(house: House, storey: Storey): Vec2[][] {
+/** The walls of a storey seen from above, corners filled. */
+export const wallStrips = (house: House, storey: Storey): Vec2[][] =>
+  wallShapes(house)
+    .filter((w) => w.storey === storey)
+    .map(({ wall, length, before, after }) => strip(along(wall.von, wall.bis, -before / length), along(wall.von, wall.bis, 1 + after / length), wall.staerke))
+
+/** Stairs that end on this storey or pass it. */
+export function stairsFromBelow(house: House, storey: Storey): { stair: Stair; from: Storey }[] {
   const level = house.geschosse.indexOf(storey)
   return house.geschosse
     .slice(0, level)
-    .flatMap((below) => below.treppen.filter((t) => house.geschosse.findIndex((g) => g.id === t.nach) >= level))
-    .map((t) => strip(t.von, t.bis, t.breite))
+    .flatMap((from) => from.treppen.filter((t) => house.geschosse.findIndex((g) => g.id === t.nach) >= level).map((stair) => ({ stair, from })))
 }
+
+/** Openings above those stairs. */
+export const stairwells = (house: House, storey: Storey): Vec2[][] =>
+  stairsFromBelow(house, storey).map(({ stair }) => strip(stair.von, stair.bis, stair.breite))
 
 export function slabs(house: House): Slab[] {
   return house.geschosse.map((storey) => ({

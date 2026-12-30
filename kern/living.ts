@@ -1,6 +1,6 @@
 import { areaInside, areaOutside, areaWithout, unionArea } from './area.ts'
-import { stairwells, storeyAbove, wallShapes } from './house.ts'
-import { along, bounds, signedArea, strip, type Vec2 } from './plane.ts'
+import { stairwells, storeyAbove, wallStrips } from './house.ts'
+import { bounds, signedArea, strip, type Vec2 } from './plane.ts'
 import { roofZone } from './roof.ts'
 import type { House, Storey, Terrace } from './schema.ts'
 import { format, texts } from './texts.ts'
@@ -67,11 +67,8 @@ function near(first: Vec2[], outlines: Vec2[][]): Vec2[][] {
 }
 
 function storeyAreas(house: House, storey: Storey): StoreyAreas {
-  const walls = wallShapes(house)
-    .filter((w) => w.storey === storey)
-    .map(({ wall, length, before, after }) => strip(along(wall.von, wall.bis, -before / length), along(wall.von, wall.bis, 1 + after / length), wall.staerke))
   const stairs = storey.treppen.filter((t) => t.steigungen > 3).map((t) => strip(t.von, t.bis, t.breite))
-  const cuts = [...walls, ...stairs, ...stairwells(house, storey)]
+  const cuts = [...wallStrips(house, storey), ...stairs, ...stairwells(house, storey)]
   const [high, half] = [zone(house, storey, HIGH), zone(house, storey, HALF)]
   const ceiling = storeyAbove(house, storey)?.umriss
 

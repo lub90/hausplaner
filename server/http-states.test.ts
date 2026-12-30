@@ -1,10 +1,11 @@
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { describe, expect, vi } from 'vitest'
 import { createAppServer, listen } from './http.ts'
 import { ProjectStore } from './load.ts'
+import { readPdf } from './readpdf.ts'
 import { States } from './states.ts'
 import { house, it as base, type TestProject } from './testproject.ts'
 
@@ -25,12 +26,14 @@ async function serve(kit: TestProject) {
   await new Promise<void>((done) => listen(server, 0, done))
   const port = (server.address() as AddressInfo).port
   const send = (path: string, { method = 'GET', headers = {}, body }: Options = {}) =>
-    new Promise<{ status: number; body: any }>((done, fail) => {
+    new Promise<{ status: number; body: any; pdf?: Buffer }>((done, fail) => {
       const call = request({ agent: false, host: '127.0.0.1', port, path, method, headers: { Host: `127.0.0.1:${port}`, 'Content-Length': String(Buffer.byteLength(body ?? '')), ...headers } }, (response) => {
-        let text = ''
-        response.on('data', (part) => (text += part)).on('end', () => {
-          const json = response.headers['content-type']?.startsWith('application/json')
-          done({ status: response.statusCode!, body: json ? JSON.parse(text) : text })
+        const parts: Buffer[] = []
+        response.on('data', (part) => parts.push(part)).on('end', () => {
+          const type = response.headers['content-type']
+          const raw = Buffer.concat(parts)
+          const text = raw.toString('utf8')
+          done({ status: response.statusCode!, body: type?.startsWith('application/json') ? JSON.parse(text) : text, ...(type === 'application/pdf' && { pdf: raw }) })
         })
       })
       call.on('error', fail)
@@ -166,5 +169,48 @@ describe.concurrent('protection of writing requests', () => {
 
   it('does not let foreign pages read states', async ({ app }) => {
     expect((await app.send('/api/staende?variante=a', { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status).toBe(403)
+  })
+})
+
+describe.concurrent('floor plans over HTTP', () => {
+  const PLAN = '/api/plan?variante=a&massstab=100'
+  const texts = async ({ pdf }: { pdf?: Buffer }) => (await readPdf(pdf!)).pages[0]!.texts
+  it('says which state the drawing shows', async ({ kit, app }) => {
+    const fresh = await app.send(PLAN)
+    expect(fresh).toMatchObject({ status: 200, pdf: expect.any(Buffer) })
+    expect(await texts(fresh)).toEqual(expect.arrayContaining(['Test, Variante a', 'Stand: nicht gespeicherter Arbeitsstand', '10,00']))
+
+    const saved = await app.states.save('a', 'Erster')
+    const label = expect.stringMatching(new RegExp(`^Stand: Erster, gespeichert am \\d\\d\\.\\d\\d\\.\\d{4}, \\d\\d:\\d\\d \\(${saved.commit.slice(0, 8)}\\)$`))
+    expect(await texts(await app.send(PLAN))).toContainEqual(label)
+
+    const wider = house('zwei')
+    wider.geschosse[0]!.umriss = [[0, 0], [11, 0], [11, 8], [0, 8]]
+    kit.write('varianten/a/haus.json', wider)
+    expect(await texts(await app.send(PLAN))).toEqual(expect.arrayContaining(['Stand: nicht gespeicherter Arbeitsstand', '11,00']))
+    const old = await texts(await app.send(`${PLAN}&stand=${saved.commit}`))
+    expect(old).toContainEqual(label)
+    expect(old).toContain('10,00')
+    expect(old).not.toContain('11,00')
+    // Nothing is written into the project.
+    expect(kit.run('status', '--porcelain')).toBe('M varianten/a/haus.json')
+  })
+  it('refuses an invalid house instead of drawing the last valid one', async ({ kit, app }) => {
+    kit.write('varianten/a/haus.json', '{')
+    expect(await app.send(PLAN)).toMatchObject({ status: 400, body: { error: expect.stringMatching(/ungültig/) } })
+  })
+  it.for([
+    ['/api/plan?massstab=100', /Anfrage/], ['/api/plan?variante=a', /Anfrage/], ['/api/plan?variante=a&massstab=1', /Maßstab/], ['/api/plan?variante=a&massstab=1e2', /Maßstab/],
+    ['/api/plan?variante=..%2Fa&massstab=100', /Variante/], [`${PLAN}&stand=HEAD`, /Stand/], [`${PLAN}&stand=--all`, /Stand/], [`${PLAN}&stand=${'0'.repeat(40)}`, /Stand/],
+  ] as const)('refuses %s', async ([path, message], { app }) => {
+    expect(await app.send(path)).toMatchObject({ status: 400, body: { error: expect.stringMatching(message) } })
+  })
+  it('gives nothing to foreign pages', async ({ app }) => {
+    expect((await app.send(PLAN, { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status).toBe(403)
+    expect((await app.send(PLAN, { headers: { Host: 'example.invalid' } })).status).toBe(403)
+  })
+  it('draws without git', async ({ kit, app }) => {
+    rmSync(join(kit.root, '.git'), { recursive: true, force: true, maxRetries: 5 })
+    expect(await texts(await app.send(PLAN))).toContain('Stand: nicht gespeicherter Arbeitsstand')
   })
 })

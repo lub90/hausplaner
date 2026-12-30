@@ -177,6 +177,11 @@ export class ProjectStore {
     return text.ok ? parseHouse(text.value) : text
   }
 
+  /** Name on printed plans, and whether they say that they are confidential. */
+  get printed(): { name: string; confidential: boolean } {
+    return { name: this.#project?.name ?? '', confidential: this.#project?.vertraulich !== false }
+  }
+
   /** Reads all files again. Calls run one after another. */
   reload(): Promise<void> {
     this.#queue = this.#queue
