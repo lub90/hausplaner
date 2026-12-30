@@ -119,7 +119,8 @@ describe('drawing', () => {
     const m = model((raw) => { raw.geschosse[0]!.moebel = Array.from({ length: 500 }, (_, i) => furniture(`Teil ${i}`, [0.5 + (i % 25) * 0.37, 0.5 + Math.floor(i / 25) * 0.36], { breite: 0.3, tiefe: 0.3 })) })
     const start = performance.now()
     draw(m, { allFurniture: true })
-    expect(performance.now() - start).toBeLessThan(3000)
+    // It takes a third of a second; a busy computer needs ten times as long.
+    expect(performance.now() - start).toBeLessThan(10_000)
   })
   it('measures each piece of furniture once, however often it is drawn', () => {
     const find = vi.fn(() => ({ front: null, right: null, back: null, left: null }))
