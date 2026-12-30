@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { wallHeight } from './house.ts'
+import { openableWalls, wallProfile } from './house.ts'
 import { along, bounds, distance, isRectangle, signedArea, type Vec2 } from './plane.ts'
 import {
   houseSchema,
@@ -7,10 +7,12 @@ import {
   projectSchema,
   surroundingsSchema,
   type House,
+  type Level,
   type Plot,
   type Project,
   type Surroundings,
 } from './schema.ts'
+import { dormers, mainUnderside, ridgeHeight } from './roof.ts'
 import { createTerrain } from './terrain.ts'
 import { texts } from './texts.ts'
 
@@ -83,7 +85,7 @@ function checkHouse(house: House): string[] {
     ...house.bodenaufbauten,
     ...house.aussen.terrassen,
     ...house.aussen.treppen,
-    ...(house.dach ? [house.dach] : []),
+    ...(house.dach ? [house.dach, ...house.dach.gauben] : []),
   ].map((part) => part.id)
   for (const id of new Set(ids.filter((id, i) => ids.indexOf(id) !== i))) errors.push(texts.duplicateId(id))
 
@@ -129,21 +131,46 @@ function checkRoof(house: House): string[] {
   const box = bounds(storey.umriss)
   const [x, y] = [box.maxX - box.minX, box.maxY - box.minY]
   if (roof.form === 'walmdach' && (roof.firstrichtung === 'x' ? x < y - EPS : y < x - EPS)) return [texts.hipRidge]
-  return []
+  return checkDormers(house, storey.hoehe_ok)
 }
 
-function checkOpenings(house: House, storey: House['geschosse'][number]): string[] {
+function checkDormers(house: House, floor: number): string[] {
+  const { form, gauben, firstrichtung } = house.dach!
+  if (!gauben.length) return []
+  if (form !== 'satteldach') return [texts.dormerRoof]
   const errors: string[] = []
+  const box = bounds(house.geschosse.at(-1)!.umriss)
+  const end = firstrichtung === 'x' ? box.maxX : box.maxY
+  const ridge = ridgeHeight(house)!
+  const all = dormers(house)
+  all.forEach((d, i) => {
+    if (d.to > end + EPS) errors.push(texts.dormerTooWide(d.id))
+    if (d.to - d.from < 2 * d.wall + 0.1) errors.push(texts.dormerTooNarrow(d.id))
+    const atFront = mainUnderside(house)!(d.at(d.from, d.front))
+    if (d.ceiling > ridge - 0.01) errors.push(texts.dormerTooHigh(d.id, ridge - floor))
+    else if (d.back <= d.front + EPS) errors.push(texts.dormerTooLow(d.id, atFront - floor))
+    else if (d.back < d.front + d.wall + 0.01) errors.push(texts.dormerTooFlat(d.id))
+    for (const other of all.slice(i + 1)) {
+      const sameSide = gauben.find((g) => g.id === d.id)!.seite === gauben.find((g) => g.id === other.id)!.seite
+      if (sameSide && d.from < other.to - EPS && other.from < d.to - EPS) errors.push(texts.dormersOverlap(d.id, other.id))
+    }
+  })
+  return errors
+}
+
+function checkOpenings(house: House, storey: Level): string[] {
+  const errors: string[] = []
+  const walls = openableWalls(house, storey)
   storey.oeffnungen.forEach((o, i) => {
-    const wall = storey.waende.find((w) => w.id === o.wand)
-    if (!wall) return errors.push(texts.unknownWall(o.id, o.wand))
-    const length = distance(wall.von, wall.bis)
+    const shape = walls.find((w) => w.wall.id === o.wand)
+    if (!shape) return errors.push(texts.unknownWall(o.id, o.wand))
+    const { wall, length, bottom } = shape
     if (o.abstand + o.breite > length + EPS) return errors.push(texts.openingTooLong(o.id, wall.id, length))
-    // The upper edge of a wall is concave, so its lowest place over an opening is at one of its sides.
-    const height = Math.min(
-      ...[o.abstand, o.abstand + o.breite].map((s) => wallHeight(house, storey, along(wall.von, wall.bis, s / length))),
-    )
-    if (o.bruestung + o.hoehe > height + EPS) errors.push(texts.openingTooHigh(o.id, height))
+    // A little inside, so that a jump exactly at the side does not count.
+    const [left, right] = [o.abstand + EPS, o.abstand + o.breite - EPS].map((s) => along(wall.von, wall.bis, s / length)) as [Vec2, Vec2]
+    const height = Math.min(...wallProfile(house, storey, left, right).map((p) => p[1]))
+    if (o.bruestung + o.hoehe > height + 2 * EPS) errors.push(texts.openingTooHigh(o.id, height))
+    if (bottom && o.bruestung < bottom[0]![1] - EPS) errors.push(texts.openingBelowWall(o.id, bottom[0]![1]))
     for (const other of storey.oeffnungen.slice(i + 1)) {
       if (
         other.wand === o.wand &&

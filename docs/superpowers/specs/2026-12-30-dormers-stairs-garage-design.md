@@ -1,0 +1,49 @@
+# Dormers, stairs with landing, garage and natural view: design
+
+Ordered by the owner on 2026-12-30, details decided by Claude. Issue #17.
+
+## Intent
+
+A real preliminary design has dormers, a stair with two flights, a garage and a basement. Walking through it should
+feel like a person 1.70 m tall, with believable proportions.
+
+- Goals: draw these parts, walk through them, see where the clear height reaches 1 m and 2 m.
+- Non-goals: area calculation (#8), gates and door leaves that move, window wells, sloped driveways, pitched dormer roofs.
+- Anti-goals: a house or its measures in the code; lines or heights that are drawn but not calculated.
+
+## Approaches
+
+1. **Small additions to the existing format (picked).** Old files stay valid, dormers behave like openings: a place
+   along the eaves and a width.
+2. Free 3D bodies: would show anything, but nothing could be checked or walked reliably.
+3. A second roof per dormer: more general, but needs intersections of arbitrary roofs.
+
+## Format
+
+- `dach.gauben[]` (gable roof only): `id`, `seite` (`klein` or `gross`: the eaves at the small or large coordinate),
+  `abstand` and `breite` along the ridge direction, `zurueck` (front behind the outer face of the wall), `hoehe` (clear
+  height above the floor), `wandstaerke`, `bis_boden` (front wall reaches the floor). Flat roof. With `zurueck` 0 the
+  outer wall itself rises. Otherwise windows go into the front with `wand` = id of the dormer.
+- `treppen[].podeste[]`: each landing has an `umriss` and the flight that leads on (`von`, `bis`, `steigungen`). The
+  rise is the same everywhere. The hole in the slab is the rectangle around all flights and landings.
+- `aussen.nebengebaeude[]`: `id`, `name`, `umriss`, `hoehe_ok`, `hoehe` (clear), `dachstaerke`, `waende`, `oeffnungen`,
+  `stuetzen`. Garage and carport differ only in having walls or posts.
+- A basement is a storey below 0, as before. New hint: a window that lies in the soil.
+
+## Heights and walking
+
+- The underside of the roof is flat inside a dormer until the main roof reaches the same height. Walls follow it,
+  including the jump at the cheeks.
+- Height lines are the border of the area with at least 1 m or 2 m, calculated from slope, knee wall and dormers, cut out at stairs.
+- Below 1 m clear height nobody walks on; between that and standing height the eyes go down.
+
+## View
+
+- Eyes at 1.58 m (person of 1.70 m), walking 1.5 m/s, fast 4 m/s.
+- 80 degrees horizontally, but vertically at least 45 and at most 75 degrees. Before: always 70 degrees vertically, which is
+  102 horizontally on a wide screen (stretched) and under 50 on a narrow one (cramped).
+- Door frames are 4 cm wide instead of 6, so a door of 0.885 m leaves about 0.80 m.
+
+## Checked by hand, not by tests
+
+Drawing itself. Geometry, walking and the angle of view are pure and tested.

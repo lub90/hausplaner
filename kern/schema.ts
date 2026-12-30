@@ -76,6 +76,24 @@ const stair = z.strictObject({
   nach: id,
 })
 
+const storeyStair = stair.extend({
+  /** Each landing with the flight that leads on from it. */
+  podeste: z.array(z.strictObject({ umriss: polygon, von: point2, bis: point2, steigungen: z.int().min(1).max(100) })).max(10).default([]),
+})
+
+/** Flat-roofed dormer in the slope of a gable roof. */
+const dormer = z.strictObject({
+  id,
+  /** Eaves at the small or the large coordinate. */
+  seite: z.enum(['klein', 'gross']),
+  abstand: place.min(0),
+  breite: size,
+  zurueck: z.number().min(0).max(50).default(0),
+  hoehe: size,
+  wandstaerke: z.number().min(0.05).max(1).default(0.2),
+  bis_boden: z.boolean().default(false),
+})
+
 const storey = z.strictObject({
   id,
   name: z.string(),
@@ -85,7 +103,7 @@ const storey = z.strictObject({
   waende: z.array(wall).default([]),
   oeffnungen: z.array(opening).default([]),
   raeume: z.array(room).default([]),
-  treppen: z.array(stair).default([]),
+  treppen: z.array(storeyStair).default([]),
 })
 
 const roof = z.strictObject({
@@ -98,6 +116,19 @@ const roof = z.strictObject({
   ueberstand: z.number().min(0).max(10),
   dicke: size,
   deckung: z.string().optional(),
+  gauben: z.array(dormer).max(20).default([]),
+})
+
+const outbuilding = z.strictObject({
+  id,
+  name: z.string(),
+  umriss: polygon,
+  hoehe_ok: level,
+  hoehe: size,
+  dachstaerke: size.default(0.2),
+  waende: z.array(wall).default([]),
+  oeffnungen: z.array(opening).default([]),
+  stuetzen: z.array(z.strictObject({ id, ort: point2, breite: z.number().min(0.02).max(2).default(0.12) })).max(100).default([]),
 })
 
 export const houseSchema = z.strictObject({
@@ -134,8 +165,10 @@ export const houseSchema = z.strictObject({
           }),
         )
         .default([]),
+      /** Garages, carports, sheds: one level with a flat roof. */
+      nebengebaeude: z.array(outbuilding).max(20).default([]),
     })
-    .default({ terrassen: [], treppen: [] }),
+    .default({ terrassen: [], treppen: [], nebengebaeude: [] }),
 })
 
 const colour = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Farbe als #rrggbb angeben')
@@ -229,3 +262,6 @@ export type Storey = House['geschosse'][number]
 export type Wall = Storey['waende'][number]
 export type Opening = Storey['oeffnungen'][number]
 export type Roof = NonNullable<House['dach']>
+export type Outbuilding = House['aussen']['nebengebaeude'][number]
+/** Anything with walls on one floor. */
+export type Level = Storey | Outbuilding

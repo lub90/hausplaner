@@ -30,6 +30,15 @@ export const texts = {
   roofOutline: 'Das Dach braucht im obersten Geschoss derzeit einen rechteckigen Umriss mit vier Ecken parallel zu x und y.',
   roofSlope: 'Sattel- und Walmdach brauchen eine Neigung größer als 0.',
   hipRidge: 'Beim Walmdach muss der First entlang der längeren Seite laufen.',
+  dormerRoof: 'Gauben gibt es derzeit nur beim Satteldach.',
+  dormerTooWide: (id: string) => `Gaube „${id}“ ragt seitlich über das Dach hinaus.`,
+  dormerTooNarrow: (id: string) => `Gaube „${id}“ ist zu schmal für ihre Wände.`,
+  dormerTooHigh: (id: string, ridge: number) => `Gaube „${id}“ muss niedriger sein als der First (${format(ridge)} m).`,
+  dormerTooLow: (id: string, height: number) => `Gaube „${id}“ liegt unter dem Dach. An ihrer Front ist es schon ${format(height)} m hoch.`,
+  dormerTooFlat: (id: string) => `Gaube „${id}“ ist zu flach: Das Dach erreicht ihre Höhe schon in der Frontwand.`,
+  dormersOverlap: (a: string, b: string) => `Die Gauben „${a}“ und „${b}“ überschneiden sich.`,
+  openingBelowWall: (opening: string, height: number) =>
+    `Öffnung „${opening}“ beginnt unter der Gaubenwand. Diese beginnt ${format(height)} m über dem Boden.`,
   noArea: (what: string) => `Der Umriss von „${what}“ hat keine Fläche.`,
   outlineWithoutWall: (storey: string, a: number[], b: number[]) =>
     `${storey}: Die Außenkante von (${a.join('; ')}) bis (${b.join('; ')}) ist teilweise ohne Wand.`,

@@ -1,6 +1,6 @@
 import { along, distance, strip, type Vec2 } from './plane.ts'
-import { roofBreaks, roofUnderside } from './roof.ts'
-import type { House, Opening, Storey, Wall } from './schema.ts'
+import { dormers, mainUnderside, roofProfile, roofUnderside } from './roof.ts'
+import type { House, Level, Opening, Outbuilding, Storey, Wall } from './schema.ts'
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180
 
@@ -24,16 +24,33 @@ export const storeyAbove = (house: House, storey: Storey): Storey | undefined =>
 /** Used only where nothing above limits a wall: top storey without a roof. */
 export const OPEN_WALL_HEIGHT = 2.5
 
+const isOutbuilding = (level: Level): level is Outbuilding => 'hoehe' in level
+
+/** All floors with walls: storeys, then outbuildings. */
+export const levels = (house: House): Level[] => [...house.geschosse, ...house.aussen.nebengebaeude]
+
+/** Clear height above the floor where nothing slopes, or null under a roof. */
+function levelHeight(house: House, level: Level): number | null {
+  if (isOutbuilding(level)) return level.hoehe
+  const above = storeyAbove(house, level)
+  if (above) return above.hoehe_ok - above.deckenstaerke - level.hoehe_ok
+  return house.dach ? null : OPEN_WALL_HEIGHT
+}
+
 /** Wall top at a point, above the finished floor of its storey. */
-export function wallHeight(house: House, storey: Storey, p: Vec2): number {
-  const above = storeyAbove(house, storey)
-  if (above) return above.hoehe_ok - above.deckenstaerke - storey.hoehe_ok
-  const roof = roofUnderside(house)
-  return roof ? roof(p) - storey.hoehe_ok : OPEN_WALL_HEIGHT
+export function wallHeight(house: House, level: Level, p: Vec2): number {
+  return levelHeight(house, level) ?? roofUnderside(house)!(p) - level.hoehe_ok
+}
+
+/** Wall top along a line, as [place from 0 to 1, height above the floor]. */
+export function wallProfile(house: House, level: Level, a: Vec2, b: Vec2): Vec2[] {
+  const height = levelHeight(house, level)
+  if (height !== null) return [[0, height], [1, height]]
+  return roofProfile(house, a, b).map(([t, z]) => [t, z - level.hoehe_ok])
 }
 
 export interface WallShape {
-  storey: Storey
+  storey: Level
   wall: Wall
   length: number
   /** Extra length at both ends, so that corners are filled. */
@@ -41,12 +58,14 @@ export interface WallShape {
   after: number
   /** Upper edge as [distance along the axis, height above the storey floor]. */
   top: Vec2[]
+  /** Lower edge of parts that stand on the roof instead of the floor. */
+  bottom?: Vec2[]
   openings: Opening[]
 }
 
 const samePoint = (a: Vec2, b: Vec2) => distance(a, b) < 0.001
 
-function cornerExtension(storey: Storey, wall: Wall, end: Vec2): number {
+function cornerExtension(storey: Level, wall: Wall, end: Vec2): number {
   const direction = (w: Wall) => Math.atan2(w.bis[1] - w.von[1], w.bis[0] - w.von[0])
   const meeting = storey.waende.filter(
     (w) =>
@@ -57,8 +76,44 @@ function cornerExtension(storey: Storey, wall: Wall, end: Vec2): number {
   return Math.max(0, ...meeting.map((w) => w.staerke / 2))
 }
 
+const openingsIn = (level: Level, wall: string) => level.oeffnungen.filter((o) => o.wand === wall)
+
+/** Fronts and cheeks of the dormers. The front has the id of its dormer and can carry openings. */
+function dormerWalls(house: House): WallShape[] {
+  const storey = house.geschosse.find((g) => g.id === house.dach?.geschoss)
+  const roof = mainUnderside(house)
+  if (!storey || !roof) return []
+  // A dormer without distance rises from the outer wall itself.
+  return dormers(house).filter((d) => d.front > 0).flatMap((d) => {
+    const inner = d.front + d.wall
+    const height = d.ceiling - storey.hoehe_ok
+    const part = (id: string, von: Vec2, bis: Vec2): WallShape => {
+      const length = distance(von, bis)
+      const wall: Wall = { id, von, bis, staerke: d.wall, tragend: 'unbekannt' }
+      return { storey, wall, length, before: 0, after: 0, top: [[0, height], [length, height]], openings: openingsIn(storey, id) }
+    }
+    const under = (p: Vec2) => roof(p) - storey.hoehe_ok
+    const front = part(d.id, d.at(d.from, d.front + d.wall / 2), d.at(d.to, d.front + d.wall / 2))
+    // Up to its outer face the front stands on the roof.
+    const foot = under(d.at(d.from, d.front))
+    if (!d.toFloor) front.bottom = [[0, foot], [front.length, foot]]
+    const cheeks = ([['a', d.from + d.wall / 2], ['b', d.to - d.wall / 2]] as const).map(([end, u]) => {
+      const cheek = part(`${d.id}-${end}`, d.at(u, inner), d.at(u, d.back))
+      // It ends in a point where the main roof is as high as the dormer.
+      return { ...cheek, top: [[0, height]] as Vec2[], bottom: [[0, under(cheek.wall.von)], [cheek.length, height]] as Vec2[] }
+    })
+    return [front, ...cheeks]
+  })
+}
+
+/** Walls that can carry openings: those of the level and the fronts of its dormers. */
+export function openableWalls(house: House, level: Level): WallShape[] {
+  const fronts = house.dach?.gauben.map((g) => g.id) ?? []
+  return wallShapes(house).filter((w) => w.storey === level && (level.waende.includes(w.wall) || fronts.includes(w.wall.id)))
+}
+
 export function wallShapes(house: House): WallShape[] {
-  return house.geschosse.flatMap((storey) =>
+  const own = levels(house).flatMap((storey) =>
     storey.waende.map((wall) => {
       const length = distance(wall.von, wall.bis)
       const before = cornerExtension(storey, wall, wall.von)
@@ -66,26 +121,24 @@ export function wallShapes(house: House): WallShape[] {
       const start = along(wall.von, wall.bis, -before / length)
       const end = along(wall.von, wall.bis, 1 + after / length)
       const full = length + before + after
-      const breaks = storeyAbove(house, storey) ? [] : roofBreaks(house, start, end)
-      const top = [0, ...breaks, 1].map(
-        (t): Vec2 => [t * full - before, wallHeight(house, storey, along(start, end, t))],
-      )
-      return { storey, wall, length, before, after, top, openings: storey.oeffnungen.filter((o) => o.wand === wall.id) }
+      const top = wallProfile(house, storey, start, end).map(([t, height]): Vec2 => [t * full - before, height])
+      return { storey, wall, length, before, after, top, openings: openingsIn(storey, wall.id) }
     }),
   )
+  return [...own, ...dormerWalls(house)]
 }
 
 /** Wall face as [along, up]: openings that reach the floor notch the outline, the others are holes. */
-export function wallFace({ length, before, after, top, openings }: WallShape): { outline: Vec2[]; holes: Vec2[][] } {
+export function wallFace({ length, before, after, top, bottom, openings }: WallShape): { outline: Vec2[]; holes: Vec2[][] } {
   // Holes must not touch each other or the outline, or they cannot be triangulated.
   const GAP = 0.001
   const reachFloor = openings.filter((o) => o.bruestung === 0).sort((a, b) => a.abstand - b.abstand)
-  const outline: Vec2[] = [[-before, 0]]
+  const outline: Vec2[] = bottom ? [...bottom] : [[-before, 0]]
   for (const o of reachFloor) {
     const [left, right] = [Math.max(o.abstand + GAP, -before + GAP), Math.min(o.abstand + o.breite - GAP, length + after - GAP)]
     outline.push([left, 0], [left, o.hoehe - GAP], [right, o.hoehe - GAP], [right, 0])
   }
-  outline.push([length + after, 0], ...top.toReversed())
+  outline.push(...(bottom ? [] : [[length + after, 0] as Vec2]), ...top.toReversed())
   const holes = openings
     .filter((o) => o.bruestung > 0)
     .map((o): Vec2[] => {
