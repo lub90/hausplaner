@@ -61,6 +61,7 @@ textarea { width: 100%; resize: vertical; }
 #panel table { width: 100%; border-collapse: collapse; margin: 8px 0; }
 #panel th { text-align: left; font-weight: normal; padding: 3px 0 3px 12px; }
 #panel td, #panel thead th { text-align: right; padding: 3px 0 3px 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#panel thead th:first-child { text-align: left; padding-left: 0; }
 #panel .sum > * { font-weight: bold; padding-left: 0; border-top: 1px solid rgb(255 255 255 / 20%); }
 #print { display: none; }
 @media print {
