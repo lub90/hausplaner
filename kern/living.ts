@@ -24,6 +24,8 @@ export interface RoomArea {
   living: number | null
   /** Floor under less than 2 m clear height; null: unknown. */
   low: number | null
+  /** Why `low` is unknown, also for rooms that are no living area. */
+  lowReason: string | null
   /** How much of the room counts at full height. */
   share: number
   reason: string | null
@@ -81,11 +83,14 @@ function storeyAreas(house: House, storey: Storey): StoreyAreas {
     const floor = within('all')
     // What reaches out of its own storey is reported there.
     const open = ceiling !== undefined && areaOutside([room.umriss], ceiling) - areaOutside([room.umriss], storey.umriss) > SLIP
-    const base = { id: room.id, name: room.name, floor, share, low: high === null || open ? null : floor - within(high) }
-    if (share === 0) return { ...base, living: 0, reason: null }
-    if (high === null || half === null) return { ...base, living: null, reason: labels.noRoof(room.name) }
-    if (open) return { ...base, living: null, reason: labels.noCeiling(room.name) }
-    return { ...base, living: share * ((within(high) + within(half)) / 2), reason: null }
+    const base = { id: room.id, name: room.name, floor, share }
+    if (high === null || half === null || open) {
+      const reason = open ? labels.noCeiling(room.name) : labels.noRoof(room.name)
+      return { ...base, low: null, lowReason: reason, living: share === 0 ? 0 : null, reason: share === 0 ? null : reason }
+    }
+    const measured = { ...base, low: floor - within(high), lowReason: null }
+    if (share === 0) return { ...measured, living: 0, reason: null }
+    return { ...measured, living: share * ((within(high) + within(half)) / 2), reason: null }
   })
 
   const outlines = storey.raeume.map((r) => r.umriss)

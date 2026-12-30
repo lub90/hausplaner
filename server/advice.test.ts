@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect } from 'vitest'
 import { house, it, type TestProject } from './testproject.ts'
@@ -36,6 +37,22 @@ describe.concurrent('advice command', () => {
     expect(status).toBe(1)
     expect(output).toContain('FEHLER')
     expect(output).not.toContain('gemessen')
+  })
+
+  it('still advises on a sound variant while another file is broken', async ({ kit }) => {
+    kit.addVariant('b')
+    kit.write('varianten/b/haus.json', '{')
+    const { status, output } = await advice(kit)
+    expect(status).toBe(1)
+    expect(output).toMatch(/FEHLER[^]*varianten\/b\/haus\.json/)
+    expect(output).toContain('gemessen')
+  })
+
+  it('says when there is no variant or no project', async ({ kit }) => {
+    rmSync(join(kit.root, 'varianten/a'), { recursive: true })
+    expect(await advice(kit)).toEqual({ status: 1, output: expect.stringContaining('Noch keine Variante vorhanden.') })
+    const without = await new Promise((done) => execFile(process.execPath, [join(import.meta.dirname, 'advice-command.ts')], (error, _, stderr) => done([error?.code, stderr])))
+    expect(without).toEqual([1, expect.stringMatching(/^Aufruf: npm run beraten/)])
   })
 
   it('explains its use', async ({ kit }) => {

@@ -21,6 +21,11 @@ function house(change: (input: Input) => void = () => {}) {
   return input
 }
 
+/** Another house in place of the test house's ground floor: only an outline. */
+const bareGround = (umriss: [number, number][]) => (h: Input) => {
+  Object.assign(eg(h), { umriss, waende: [], oeffnungen: [], raeume: [], treppen: [] })
+}
+
 function parsed(input: Input) {
   const result = parseHouse(JSON.stringify(input))
   if (!result.ok) throw new Error(result.errors.join('\n'))
@@ -40,6 +45,40 @@ const at = (list: Advice[], topic: Topic, id: string | null) => list.filter((a) 
 const eg = (input: Input) => input.geschosse[0]!
 const dg = (input: Input) => input.geschosse[1]!
 const opening = (input: Input, id: string) => eg(input).oeffnungen!.find((o) => o.id === id)!
+
+describe('place', () => {
+  /** As many different entries as fit into one house. */
+  const rich = (h: Input) => {
+    h.aussen = { treppen: [{ id: 'garten', von: [5, -4], bis: [5, -1], breite: 0.6, steigungen: 4, hoehe_von: -1.7, hoehe_bis: 0 }] }
+    opening(h, 'innentuer').breite = 0.7
+    Object.assign(opening(h, 'fenster'), { abstand: 6, breite: 2.6 })
+    eg(h).umriss = [[0, 0], [10, 0], [10, 7.9], [0, 7.9]]
+    dg(h).waende!.push({ id: 'oben-innen', von: [0.3, 4], bis: [9.7, 4], staerke: 0.2, tragend: 'ja' })
+  }
+  const list = advise(parsed(house(rich)), createWorld(plot((p) => (p.gelaende_hoehenpunkte = [[-20, -20, 90], [30, -20, 110], [30, 30, 110], [-20, 30, 90]])), parsed(house(rich))))
+
+  it.each([
+    ['sued', 'Süd'], ['innentuer', 'Tür innentuer'], ['fenster', 'Fenster fenster'], ['treppe', 'Treppe treppe'],
+    ['garten', 'Außentreppe garten'], ['oben-innen', 'Wand oben-innen'], ['dg', 'Dachgeschoss'], [null, 'Haus'],
+  ])('of %s is %s', (id, place) => {
+    const places = list.filter((a) => a.id === id).map((a) => a.place)
+    expect(new Set(places)).toEqual(new Set([place]))
+  })
+
+  it('always leads to a part of the house', () => {
+    const inHouse = JSON.stringify(house(rich))
+    for (const { id, place } of list) {
+      expect(place).not.toBe('')
+      if (id !== null) expect(inHouse).toContain(`"id":"${id}"`)
+    }
+  })
+
+  it('never comes with a claim that something is permitted or sound', () => {
+    expect(list.filter((a) => a.kind === 'hinweis').length).toBeGreaterThan(8)
+    for (const { text } of [...list, ...all((h) => (h.dach = null))]) expect(text).not.toMatch(/zulässig|erlaubt|genehmig|standsicher|eingehalten|verletzt/i)
+    expect(new Set(list.map((a) => a.topic))).toEqual(new Set(['aufteilung', 'tageslicht', 'stauraum', 'kosten']))
+  })
+})
 
 describe('layout', () => {
   it('names area, size and doors of every room', () => {
@@ -80,6 +119,33 @@ describe('layout', () => {
     expect(at(all((h) => (opening(h, 'fenster').breite = 0.7)), 'aufteilung', 'fenster')).toEqual([])
   })
 
+  it('finds rooms and the outside at walls in any direction', () => {
+    const list = all((h) => {
+      eg(h).waende![4] = { id: 'innen', von: [0.3, 0.3], bis: [7.7, 7.7], staerke: 0.2 }
+      eg(h).raeume = [
+        { id: 'rechts', name: 'Rechts', umriss: [[0.5, 0.3], [9.7, 0.3], [9.7, 7.7], [7.9, 7.7]] },
+        { id: 'links', name: 'Links', umriss: [[0.3, 0.5], [7.5, 7.7], [0.3, 7.7]] },
+      ]
+      eg(h).oeffnungen!.push(
+        { id: 'west', wand: 'eg-w', art: 'tuer', abstand: 1, breite: 1, hoehe: 2 },
+        { id: 'ost', wand: 'eg-o', art: 'fenster', abstand: 1, breite: 1, hoehe: 1, bruestung: 1 },
+      )
+    })
+    expect(at(list, 'aufteilung', 'rechts')[0]![1]).toContain('2 (nach draußen, Links)')
+    expect(at(list, 'aufteilung', 'links')[0]![1]).toContain('2 (Rechts, nach draußen)')
+    // 3.30 m² in the south and 1 m² in the east.
+    expect(at(list, 'tageslicht', 'rechts')[0]![1]).toContain('Fensterfläche 4,30 m²')
+    expect(at(list, 'tageslicht', 'links')).toEqual([['fehlt', expect.stringContaining('nur 2,00 m² Außentüren')]])
+  })
+
+  it('names what makes the rooms of a storey unclear', () => {
+    expect(at(all((h) => (eg(h).raeume = [])), 'aufteilung', 'eg')).toEqual([['fehlt', 'Erdgeschoss: Es sind keine Räume eingetragen.']])
+    const list = all((h) => (eg(h).raeume![1]!.umriss = [[0.3, 3], [9.7, 3], [9.7, 7.7], [0.3, 7.7]]))
+    expect(at(list, 'aufteilung', 'eg')).toEqual([['fehlt', 'Erdgeschoss: Räume überdecken sich.']])
+    // What concerns a single room is named once, under storage.
+    expect(at(all((h) => (h.dach = null)), 'aufteilung', 'dg')).toEqual([])
+  })
+
   it('measures stairs', () => {
     // 3 m in 16 risers over 4 m.
     expect(at(all(), 'aufteilung', 'treppe')).toEqual([['wert', 'Steigung 18,8 cm, Auftritt 25,0 cm, Breite 1,00 m. Schrittmaß 62,5 cm.']])
@@ -92,6 +158,25 @@ describe('layout', () => {
   ])('points out %s', (_, steigungen, breite, texts) => {
     const list = all((h) => Object.assign(eg(h).treppen![0]!, { steigungen, breite }))
     expect(at(list, 'aufteilung', 'treppe').filter(([kind]) => kind === 'hinweis').map(([, text]) => text)).toEqual(texts)
+  })
+
+  // 3 m in 16 risers of 18.75 cm.
+  it.each([[0.585, 1], [0.59, 0], [0.65, 0], [0.655, 1]])('judges a step of %f m', (step, hints) => {
+    const list = all((h) => (eg(h).treppen![0]!.bis = [2 + 16 * (step - 0.375), 6]))
+    expect(at(list, 'aufteilung', 'treppe').filter(([, text]) => text!.startsWith('Schrittmaß'))).toHaveLength(hints)
+  })
+
+  it.each([[3, 0], [3.01, 1]])('judges risers up to %f m in 15 steps', (hoehe_ok, hints) => {
+    const list = all((h) => {
+      eg(h).treppen![0]!.steigungen = 15
+      dg(h).hoehe_ok = hoehe_ok
+    })
+    expect(at(list, 'aufteilung', 'treppe').filter(([, text]) => text!.includes('höchstens 20 cm'))).toHaveLength(hints)
+  })
+
+  it('measures an outside stair that leads down', () => {
+    const list = all((h) => (h.aussen = { treppen: [{ id: 'garten', von: [5, -4], bis: [5, -1], breite: 1, steigungen: 10, hoehe_von: 0, hoehe_bis: -1.7 }] }))
+    expect(at(list, 'aufteilung', 'garten')).toEqual([['wert', 'Steigung 17,0 cm, Auftritt 30,0 cm, Breite 1,00 m. Schrittmaß 64,0 cm.']])
   })
 
   it('measures outside stairs as well', () => {
@@ -151,6 +236,11 @@ describe('daylight', () => {
   it('names a window that belongs to no room', () => {
     const list = all((h) => (eg(h).raeume = []))
     expect(at(list, 'tageslicht', 'fenster')).toEqual([['fehlt', 'Das Fenster gehört zu keinem Raum und zählt deshalb nirgends mit.']])
+    const inside = all((h) => {
+      eg(h).raeume = []
+      eg(h).oeffnungen = [{ id: 'innenfenster', wand: 'innen', art: 'fenster', abstand: 5, breite: 2, hoehe: 1 }]
+    })
+    expect(at(inside, 'tageslicht', 'innenfenster')).toEqual([])
   })
 
   it('measures how far the farthest corner is from a window', () => {
@@ -159,6 +249,17 @@ describe('daylight', () => {
     expect(at(near, 'tageslicht', 'sued')[1]).toEqual(['wert', 'Die hinterste Ecke ist 5,80 m vom nächsten Fenster entfernt, dessen Oberkante liegt auf 2,40 m.'])
     const low = all(windowOnly(2, 2.3))
     expect(at(low, 'tageslicht', 'sued')[1]).toEqual(['hinweis', 'Die hinterste Ecke ist 5,80 m vom nächsten Fenster entfernt, dessen Oberkante liegt auf 2,30 m. Als Faustwert gilt höchstens das 2,5-Fache davon (5,75 m).'])
+  })
+
+  it('picks the corner by the height of its window, not by distance alone', () => {
+    const list = all((h) => {
+      eg(h).oeffnungen = [
+        { id: 'niedrig', wand: 'eg-s', art: 'fenster', abstand: 1, breite: 1, hoehe: 0.5, bruestung: 0.5 },
+        { id: 'hoch', wand: 'eg-s', art: 'fenster', abstand: 7, breite: 1.5, hoehe: 2.4 },
+      ]
+    })
+    // The right corner is 3.75 m from the high window, which reaches 6 m.
+    expect(at(list, 'tageslicht', 'sued')[1]).toEqual(['hinweis', 'Die hinterste Ecke ist 3,70 m vom nächsten Fenster entfernt, dessen Oberkante liegt auf 1,00 m. Als Faustwert gilt höchstens das 2,5-Fache davon (2,50 m).'])
   })
 
   it('counts the sill into the upper edge', () => {
@@ -208,6 +309,22 @@ describe('storage', () => {
     expect(at(all((h) => (h.dach = null)), 'stauraum', 'dg')).toEqual([['fehlt', 'Oben: Ohne Dach ist die lichte Höhe unbekannt.']])
   })
 
+  it.each(['voll', 'keine'] as const)('leaves the low floor open for a room (%s) that the storey above does not cover', (wohnflaeche) => {
+    const list = all((h) => {
+      eg(h).raeume![1]!.wohnflaeche = wohnflaeche
+      Object.assign(dg(h), { umriss: [[0, 0], [10, 0], [10, 4], [0, 4]], waende: [], raeume: [] })
+    })
+    expect(at(list, 'stauraum', 'eg')).toEqual([['fehlt', 'Nord: Das Geschoss darüber deckt den Raum nicht ganz ab, dort ist die lichte Höhe unbekannt.']])
+  })
+
+  it('leaves the low floor open without a roof, whether or not the room is living area', () => {
+    const list = all((h) => {
+      h.dach = null
+      dg(h).raeume![0]!.wohnflaeche = 'keine'
+    })
+    expect(at(list, 'stauraum', 'dg')).toEqual([['fehlt', 'Oben: Ohne Dach ist die lichte Höhe unbekannt.']])
+  })
+
   it('measures the floor under a stair, but not where another one comes up', () => {
     expect(at(all(), 'stauraum', 'treppe')).toEqual([['wert', 'Unter der Treppe liegen 4,00 m² Boden.']])
     const list = all((h) => {
@@ -235,14 +352,20 @@ describe('cost drivers', () => {
   it('compares the outline with a square', () => {
     // 36 m around 80 m²; a square has 35.78 m.
     expect(at(all(), 'kosten', 'eg')).toEqual([['wert', 'Umriss 36,00 m lang mit 4 Ecken, 0,6 % länger als ein Quadrat gleicher Fläche.']])
-    const list = all((h) => {
-      eg(h).umriss = [[0, 0], [10, 0], [10, 2], [3, 2], [3, 8], [0, 8]]
-      eg(h).raeume = []
-      eg(h).waende = []
-      eg(h).oeffnungen = []
-    })
+    const list = all(bareGround([[0, 0], [10, 0], [10, 2], [3, 2], [3, 8], [0, 8]]))
     // 36 m around 38 m²; a square has 24.66 m.
     expect(at(list, 'kosten', 'eg')).toEqual([['hinweis', 'Umriss 36,00 m lang mit 6 Ecken, 46,0 % länger als ein Quadrat gleicher Fläche. Als Faustwert gelten höchstens 15 %, denn mehr Außenwand und Ecken kosten mehr.']])
+  })
+
+  // A rectangle of 2.9 : 1 is 14.5 % longer than a square, one of 3 : 1 15.5 %.
+  it.each([[2.9, 'wert'], [3, 'hinweis']])('judges a rectangle of %f : 1', (ratio, kind) => {
+    expect(at(all(bareGround([[0, 0], [ratio * 4, 0], [ratio * 4, 4], [0, 4]])), 'kosten', 'eg')[0]![0]).toBe(kind)
+  })
+
+  // 0.04 and 0.06 m².
+  it.each([[7.996, 0], [7.994, 1]])('forgives slips of the drawing (%f m)', (depth, hints) => {
+    const list = all((h) => (eg(h).umriss = [[0, 0], [10, 0], [10, depth], [0, depth]]))
+    expect(at(list, 'kosten', 'dg').filter(([, text]) => text!.includes('ragen über'))).toHaveLength(hints)
   })
 
   it('points out a storey that reaches out over the one below', () => {
@@ -271,6 +394,13 @@ describe('cost drivers', () => {
       })
       expect(at(list, 'kosten', 'oben-innen')[0]![1]).toContain('4,70 m dieser')
     })
+    it.each([[9.41, 0], [9.39, 1]])('may end 0.3 m beside the lower one (%f)', (end, hints) => {
+      const list = all((h) => {
+        bearing('ja', 'ja')(h)
+        eg(h).waende!.find((w) => w.id === 'innen')!.bis = [end, 4]
+      })
+      expect(at(list, 'kosten', 'oben-innen')).toHaveLength(hints)
+    })
     it('stay open when it is unknown what bears', () => {
       expect(at(all(bearing('ja', 'unbekannt')), 'kosten', 'oben-innen')).toEqual([['fehlt', '9,40 m dieser tragenden Wand stehen über Wänden, bei denen tragend nicht angegeben ist.']])
       expect(at(all(bearing('unbekannt', 'ja')), 'kosten', 'dg')).toContainEqual(['fehlt', 'Bei 1 Wand ist nicht angegeben, ob sie tragend ist.'])
@@ -278,13 +408,22 @@ describe('cost drivers', () => {
   })
 
   describe('ground', () => {
-    const ground = (change?: Parameters<typeof plot>[0]) => at(advise(parsed(house()), createWorld(plot(change), parsed(house()))), 'kosten', null).at(-1)
+    const ground = (change?: Parameters<typeof plot>[0], move?: (h: Input) => void) => at(advise(parsed(house(move)), createWorld(plot(change), parsed(house(move)))), 'kosten', null).at(-1)
     /** Rises along x by `rise` over the 10 m of the house. */
-    const slope = (rise: number) => ground((p) => (p.gelaende_hoehenpunkte = [[-20, -20, 100 - 2 * rise], [30, -20, 100 + 3 * rise], [30, 30, 100 + 3 * rise], [-20, 30, 100 - 2 * rise]]))
+    const slope = (rise: number, move?: (h: Input) => void) =>
+      ground((p) => (p.gelaende_hoehenpunkte = [[-20, -20, 100 - 2 * rise], [30, -20, 100 + 3 * rise], [30, 30, 100 + 3 * rise], [-20, 30, 100 - 2 * rise]]), move)
     it('is measured at the corners', () => {
       expect(ground()).toEqual(['wert', 'Das Gelände an den Hausecken unterscheidet sich um 0,00 m.'])
       expect(slope(0.99)).toEqual(['wert', 'Das Gelände an den Hausecken unterscheidet sich um 0,99 m.'])
+      expect(slope(1)![0]).toBe('wert')
+      expect(slope(1.01)![0]).toBe('hinweis')
       expect(slope(1.5)).toEqual(['hinweis', 'Das Gelände an den Hausecken unterscheidet sich um 1,50 m. Als Faustwert gilt höchstens 1 m, darüber werden Aushub, Abstützung und Sockel teurer.'])
+    })
+    it('is measured where the house really stands', () => {
+      // Turned by 90°, the house is only 8 m long in the direction of the slope: 0.8 × 1.5 m.
+      expect(slope(1.5, (h) => (h.lage = { bezugspunkt: [9, 3], drehung: 90, ok_eg_nn: 100 }))![1]).toContain('um 1,20 m')
+      // Far enough to the side it leaves the measured ground.
+      expect(ground(undefined, (h) => (h.lage.bezugspunkt = [25, 0]))![0]).toBe('fehlt')
     })
     it('is named when it is unknown', () => {
       expect(at(all(), 'kosten', null).at(-1)).toEqual(['fehlt', 'Ohne Grundstück ist das Gelände am Haus unbekannt.'])
@@ -293,8 +432,21 @@ describe('cost drivers', () => {
   })
 })
 
-it('never claims that something is permitted or sound', () => {
-  const list = [...all(), ...all((h) => (h.dach = null))]
-  for (const { text } of list) expect(text).not.toMatch(/zulässig|erlaubt|genehmig|standsicher|eingehalten|verletzt/i)
-  expect(new Set(list.map((a) => a.topic))).toEqual(new Set(['aufteilung', 'tageslicht', 'stauraum', 'kosten']))
+it('stays quick with very many rooms, openings and corners', () => {
+  const outline = (x: number, y: number, size: number, n: number): [number, number][] => {
+    const steps = Array.from({ length: n }, (_, i) => (i * size) / n)
+    return [...steps.map((s): [number, number] => [x + s, y]), ...steps.map((s): [number, number] => [x + size, y + s]), ...steps.map((s): [number, number] => [x + size - s, y + size]), ...steps.map((s): [number, number] => [x, y + size - s])]
+  }
+  const big = parsed(house((h) => {
+    bareGround(outline(0, 0, 200, 125))(h)
+    h.dach = null
+    dg(h).raeume = []
+    eg(h).raeume = Array.from({ length: 200 }, (_, i) => ({ id: `r${i}`, name: `R${i}`, umriss: outline((i % 20) * 10 + 0.5, Math.floor(i / 20) * 10 + 0.5, 9, 50) }))
+    eg(h).waende = Array.from({ length: 10 }, (_, i) => ({ id: `w${i}`, von: [0, i * 10 + 0.2], bis: [200, i * 10 + 0.2], staerke: 0.4 }))
+    eg(h).oeffnungen = eg(h).waende!.flatMap((w) => Array.from({ length: 200 }, (_, i) => ({ id: `${w.id}-${i}`, wand: w.id!, art: 'fenster' as const, abstand: i + 0.1, breite: 0.5, hoehe: 1 })))
+  }))
+  const before = performance.now()
+  expect(advise(big, null).length).toBeGreaterThan(400)
+  // Without looking only at rooms near an opening this took far longer; the limit leaves room for a busy computer.
+  expect(performance.now() - before).toBeLessThan(20_000)
 })
