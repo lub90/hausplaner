@@ -52,6 +52,11 @@ textarea { width: 100%; resize: vertical; }
 .priority-hoch { border-left: 4px solid var(--error); }
 .priority-mittel { border-left: 4px solid var(--warning); }
 .priority-niedrig { border-left: 4px solid #8ec5ff; }
+.rule-verletzt { border-left: 4px solid var(--error); }
+.rule-warnung, .rule-unklar { border-left: 4px solid var(--warning); }
+.rule-unklar { border-left-style: dashed; }
+.rule-eingehalten { border-left: 4px solid #8fd694; }
+.rule-hinweis { border-left: 4px solid #8ec5ff; }
 #print { display: none; }
 @media print {
   body.printing { overflow: visible; color: #000; background: #fff; }

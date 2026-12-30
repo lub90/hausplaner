@@ -4,6 +4,7 @@ import { hints } from '../kern/hints.ts'
 import { houseToWorld } from '../kern/house.ts'
 import type { Vec2 } from '../kern/plane.ts'
 import { visit } from '../kern/visit.ts'
+import { checkRules } from '../kern/rules.ts'
 import { createWorld, startPose } from '../kern/walk.ts'
 import { ProjectStore } from './load.ts'
 
@@ -17,6 +18,10 @@ it('lets a visitor walk through the example house', async () => {
   const house = variants[0]!.house!
   const world = createWorld(plot!, house)
   expect(hints(world)).toEqual([])
+  const results = Object.fromEntries(checkRules(world, store.state.rules, points).map((r) => [r.id, r.outcome]))
+  // One of each result, so that the example shows what they look like.
+  expect(results).toMatchObject({ grz: 'eingehalten', traufhoehe: 'unklar', vollgeschosse: 'unklar', baum: 'hinweis' })
+  expect(new Set(Object.values(results))).toEqual(new Set(['eingehalten', 'verletzt', 'warnung', 'unklar', 'hinweis']))
   expect(points).toHaveLength(3)
   expect(store.state.talks).toHaveLength(1)
   for (const { id, ort } of points) expect(ort && visit(world, ort), `place of point ${id}`).not.toBeNull()

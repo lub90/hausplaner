@@ -21,6 +21,8 @@ export const projectSchema = z.object({
   grundstueck: z.string(),
   varianten: z.string().default('varianten'),
   aktive_variante: z.string().nullable().default(null),
+  /** Building rules of a German state that come with the program (regelsaetze/). */
+  regelsatz: z.strictObject({ land: z.string().min(1).max(50), gebiet: z.string().max(50).default('allgemein') }).nullable().default(null),
 })
 
 // Unknown fields (sources, notes, parcel numbers) are allowed in project and plot, but dropped here, so

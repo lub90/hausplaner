@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "land": "bw",
+  "name": "Baden-Württemberg",
+  "fassung": "Landesbauordnung, Fassung vom 18.03.2025, in Kraft seit 28.06.2025 (gelesen am 30.12.2026)",
+  "gebiete": {
+    "allgemein": "Allgemein, zum Beispiel Wohngebiet",
+    "kern": "Kern-, Dorf- oder urbanes Gebiet, dörfliches oder besonderes Wohngebiet",
+    "gewerbe": "Gewerbe-, Industrie- oder Sondergebiet, das nicht der Erholung dient"
+  },
+  "regeln": [
+    {
+      "id": "bw-abstandsflaeche", "gebiete": ["allgemein"], "titel": "Abstandsflächen liegen auf dem Grundstück",
+      "quelle": "LBO § 5 Abs. 2, 4, 5 und 7", "status": "abgelesen",
+      "typ": "min", "wert": "abstandsflaeche_reserve", "grenze": 0,
+      "abstandsflaeche": {
+        "faktor": 0.4, "mindestens": 2.5, "schmale_wand": { "bis": 5, "mindestens": 2 },
+        "dach": [{ "ueber": 70, "anteil": 1 }, { "ueber": 45, "anteil": 0.25 }], "giebel_anteil": 0.25, "ueberstand_bis": 1.5
+      }
+    },
+    {
+      "id": "bw-abstandsflaeche", "gebiete": ["kern"], "titel": "Abstandsflächen liegen auf dem Grundstück",
+      "quelle": "LBO § 5 Abs. 2, 4, 5 und 7", "status": "abgelesen",
+      "typ": "min", "wert": "abstandsflaeche_reserve", "grenze": 0,
+      "abstandsflaeche": {
+        "faktor": 0.2, "mindestens": 2.5, "schmale_wand": { "bis": 5, "mindestens": 2 },
+        "dach": [{ "ueber": 70, "anteil": 1 }, { "ueber": 45, "anteil": 0.25 }], "giebel_anteil": 0.25, "ueberstand_bis": 1.5
+      }
+    },
+    {
+      "id": "bw-abstandsflaeche", "gebiete": ["gewerbe"], "titel": "Abstandsflächen liegen auf dem Grundstück",
+      "quelle": "LBO § 5 Abs. 2, 4, 5 und 7", "status": "abgelesen",
+      "typ": "min", "wert": "abstandsflaeche_reserve", "grenze": 0,
+      "abstandsflaeche": {
+        "faktor": 0.125, "mindestens": 2.5, "schmale_wand": { "bis": 5, "mindestens": 2 },
+        "dach": [{ "ueber": 70, "anteil": 1 }, { "ueber": 45, "anteil": 0.25 }], "giebel_anteil": 0.25, "ueberstand_bis": 1.5
+      }
+    },
+    {
+      "id": "bw-vollgeschoss", "titel": "Was als Vollgeschoss zählt",
+      "quelle": "LBO § 2 Abs. 6 und 14", "status": "abgelesen", "typ": "hinweis",
+      "text": "Ein Geschoss zählt, wenn es im Mittel mehr als 1,4 m über das Gelände ragt und mindestens 2,3 m hoch ist, gemessen im Rohbau von Fußboden zu Fußboden oder bis zur Dachhaut. Ein oberstes Geschoss zählt nicht, wenn es diese Höhe über weniger als drei Vierteln der Grundfläche darunter hat. In haus.json steht das Ergebnis je Geschoss als vollgeschoss."
+    },
+    {
+      "id": "bw-raumhoehe", "titel": "Höhe von Aufenthaltsräumen",
+      "quelle": "LBO § 34 Abs. 1", "status": "abgelesen", "typ": "hinweis",
+      "text": "Lichte Höhe mindestens 2,3 m, überwiegend im Dachraum 2,2 m über mindestens der Hälfte der Grundfläche. Raumteile bis 1,5 m Höhe zählen dabei nicht mit. Das Programm prüft das noch nicht."
+    },
+    {
+      "id": "bw-fenster", "titel": "Fenster von Aufenthaltsräumen",
+      "quelle": "LBO § 34 Abs. 2", "status": "abgelesen", "typ": "hinweis",
+      "text": "Das Rohbaumaß der Fensteröffnungen muss mindestens ein Zehntel der Grundfläche des Raums betragen. Raumteile bis 1,5 m Höhe zählen dabei nicht mit. Das Programm prüft das noch nicht."
+    },
+    {
+      "id": "bw-grenzbau", "titel": "Garagen und Nebengebäude an der Grenze",
+      "quelle": "LBO § 6 Abs. 1", "status": "abgelesen", "typ": "hinweis",
+      "text": "Garagen und Gebäude ohne Aufenthaltsräume dürfen ohne eigene Abstandsfläche stehen, wenn ihre Wand höchstens 3 m hoch und 25 m² groß ist. An einer Grenze sind höchstens 9 m, insgesamt höchstens 15 m erlaubt. Garagen gibt es im Modell noch nicht."
+    }
+  ]
+}

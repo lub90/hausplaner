@@ -135,6 +135,12 @@ export function reference(raw: unknown, name: string): Vec2[] | null {
   return result.success ? result.data.map(([x, y]) => [x, y]) : null
 }
 
+/** Links between rules and points that lead nowhere. */
+export const ruleHints = (rules: Rule[], all: Point[]): string[] => [
+  ...all.flatMap((p) => p.regeln.filter((id) => !rules.some((r) => r.id === id)).map((id) => texts.pointRule(p.id, id))),
+  ...rules.flatMap((r) => r.offene_punkte.filter((id) => !all.some((p) => p.id === id)).map((id) => texts.ruleLink(r.id, id))),
+]
+
 export type Outcome = 'eingehalten' | 'verletzt' | 'warnung' | 'unklar' | 'hinweis'
 
 export interface RuleResult {

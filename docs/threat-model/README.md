@@ -62,6 +62,9 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Project reference leaves the folder | realpath check |
 | Broken or very large file | schema, last valid state, 5 MB limit (points and conversations 256 KB) |
 | Confidential project pushed by mistake | warning when git would run no `pre-push` hook (missing, or not executable outside Windows) |
+| A rule reads anything but plot drawings, or reaches inherited properties | references only into `grundstueck.json`, own keys only, result must be a list of points (`kern/rules.test.ts`) |
+| A missing value, open point or broken rule file passes as kept | the result is unclear, broken files are reported (`kern/rules.test.ts`, `server/rules.test.ts`) |
+| The state in `projekt.json` leads to a file outside `regelsaetze/` | only names of files found there (`server/rules.test.ts`) |
 | Text from project files runs as code in the page | shown only as text or drawn on a canvas, only numbers reach the shader, CSP `script-src 'self'` (`web/safety.test.ts`, no browser test) |
 | Valid file with extreme sizes freezes the view | limits for coordinates, sizes and number of steps (`kern/validate.test.ts`) |
 | Private data or machine details in older commits of a branch | local git hooks; check the whole branch history before pushing, not only the final diff |

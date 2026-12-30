@@ -5,5 +5,6 @@
   "vertraulich": false,
   "grundstueck": "grundstueck/grundstueck.json",
   "varianten": "varianten",
-  "aktive_variante": "musterentwurf"
+  "aktive_variante": "musterentwurf",
+  "regelsatz": { "land": "bw", "gebiet": "allgemein" }
 }

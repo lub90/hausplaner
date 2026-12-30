@@ -1,6 +1,6 @@
 # Projektformat
 
-Version 1. `projekt.json`, `grundstueck.json` und `haus.json` prüft das Programm (`kern/schema.ts`, `kern/validate.ts`), ebenso Punkte und Gespräche (`kern/notes.ts`). Regeln folgen. Maße in Metern, Winkel in Grad. Alle Dateien sind in UTF-8 gespeichert.
+Version 1. `projekt.json`, `grundstueck.json` und `haus.json` prüft das Programm (`kern/schema.ts`, `kern/validate.ts`), ebenso Regeln (`kern/rules.ts`), Punkte und Gespräche (`kern/notes.ts`). Maße in Metern, Winkel in Grad. Alle Dateien sind in UTF-8 gespeichert.
 
 ```
 mein-projekt/
@@ -21,7 +21,7 @@ Grundstück: örtliche Koordinaten bis 1000 m um den Ursprung, keine Kartenkoord
 
 ## projekt.json
 
-`format` (1), `name`, `vertraulich` (fehlt es, gilt ja), `grundstueck`, `varianten` (Ordner), `aktive_variante` (Ordnername oder null). Verweise dürfen den Projektordner nicht verlassen.
+`format` (1), `name`, `vertraulich` (fehlt es, gilt ja), `grundstueck`, `varianten` (Ordner), `aktive_variante` (Ordnername oder null), optional `regelsatz` (siehe Regeln). Verweise dürfen den Projektordner nicht verlassen.
 
 ## grundstueck.json
 
@@ -38,7 +38,7 @@ Alle Maße im Haus stehen in **Hauskoordinaten**: Meter ab `lage.bezugspunkt`, H
 - `format` (1), `name`, `beispiel` (true bei erfundenen Häusern)
 - `lage`: `bezugspunkt` `[x, y]` auf dem Grundstück, `drehung` in Grad gegen den Uhrzeigersinn, `ok_eg_nn` (Oberkante Fertigfußboden Erdgeschoss über NN)
 - `geschosse[]`, von unten nach oben:
-  - `id`, `name`, `hoehe_ok` (Oberkante Fertigfußboden), `deckenstaerke` (gesamter Boden unter dieser Oberkante), `umriss` (Außenkante)
+  - `id`, `name`, `hoehe_ok` (Oberkante Fertigfußboden), `deckenstaerke` (gesamter Boden unter dieser Oberkante), `umriss` (Außenkante), optional `vollgeschoss` (true oder false, vom Architekten bestätigt)
   - `waende[]`: `id`, `von`, `bis` (Wandachse; Innenwände enden an der Oberfläche der Außenwand oder in der Achse einer anderen Innenwand), `staerke`, `tragend` (ja, nein, unbekannt). Die Höhe ergibt sich aus der nächsten Decke oder dem Dach.
   - `oeffnungen[]`: `id`, `wand`, `art` (tuer, fenster, durchgang), `abstand` (vom Punkt `von` der Wand bis zum Anfang der Öffnung), `breite`, `hoehe`, `bruestung` (Unterkante über dem Boden, sonst 0)
   - `raeume[]`: `id`, `name`, `umriss` (entlang der Wandoberflächen), `bodenaufbau` (id, optional)
@@ -51,11 +51,54 @@ Jedes Bauteil hat eine feste, im Haus eindeutige `id`. Daran erkennt der Verglei
 
 ## Regeln
 
-Felder: `id`, `titel`, `typ`, `quelle`, `status` (abgelesen oder bestaetigt), `offene_punkte`.
-Typen: `max`, `min`, `genau`, `bereich`, `auswahl`, `innerhalb_flaeche`, `ausserhalb_flaeche`, `auf_linie`, `hinweis`.
-`soll: true` ergibt bei Abweichung eine Warnung statt eines Verstoßes. `grundstueck:pfad` verweist auf eine Geometrie in `grundstueck.json`.
+Jede Datei `regeln/*.json` enthält `format` (1) und `regeln[]`. Beispiel: `beispiele/musterhaus/regeln/bebauungsplan.json`. Unbekannte Felder sind Fehler, freie Anmerkungen gehören in `notiz`.
 
-Das Ergebnis ist `unklar`, wenn ein Wert fehlt oder ein verknüpfter Punkt noch nicht geklärt ist. Der berechnete Wert wird trotzdem angezeigt. Typ `hinweis` wird nur angezeigt.
+Jede Regel hat `id` (im Projekt eindeutig), `titel`, `quelle`, `status` (abgelesen oder bestaetigt) und `typ`, optional `offene_punkte` (Liste von Punkt-ids). `soll: true` ergibt bei Abweichung eine Warnung statt eines Verstoßes.
+
+| `typ` | Weitere Felder |
+|---|---|
+| `max`, `min` | `wert`, `grenze` |
+| `genau` | `wert`, `ziel`, `toleranz` (sonst 0) |
+| `bereich` | `wert`, `von`, `bis` |
+| `auswahl` | `wert`, `erlaubt` (Liste) |
+| `innerhalb_flaeche`, `ausserhalb_flaeche` | `flaeche`, `bauteile` (Liste aus haus, dach, terrassen, aussentreppen; sonst haus) |
+| `auf_linie` | `linie`, `toleranz` (sonst 0,01): eine ganze Hausseite liegt so nah an der Linie |
+| `hinweis` | `text`, wird nur angezeigt |
+
+`flaeche` und `linie` verweisen mit `grundstueck:pfad.zum.feld` auf eine Liste von Punkten `[x, y]` in `grundstueck.json`.
+
+Das Ergebnis ist eingehalten, verletzt, Warnung oder unklar. Unklar heißt: Ein Wert oder eine Zeichnung fehlt, oder ein verknüpfter Punkt ist weder geklärt noch verworfen. Der berechnete Wert steht trotzdem da.
+
+### Werte
+
+Ein Bebauungsplan legt selbst fest, wie er misst. Die Regel nennt deshalb den passenden Wert.
+
+| `wert` | Gemessen wird |
+|---|---|
+| `grundflaeche_haus` | Fläche aller Geschossumrisse von oben, Überdecktes einmal |
+| `grundflaeche_mit_terrassen` | dasselbe mit Terrassen und Außentreppen |
+| `grz_haus`, `grz_mit_terrassen` | die Fläche geteilt durch die Fläche in `grundstueck.grenze` |
+| `erdgeschoss_nn` | Oberkante Fertigfußboden Erdgeschoss über NN |
+| `traufhoehe_…` | Schnitt der Außenwand mit der Dachhaut |
+| `firsthoehe_…` | höchster Punkt der Dachhaut |
+| `dachneigung`, `kniestock`, `dachueberstand`, `dachform`, `dachdeckung` | Angabe aus `dach` |
+| `geschosse` | Zahl der Geschosse |
+| `vollgeschosse` | Zahl der Geschosse mit `vollgeschoss: true`. Fehlt die Angabe bei einem, ist der Wert unbekannt |
+| `hauslaenge`, `hausbreite` | längere und kürzere Seite des untersten Geschosses |
+| `grenzabstand` | kleinster Abstand der Geschossumrisse zur Grenze, negativ außerhalb |
+| `abstandsflaeche_reserve` | siehe unten |
+
+Trauf- und Firsthöhe gibt es mit den Endungen `nn` (über NN), `ueber_eg` (über Fertigfußboden Erdgeschoss), `ueber_gelaende_tief`, `ueber_gelaende_mittel` und `ueber_gelaende_hoch` (Gelände an den Ecken des untersten Geschosses: tiefste Ecke, Mittel, höchste Ecke).
+
+`abstandsflaeche_reserve` braucht das Feld `abstandsflaeche`: `faktor` (Anteil der Wandhöhe), `mindestens`, optional `schmale_wand` (`bis`, `mindestens`), `dach` (Liste aus `ueber` in Grad und `anteil` der Dachhöhe), `giebel_anteil`, `ueberstand_bis` und optional `bis` (Verweis auf eine Fläche, bis zu deren Rand die Abstandsfläche reichen darf, etwa bis zur Straßenmitte). Je Wand gilt: freie Tiefe davor minus nötige Tiefe. Die kleinste Reserve zählt, negativ heißt zu nah.
+
+Nicht berücksichtigt: Garagen, andere Gebäude auf dem Grundstück, Vorbauten, Gauben und Abstandsflächen der Nachbarn.
+
+### Regelsatz eines Bundeslandes
+
+`"regelsatz": { "land": "bw", "gebiet": "allgemein" }` in `projekt.json` nimmt die Regeln aus `regelsaetze/bw.json` des Programms dazu. Gebiete dort: `allgemein`, `kern`, `gewerbe`. Bisher gibt es nur Baden-Württemberg. Der Satz rechnet Abstandsflächen nach und nennt den Rest als Hinweis. Er ist aus dem Gesetz abgelesen und nicht amtlich bestätigt.
+
+Eine Regel im Projekt mit derselben `id` ersetzt die des Regelsatzes, zum Beispiel wenn der Bebauungsplan andere Abstände festlegt.
 
 ## Punkte und Gespräche
 

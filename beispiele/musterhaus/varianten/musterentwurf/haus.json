@@ -9,6 +9,7 @@
       "name": "Erdgeschoss",
       "hoehe_ok": 0,
       "deckenstaerke": 0.45,
+      "vollgeschoss": true,
       "umriss": [[0, 0], [12, 0], [12, 9], [0, 9]],
       "waende": [
         { "id": "eg-sued", "von": [0.2, 0.2], "bis": [11.8, 0.2], "staerke": 0.4, "tragend": "ja" },

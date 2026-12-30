@@ -1,5 +1,7 @@
 import { compareHouses, type Difference } from '../kern/compare.ts'
+import { checkRules, compareResults } from '../kern/rules.ts'
 import type { House } from '../kern/schema.ts'
+import { createWorld } from '../kern/walk.ts'
 import type { AppState } from '../server/load.ts'
 import type { SavedState } from '../server/states.ts'
 import { api } from './api.ts'
@@ -97,12 +99,25 @@ function entry({ change, kind, id, name, storey, fields }: Difference) {
   )
 }
 
+/** Rules that come out differently on today's plot. */
+function ruleChanges(state: AppState, before: House, after: House): HTMLElement[] {
+  if (!state.plot) return []
+  const [was, now] = [before, after].map((house) => checkRules(createWorld(state.plot!, house), state.rules, state.points)) as [ReturnType<typeof checkRules>, ReturnType<typeof checkRules>]
+  const changes = compareResults(was, now)
+  if (!changes.length) return []
+  return [
+    el('h3', { textContent: texts.ruleChanges }),
+    el('dl', {}, ...changes.flatMap((c) => [el('dt', { textContent: c.title }), el('dd', { textContent: `${c.before} → ${c.after}` })])),
+  ]
+}
+
 export function comparePanel(
   app: { state(): AppState | null; variant(): string | null; view(side: ViewedState | null): void; viewed(): ViewedState | null },
 ): Panel {
   const message = el('p', { className: 'message' })
   message.setAttribute('role', 'status')
   const list = el('ul', { className: 'states' })
+  const rules = el('div')
   const before = new Chooser(texts.before, () => refresh())
   const after = new Chooser(texts.after, () => refresh())
   let sides: [Side, Side] | null = null
@@ -113,7 +128,7 @@ export function comparePanel(
   }
   const switches = [button(texts.showBefore, () => show(0)), button(texts.showAfter, () => show(1))]
   for (const toggle of switches) toggle.disabled = true
-  const body = el('div', {}, before.element, after.element, el('div', { className: 'row' }, ...switches), message, list)
+  const body = el('div', {}, before.element, after.element, el('div', { className: 'row' }, ...switches), message, rules, list)
 
   function mark() {
     const shown = app.viewed()?.comparing
@@ -150,12 +165,14 @@ export function comparePanel(
       message.textContent = [before.notice, after.notice, count].filter(Boolean).join(' ')
       message.classList.remove('error')
       list.replaceChildren(...differences.map(entry))
+      rules.replaceChildren(...ruleChanges(state, sides[0].house, sides[1].house))
     } catch (error) {
       if (turn !== asked) return
       sides = null
       message.textContent = (error as Error).message
       message.classList.add('error')
       list.replaceChildren()
+      rules.replaceChildren()
     }
     mark()
     const shown = app.viewed()?.comparing

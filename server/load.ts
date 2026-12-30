@@ -2,17 +2,21 @@ import { isUtf8 } from 'node:buffer'
 import { execFile } from 'node:child_process'
 import { constants } from 'node:fs'
 import { access, readdir, readFile, realpath, stat } from 'node:fs/promises'
-import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { createHash } from 'node:crypto'
 import { byId, MAX_NOTE, noteHints, parsePoint, parseTalk, type Point, type Talk } from '../kern/notes.ts'
+import { parseRules, parseRuleSet, reference, references, ruleHints, type LoadedRule, type Rule, type RuleSet } from '../kern/rules.ts'
 import type { House, Plot, Project } from '../kern/schema.ts'
 import { parseHouse, parsePlot, parseProject, type Result } from '../kern/validate.ts'
 import { texts } from './texts.ts'
 
 export const MAX_BYTES = 5 * 1024 * 1024
-const MAX_NOTES = 1000
+const MAX_FILES = 1000
 export const POINTS_FOLDER = 'punkte'
 const TALKS_FOLDER = 'gespraeche'
+const RULES_FOLDER = 'regeln'
+/** Rule sets that come with the program, one file per state. */
+export const RULE_SETS = join(import.meta.dirname, '..', 'regelsaetze')
 const PROJECT_FILE = 'projekt.json'
 
 export interface FileProblem {
@@ -20,6 +24,13 @@ export interface FileProblem {
   messages: string[]
   /** An earlier valid state of this file is still shown. */
   kept: boolean
+}
+
+/** Content of a file in a folder. */
+interface Kept<T> {
+  value: T
+  revision: string
+  current: boolean
 }
 
 /** A point or conversation with the file it comes from. */
@@ -45,6 +56,11 @@ export interface AppState {
   activeVariant: string | null
   points: StoredPoint[]
   talks: StoredTalk[]
+  /** Rules of the project, then those of the state's set. */
+  rules: LoadedRule[]
+  ruleSet: Omit<RuleSet, 'rules'> | null
+  /** What a project can choose from. */
+  knownRuleSets: string[]
   problems: FileProblem[]
   warnings: string[]
   /** Links between files that lead nowhere. */
@@ -106,8 +122,12 @@ export class ProjectStore {
   #project: Project | null = null
   #plot: Plot | null = null
   #houses = new Map<string, House | null>()
-  #points = new Map<string, StoredPoint>()
-  #talks = new Map<string, StoredTalk>()
+  /** The plot file with everything in it: rules name drawings there. */
+  #rawPlot: unknown = null
+  #points = new Map<string, Kept<Point>>()
+  #talks = new Map<string, Kept<Talk>>()
+  #rules = new Map<string, Kept<Rule[]>>()
+  readonly #ruleSets: string
   #state: AppState = {
     version: 0,
     name: null,
@@ -116,14 +136,18 @@ export class ProjectStore {
     activeVariant: null,
     points: [],
     talks: [],
+    rules: [],
+    ruleSet: null,
+    knownRuleSets: [],
     problems: [],
     warnings: [],
     hints: [],
   }
   #queue: Promise<void> = Promise.resolve()
 
-  constructor(root: string) {
+  constructor(root: string, ruleSets = RULE_SETS) {
     this.root = resolve(root)
+    this.#ruleSets = ruleSets
   }
 
   get state(): AppState {
@@ -174,7 +198,15 @@ export class ProjectStore {
     const outdated = new Set<string>()
     const project = (this.#project = await read(PROJECT_FILE, parseProject, this.#project))
     if (project) {
-      this.#plot = await read(project.grundstueck, parsePlot, this.#plot)
+      this.#plot = await read(
+        project.grundstueck,
+        (text) => {
+          const plot = parsePlot(text)
+          if (plot.ok) this.#rawPlot = JSON.parse(text.replace(/^\uFEFF/, ''))
+          return plot
+        },
+        this.#plot,
+      )
       const { names, problem } = await this.#variantNames(project.varianten)
       readable = !problem
       if (problem) problems.push(problem)
@@ -191,15 +223,17 @@ export class ProjectStore {
       }
     }
 
-    this.#points = await this.#notes(POINTS_FOLDER, parsePoint, this.#points, problems)
-    this.#talks = await this.#notes(TALKS_FOLDER, parseTalk, this.#talks, problems)
+    this.#points = await this.#files(POINTS_FOLDER, /\.md$/i, parsePoint, this.#points, problems, MAX_NOTE)
+    this.#talks = await this.#files(TALKS_FOLDER, /\.md$/i, parseTalk, this.#talks, problems, MAX_NOTE)
+    this.#rules = await this.#files(RULES_FOLDER, /\.json$/i, parseRules, this.#rules, problems, MAX_BYTES)
     const points: StoredPoint[] = []
-    for (const point of this.#points.values()) {
-      const first = points.find((p) => p.id === point.id)
-      if (first) problems.push({ file: point.file, messages: [texts.pointTwice(point.id, first.file)], kept: false })
-      else points.push(point)
+    for (const [file, { value, ...kept }] of this.#points) {
+      const first = points.find((p) => p.id === value.id)
+      if (first) problems.push({ file, messages: [texts.pointTwice(value.id, first.file)], kept: false })
+      else points.push({ ...value, ...kept, file })
     }
-    const talks = [...this.#talks.values()].sort((a, b) => b.datum.localeCompare(a.datum))
+    const talks = [...this.#talks].map(([file, { value, ...kept }]) => ({ ...value, ...kept, file })).sort((a, b) => b.datum.localeCompare(a.datum))
+    const { rules, ruleSet, knownRuleSets } = await this.#allRules(project, problems)
 
     const warnings = project?.vertraulich !== false && !(await hasPushLock(this.root)) ? [texts.noPushLock] : []
     const variants = [...this.#houses].map(([id, house]) => ({ id, house, current: house !== null && !outdated.has(id) && readable })).sort((a, b) => a.id.localeCompare(b.id))
@@ -212,35 +246,69 @@ export class ProjectStore {
       activeVariant: variants.some((v) => v.id === wanted) ? wanted! : (variants[0]?.id ?? null),
       points: points.sort(byId),
       talks,
+      rules,
+      ruleSet,
+      knownRuleSets,
       problems,
       warnings,
-      hints: noteHints(points, talks, variants),
+      hints: [...noteHints(points, talks, variants), ...ruleHints(rules, points)],
     }
   }
 
-  /** All Markdown files of a folder; for a faulty one its last valid state. */
-  async #notes<T>(folder: string, parse: (text: string) => Result<T>, last: Map<string, T & Stored>, problems: FileProblem[]) {
-    const result = new Map<string, T & Stored>()
+  /** The project's rules and those of the chosen state. A project rule replaces the state's rule with the same id. */
+  async #allRules(project: Project | null, problems: FileProblem[]): Promise<Pick<AppState, 'rules' | 'ruleSet' | 'knownRuleSets'>> {
+    const rules: LoadedRule[] = []
+    const add = (rule: Rule, file: string) =>
+      rules.push({ ...rule, file, geometries: Object.fromEntries(references(rule).map((name) => [name, reference(this.#rawPlot, name)])) })
+    for (const [file, { value }] of this.#rules) {
+      for (const rule of value) {
+        const first = rules.find((r) => r.id === rule.id)
+        if (first) problems.push({ file, messages: [texts.ruleTwice(rule.id, first.file)], kept: false })
+        else add(rule, file)
+      }
+    }
+    const files = await readdir(this.#ruleSets).catch(() => [])
+    const knownRuleSets = files.filter((name) => name.endsWith('.json')).map((name) => name.slice(0, -'.json'.length)).sort()
+    const wanted = project?.regelsatz
+    if (!wanted) return { rules, ruleSet: null, knownRuleSets }
+    const refuse = (messages: string[]) => {
+      problems.push({ file: PROJECT_FILE, messages: messages.map(texts.ruleSet), kept: false })
+      return { rules, ruleSet: null, knownRuleSets }
+    }
+    // Only a name from the list becomes a path.
+    if (!knownRuleSets.includes(wanted.land)) return refuse([texts.ruleSetUnknown(wanted.land, knownRuleSets)])
+    const text = await readProjectFile(this.#ruleSets, `${wanted.land}.json`)
+    const set = text.ok ? parseRuleSet(text.value, wanted.gebiet) : text
+    if (!set.ok) return refuse(set.errors)
+    const { rules: general, ...ruleSet } = set.value
+    const own = new Set(rules.map((r) => r.id))
+    for (const rule of general) if (!own.has(rule.id)) add(rule, texts.ruleSetName(ruleSet.name))
+    return { rules, ruleSet, knownRuleSets }
+  }
+
+  /** All files of a folder with a fitting name; for a faulty one its last valid state. */
+  async #files<T>(folder: string, fitting: RegExp, parse: (text: string) => Result<T>, last: Map<string, Kept<T>>, problems: FileProblem[], max: number) {
+    const result = new Map<string, Kept<T>>()
     let names: string[]
     try {
-      names = (await readdir(await resolveInside(this.root, folder))).filter((name) => /^[^.].*\.md$/i.test(name)).sort()
+      names = (await readdir(await resolveInside(this.root, folder))).filter((name) => !name.startsWith('.') && fitting.test(name)).sort()
     } catch (error) {
       const code = errorCode(error)
       if (code === 'ENOENT') return result
       problems.push({ file: folder, messages: [code ? texts.unreadable(code) : (error as Error).message], kept: last.size > 0 })
-      return new Map([...last].map(([file, note]) => [file, { ...note, current: false }]))
+      return new Map([...last].map(([file, kept]) => [file, { ...kept, current: false }]))
     }
-    if (names.length > MAX_NOTES) problems.push({ file: folder, messages: [texts.tooManyFiles(MAX_NOTES)], kept: false })
-    for (const name of names.slice(0, MAX_NOTES)) {
+    if (names.length > MAX_FILES) problems.push({ file: folder, messages: [texts.tooManyFiles(MAX_FILES)], kept: false })
+    for (const name of names.slice(0, MAX_FILES)) {
       const file = `${folder}/${name}`
-      const text = await readProjectFile(this.root, file, MAX_NOTE)
-      const note = text.ok ? parse(text.value) : text
-      if (text.ok && note.ok) {
-        result.set(file, { ...(note.value as T), file, revision: fingerprint(text.value), current: true })
+      const text = await readProjectFile(this.root, file, max)
+      const content = text.ok ? parse(text.value) : text
+      if (text.ok && content.ok) {
+        result.set(file, { value: content.value as T, revision: fingerprint(text.value), current: true })
         continue
       }
       const before = last.get(file)
-      if (!note.ok) problems.push({ file, messages: note.errors, kept: before !== undefined })
+      if (!content.ok) problems.push({ file, messages: content.errors, kept: before !== undefined })
       if (before) result.set(file, { ...before, current: false })
     }
     return result

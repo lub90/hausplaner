@@ -58,6 +58,8 @@ export const texts = {
   farthestCorner: (metres: string, inside: boolean) => `Eine Ecke liegt bis ${metres} m ${inside ? 'außerhalb' : 'innerhalb'}.`,
   noGeometry: (name: string) => `${name} fehlt in grundstueck.json oder ist keine Liste von Punkten.`,
   zoneWithoutArea: (name: string) => `${name} hat keine Fläche.`,
+  pointRule: (id: string, rule: string) => `Punkt ${id}: Die Regel „${rule}“ gibt es nicht.`,
+  ruleLink: (rule: string, id: string) => `Regel „${rule}“: Den Punkt ${id} gibt es nicht.`,
   rulePointOpen: (id: string, title: string) => `Punkt ${id} ist noch nicht geklärt: ${title}`,
   rulePointMissing: (id: string) => `Den Punkt ${id} gibt es nicht.`,
   noHouse: 'Es gibt kein gültiges Haus.',
