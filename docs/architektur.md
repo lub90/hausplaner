@@ -116,8 +116,10 @@ Der Berater ist eine Anleitung für Claude Code (`docs/architekt-mit-claude.md`)
 - `kern/sun.ts` bestimmt den Sonnenstand aus Ort, Datum und Uhrzeit (Paket `suncalc`), `kern/sky.ts` die Helligkeit von Sonne und Himmel in Kilolux nach Formeln der IES und den Himmelsmodellen der CIE.
 - `web/charts.ts` legt auf jede Fläche ein Raster aus Messpunkten. `web/bake.ts` verfolgt von dort Strahlen (Paket `three-mesh-bvh`), bis sie im Himmel enden oder an einer Fläche, die ihr Licht weitergibt. Andere Lichtquellen gibt es nicht. Die Tests vergleichen mit bekannten Werten, etwa dem Formfaktor eines Fensters. `kern/pieces.ts` schneidet Böden, Decken und Wandflächen an den Wänden, damit jede Lichtfläche zu genau einem Raum gehört.
 - `web/rounds.ts` verteilt die Rechnung auf mehrere Hintergrundprozesse und auf Runden mit immer mehr Strahlen. Jede Runde bringt eine weitere Reflexion.
+- `web/corners.ts` legt ein zweites, feineres Raster (5 cm) auf das Haus und misst, wie eng Flächen im Umkreis von 1 m einen Punkt umschließen. Diese Eckschatten dunkeln das Licht von Himmel und Flächen ab, nie die direkte Sonne. Sie hängen nur vom Haus ab und werden deshalb je Stand des Hauses einmal gerechnet, nach der ersten Runde. Das grobe Raster enthält schon einen Teil davon: Ecken sind bewusst etwas dunkler als in Wirklichkeit.
+- Flecken glättet `web/bake.ts` nur innerhalb einer Fläche und nur zwischen ähnlich hellen Punkten, damit Lichtkanten scharf bleiben.
 - `web/daylight.ts` zeigt das Ergebnis und ergänzt die direkte Sonne mit Schatten aus der Grafikkarte.
-- Grenzen: keine Spiegelungen, Einzelheiten unter etwa 20 cm verschwimmen, Dämmerung und Lampen fehlen. Sehr große Modelle bekommen ein gröberes Raster.
+- Grenzen: keine Spiegelungen, Lichtkanten unter etwa 20 cm verschwimmen, Dämmerung und Lampen fehlen. Sehr große Modelle bekommen ein gröberes Raster.
 
 ## Schutz der Projektdaten
 

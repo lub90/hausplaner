@@ -112,6 +112,9 @@ function mesh(geometry: THREE.BufferGeometry, material: THREE.Material | THREE.M
   // Glass is switched as needed, see daylight.ts.
   result.castShadow = shadow && !mark && material !== materials.glass
   result.receiveShadow = true
+  // By default only backs cast shadows. The top of a wall would then be sunlit inside the roof, above its underside, and shine
+  // through the joint.
+  for (const m of [material].flat()) m.shadowSide = THREE.DoubleSide
   return result
 }
 

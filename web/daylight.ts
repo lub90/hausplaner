@@ -7,6 +7,7 @@ import type { World } from '../kern/walk.ts'
 import { openLight, PANE, type LightMap, type Outside } from './bake.ts'
 import type { FromWorker, ToWorker } from './bakeworker.ts'
 import { chartsOf, groundUv, type Charts } from './charts.ts'
+import { cornerCharts, Corners } from './corners.ts'
 import { calculate, outsideOf, ROUNDS, type Job, type Light } from './rounds.ts'
 import { soilOf, toView, type Built } from './scene.ts'
 
@@ -34,7 +35,7 @@ const SHADOW_MAP = 4096
 /** Distance of a surface to its own shadow in metres: two pixels of the shadow map, which covers `reach` to each side. */
 export const shadowBias = (reach: number) => Math.max(0.03, (4 * reach) / SHADOW_MAP)
 
-export type Progress = { kind: 'preview' | 'rounds' | 'done' | 'failed'; share: number; sun?: boolean }
+export type Progress = { kind: 'preview' | 'rounds' | 'done' | 'failed'; share: number; sun?: boolean; corners?: 'failed' }
 
 const onLevelGround = (sky: Outside['sky']) => sky.horizontal + (sky.sun ? sky.sun.illuminance * sky.sun.direction[2] : 0)
 
@@ -127,12 +128,14 @@ export function mapPicture({ charts, openAt, width, height }: Charts, light: Flo
 
 /** Workers for one calculation; `stop` ends them at once. */
 function team(charts: Charts, light: Light, onError: (error: Error) => void) {
-  const waiting = new Map<number, (result: Float32Array | Uint8Array) => void>()
+  const waiting = new Map<number, { resolve: (result: Float32Array | Uint8Array) => void; reject: (error: Error) => void }>()
   let [last, next] = [0, 0]
   const workers = Array.from({ length: Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 2)) }, () => {
     const worker = new Worker(new URL('./bakeworker.ts', import.meta.url), { type: 'module' })
     worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
-      waiting.get(data.id)?.(data.result)
+      const job = waiting.get(data.id)
+      if ('error' in data) job?.reject(new Error(data.error))
+      else job?.resolve(data.result)
       waiting.delete(data.id)
     }
     worker.onerror = (event) => onError(new Error(event.message || 'worker'))
@@ -142,13 +145,24 @@ function team(charts: Charts, light: Light, onError: (error: Error) => void) {
   return {
     size: workers.length,
     run: (job: Job) =>
-      new Promise<Float32Array | Uint8Array>((resolve) => {
+      new Promise<Float32Array | Uint8Array>((resolve, reject) => {
         const id = last++
-        waiting.set(id, resolve)
+        waiting.set(id, { resolve, reject })
         workers[next++ % workers.length]!.postMessage({ id, job } satisfies ToWorker)
       }),
     stop: () => workers.forEach((w) => w.terminate()),
   }
+}
+
+function useCorners(group: THREE.Object3D, map: THREE.Texture | null) {
+  group.traverse((part) => {
+    if (!(part instanceof THREE.Mesh)) return
+    for (const material of [part.material].flat()) {
+      if (!(material instanceof THREE.MeshStandardMaterial) || material.aoMap === map) continue
+      material.aoMap = map
+      material.needsUpdate = true
+    }
+  })
 }
 
 export class Daylight {
@@ -161,6 +175,9 @@ export class Daylight {
   #outside: Outside | null = null
   #map: THREE.DataTexture | null = null
   #built: Built | null = null
+  /** Corner shadows of the house shown; they stay while only the light changes. */
+  #corners: Corners | null = null
+  #cornerMap: THREE.DataTexture | null = null
 
   constructor(view: THREE.WebGLRenderer, scene: THREE.Scene, onProgress: (progress: Progress) => void) {
     this.#view = view
@@ -178,6 +195,12 @@ export class Daylight {
   show(world: World, built: Built, kind: SkyKind, position: SunPosition | null) {
     this.#team?.stop()
     this.#team = null
+    if (this.#built !== built) {
+      // Houses share some materials, which may still carry the shadows of the one before.
+      useCorners(built.group, null)
+      this.#cornerMap?.dispose()
+      this.#corners = this.#cornerMap = null
+    }
     this.#built = built
     const soil = soilOf(world, built.surroundings)
     const [r, g, b] = soil.albedo
@@ -206,11 +229,23 @@ export class Daylight {
     }
     const own = team(charts, light, fail)
     this.#team = own
+    let corners: Progress['corners']
+    const afterFirst = async () => {
+      if (this.#cornerMap) return
+      try {
+        this.#corners ??= new Corners(cornerCharts(built.group))
+        if (await this.#corners.finish(own.run, own.size * 2, () => this.#team !== own) && this.#team === own) this.#setCorners(this.#corners)
+      } catch (error) {
+        // The light does without them.
+        console.error(error)
+        corners = 'failed'
+      }
+    }
     const onRound = ({ diffuse }: LightMap, share: number) => {
       this.#setMap(picture(mapPicture(charts, diffuse, openLight(outside)), charts.width, charts.height))
-      this.#onProgress({ kind: share < 1 ? 'rounds' : 'done', share })
+      this.#onProgress({ kind: share < 1 ? 'rounds' : 'done', share, ...(corners && { corners }) })
     }
-    calculate(charts, light, own.run, { parts: own.size * 4, rounds: ROUNDS, onRound, stopped: () => this.#team !== own })
+    calculate(charts, light, own.run, { parts: own.size * 4, rounds: ROUNDS, onRound, afterFirst, stopped: () => this.#team !== own })
       .then(() => {
         if (this.#team !== own) return
         own.stop()
@@ -253,6 +288,26 @@ export class Daylight {
     })
     this.#map?.dispose()
     this.#map = map
+  }
+
+  /** Darkens the light of sky and surfaces in corners; three.js leaves direct sun alone. */
+  #setCorners(corners: Corners) {
+    const { openAt, width, height } = corners.charts
+    const map = new THREE.DataTexture(corners.picture(), width, height, THREE.RedFormat, THREE.UnsignedByteType)
+    map.minFilter = map.magFilter = THREE.LinearFilter
+    map.channel = 2
+    map.needsUpdate = true
+    this.#built!.group.traverse((part) => {
+      if (!(part instanceof THREE.Mesh)) return
+      // Ground and marks have no shadows of their own, but may share a material with the house.
+      const { geometry } = part as THREE.Mesh
+      if (!geometry.getAttribute('uv2')) {
+        const free = [(openAt.x + 1) / width, (openAt.y + 1) / height]
+        geometry.setAttribute('uv2', new THREE.BufferAttribute(new Float32Array(geometry.getAttribute('position').count * 2).map((_, i) => free[i % 2]!), 2))
+      }
+    })
+    useCorners(this.#built!.group, map)
+    this.#cornerMap = map
   }
 
   #setSky(outside: Outside, colours: SkyColours | null | undefined) {
