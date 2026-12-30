@@ -24,8 +24,8 @@ function outside([a, b]: Line, outline: Vec2[]): Line[] {
   })
 }
 
-/** Where the clear height under the roof reaches `height`: lines on the floor of the top storey, not over stairs unless wanted. */
-export function heightLines(house: House, height: number, overStairs = false): Line[] {
+/** Where the clear height under the roof reaches `height`: lines on the floor of the top storey, also over stairs. */
+export function heightLines(house: House, height: number): Line[] {
   const roof = house.dach
   const storey = roof && house.geschosse.find((g) => g.id === roof.geschoss)
   if (!roof || !storey || roof.form === 'flachdach') return []
@@ -57,7 +57,11 @@ export function heightLines(house: House, height: number, overStairs = false): L
       path.slice(1).forEach((end, i) => lines.push([path[i]!, end]))
     }
   }
-  if (overStairs) return lines
-  const holes = slabs(house).find((s) => s.storey === storey)!.holes
-  return holes.reduce((rest, hole) => rest.flatMap((line) => outside(line, hole)), lines).filter(([a, b]) => distance(a, b) > 1e-6)
+  return lines.filter(([a, b]) => distance(a, b) > 1e-6)
+}
+
+/** The same lines where there is a floor. */
+export function floorHeightLines(house: House, height: number): Line[] {
+  const holes = slabs(house).find((s) => s.storey.id === house.dach?.geschoss)?.holes ?? []
+  return holes.reduce((rest, hole) => rest.flatMap((line) => outside(line, hole)), heightLines(house, height)).filter(([a, b]) => distance(a, b) > 1e-6)
 }

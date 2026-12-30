@@ -98,9 +98,8 @@ function goToEntrance() {
 }
 
 function stand(pose: Pose) {
-  if (!world) return
   at = stood = pose
-  eyes = eyeHeight(pose.feet, world.ceiling(pose))
+  eyes = world ? eyeHeight(pose.feet, world.ceiling(pose)) : pose.feet
   controls.heading = pose.heading
   controls.pitch = 0
 }
@@ -137,24 +136,22 @@ const currentHouse = () => viewed?.house ?? state?.variants.find((v) => v.id ===
 let drawn = ''
 
 function draw(plot: Plot) {
-  const what = JSON.stringify([plot, currentHouse(), state?.place, state?.surroundings, state?.images])
+  const what = JSON.stringify([plot, currentHouse(), state?.place, state?.surroundings, state?.models, state?.images])
   if (world && what === drawn) return
   const nextWorld = createWorld(plot, currentHouse())
-  const { surroundings, images } = state!
-  const next = buildScene(nextWorld, surroundings, new Looks(surroundings, images, textures, () => daylight?.renewShadows()))
+  const { surroundings, images, models } = state!
+  const next = buildScene(nextWorld, surroundings, models, new Looks(surroundings, images, textures, () => daylight?.renewShadows()))
   textures.keepOnly(Object.values(images))
   world = nextWorld
   if (shown) {
     scene.remove(shown.group)
     if (shown.distance) scene.remove(shown.distance)
-    if (shown.heights) scene.remove(shown.heights)
     disposeScene(shown)
   }
   shown = next
   showHeights()
   scene.add(next.group)
   if (next.distance) scene.add(next.distance)
-  if (next.heights) scene.add(next.heights)
   light()
   if (stood) at = world.settle(stood)
   else goToEntrance()

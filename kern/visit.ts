@@ -1,8 +1,8 @@
-import { carrier, houseToWorld, isPassage, levels, worldToHouse } from './house.ts'
+import { houseToWorld, isPassage, openableWalls, worldToHouse } from './house.ts'
 import type { Location } from './notes.ts'
 import { storeyAt } from './place.ts'
 import { along, bounds, contains, crossing, distance, distanceToSegment, middle, type Vec2 } from './plane.ts'
-import type { House, Wall } from './schema.ts'
+import type { House, Level, Wall } from './schema.ts'
 import { startPose, type Pose, type Position, type World } from './walk.ts'
 
 /** Distances in metres to try, the best view first. */
@@ -39,23 +39,26 @@ function inside(outline: Vec2[]): Vec2 {
   return points.filter((p) => contains(outline, p)).sort((a, b) => distance(a, centre) - distance(b, centre))[0] ?? middle(outline)
 }
 
+/** A wall or opening of a storey or outbuilding. */
+function findInWalls(house: House, level: Level, id: string): Target | null {
+  const at = { floor: level.hoehe_ok, within: level.umriss, solid: true }
+  const wall = level.waende.find((w) => w.id === id)
+  if (wall) return { ...at, point: along(wall.von, wall.bis, 0.5), normal: normalOf(wall) }
+  const opening = level.oeffnungen.find((o) => o.id === id)
+  if (!opening) return null
+  const { wall: of, length } = openableWalls(house, level).find((w) => w.wall.id === opening.wand)!
+  return { ...at, point: along(of.von, of.bis, (opening.abstand + opening.breite / 2) / length), normal: normalOf(of) }
+}
+
 /** Where a part is; 'house' for parts that are best seen from outside; null when it does not exist. */
 function find(house: House, id: string): Target | 'house' | null {
-  if (house.dach?.id === id || house.dach?.gauben.some((g) => g.id === id)) return 'house'
-  for (const level of levels(house)) {
-    const at = { floor: level.hoehe_ok, within: level.umriss }
-    const wall = level.waende.find((w) => w.id === id)
-    if (wall) return { ...at, point: along(wall.von, wall.bis, 0.5), solid: true, normal: normalOf(wall) }
-    const opening = level.oeffnungen.find((o) => o.id === id)
-    if (opening) {
-      const of = carrier(house, level, opening)
-      const centre = (opening.abstand + opening.breite / 2) / distance(of.von, of.bis)
-      return { ...at, point: along(of.von, of.bis, centre), solid: true, normal: normalOf(of) }
-    }
-  }
+  const { dach } = house
+  if (dach && [dach, ...dach.gauben, ...dach.aufbauten].some((part) => part.id === id)) return 'house'
   for (const storey of house.geschosse) {
     if (storey.id === id) return 'house'
     const at = { floor: storey.hoehe_ok, within: storey.umriss }
+    const inWalls = findInWalls(house, storey, id)
+    if (inWalls) return inWalls
     const room = storey.raeume.find((r) => r.id === id)
     if (room) return { floor: storey.hoehe_ok, within: room.umriss, point: inside(room.umriss) }
     const item = storey.moebel.find((m) => m.id === id)
@@ -69,6 +72,8 @@ function find(house: House, id: string): Target | 'house' | null {
     if (building.id === id) return { ...at, point: inside(building.umriss) }
     const post = building.stuetzen.find((p) => p.id === id)
     if (post) return { ...at, point: post.ort, solid: true }
+    const inWalls = findInWalls(house, building, id)
+    if (inWalls) return inWalls
   }
   const terrace = house.aussen.terrassen.find((t) => t.id === id)
   if (terrace) return { floor: terrace.hoehe_ok, within: terrace.umriss, point: inside(terrace.umriss) }

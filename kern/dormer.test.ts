@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { wallFace, wallHeight, wallShapes } from './house.ts'
-import { heightLines } from './heights.ts'
+import { floorHeightLines, heightLines } from './heights.ts'
 import { signedArea, type Vec2 } from './plane.ts'
 import { dormers, ridgeHeight, roofUnderside } from './roof.ts'
 import type { House } from './schema.ts'
@@ -222,9 +222,9 @@ describe('height lines', () => {
     expect(length(lines)).toBeCloseTo(2 * 8 + 2 * 6)
     expect(lines).toHaveLength(4)
   })
-  it('stop at the stairwell', () => {
+  it('stop at the stairwell where they lie on the floor', () => {
     // The stair of the test house lies at y 5.5 to 6.5, x 2 to 6; the 2 m line at y = 6.
-    const lines = heightLines(house((h) => (h.dach.gauben = [])), 2)
+    const lines = floorHeightLines(house((h) => (h.dach.gauben = [])), 2)
     expect(lines.slice(1)).toEqual([closeLine([0, 6], [2, 6]), closeLine([6, 6], [10, 6])])
   })
 })

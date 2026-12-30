@@ -15,10 +15,12 @@ export function storeyAt({ house }: World, at: Position): Storey | null {
 export function placeName(world: World, at: Position): string | null {
   const { house } = world
   if (!house) return null
-  const storey = storeyAt(world, at)
   const local = worldToHouse(house.lage, [at.x, at.y])
-  const height = at.feet - house.lage.ok_eg_nn
-  if (!storey) return house.aussen.nebengebaeude.find((b) => Math.abs(height - b.hoehe_ok) < 0.3 && contains(b.umriss, local))?.name ?? null
+  const storey = storeyAt(world, at)
+  if (!storey) {
+    const height = at.feet - house.lage.ok_eg_nn
+    return house.aussen.nebengebaeude.find((b) => Math.abs(height - b.hoehe_ok) < 0.3 && contains(b.umriss, local))?.name ?? null
+  }
   const room = storey.raeume.find((r) => contains(r.umriss, local))
   return room ? `${storey.name}, ${room.name}` : storey.name
 }

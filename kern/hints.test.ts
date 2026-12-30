@@ -55,3 +55,25 @@ it('tells the ground height at the foot of outside stairs', () => {
   const w = world((h) => (h.aussen = { treppen: [{ id: 's', von: [4.5, -3], bis: [4.5, 0], breite: 1, steigungen: 3, hoehe_von: -0.3, hoehe_bis: 0 }] }))
   expect(stairFeet(w)).toEqual([{ id: 's', bottom: -0.3, ground: expect.closeTo(-0.3) }])
 })
+
+it('sees furniture in front of a door in a dormer', () => {
+  const change = (place: number, along = 5) => (h: any) => {
+    h.dach.gauben = [{ id: 'gaube', seite: 'klein', abstand: 3, breite: 4, zurueck: 1, hoehe: 2.3, wandstaerke: 0.2, bis_boden: true }]
+    h.geschosse[1].oeffnungen = [{ id: 'austritt', wand: 'gaube', art: 'tuer', abstand: 1.5, breite: 1, hoehe: 2 }]
+    h.geschosse[1].moebel = [{ id: 'kiste', name: 'Kiste', art: 'block', ort: [along, place], breite: 0.5, tiefe: 0.4, hoehe: 0.7 }]
+  }
+  expect(found(change(1.5))).toMatch(/„kiste“.*„austritt“/)
+  expect(found(change(3))).not.toMatch(/kiste/)
+  // In the doorway it stands in no wall, beside it it does.
+  expect(found(change(1.1))).not.toMatch(/„kiste“.*Wand „gaube“/)
+  expect(found(change(1.1, 3.8))).toMatch(/„kiste“.*Wand „gaube“/)
+})
+
+it('sees furniture above the landing of a stair', () => {
+  const change = (x: number) => (h: any) => {
+    Object.assign(h.geschosse[0].treppen[0], { von: [2, 6], bis: [4, 6], steigungen: 8, podeste: [{ umriss: [[4, 4.5], [5, 4.5], [5, 6.5], [4, 6.5]], von: [4, 5], bis: [2, 5], steigungen: 8 }] })
+    h.geschosse[1].moebel = [{ id: 'kiste', name: 'Kiste', art: 'block', ort: [x, 5], breite: 0.5, tiefe: 0.4, hoehe: 0.7 }]
+  }
+  expect(found(change(4.5))).toMatch(/„kiste“.*„treppe“/)
+  expect(found(change(6))).not.toMatch(/kiste/)
+})

@@ -1,6 +1,8 @@
 import { areaInside, areaOutside, areaWithout, splitBy } from './area.ts'
 import { furnitureOutline, passageZone } from './furniture.ts'
-import { flights, houseToWorld, isPassage, openableWalls, platforms, stairRuns, stairsFromBelow, stairwell, storeyAbove, wallHeight, wallOutlines, wallShapes } from './house.ts'
+import {
+  flights, houseToWorld, isPassage, openableWalls, platforms, stairRuns, stairsFromBelow, stairwell, storeyAbove, wallHeight, wallOutlines, wallShapes,
+} from './house.ts'
 import { along, contains, distance, strip, type Vec2 } from './plane.ts'
 import type { House, Storey, Wall } from './schema.ts'
 import { texts } from './texts.ts'
@@ -137,11 +139,12 @@ function furnitureHints(house: House): string[] {
   return house.geschosse.flatMap((storey) => {
     if (!storey.moebel.length) return []
     const walls = wallOutlines(house, storey)
+    const openable = openableWalls(house, storey).map((w) => w.wall)
     const doors = storey.oeffnungen.filter(isPassage).map((o) => {
-      const wall = storey.waende.find((w) => w.id === o.wand)!
+      const wall = openable.find((w) => w.id === o.wand)!
       const zone = (depth: number) => passageZone(wall, o.abstand, o.abstand + o.breite, depth)
       // What another wall hides from the door is not in its way.
-      const free = splitBy(zone(DOOR_DEPTH), [], walls.filter((w) => w.wall !== wall).map((w) => w.outline))
+      const free = splitBy(zone(DOOR_DEPTH), [], walls.filter((w) => w.wall.id !== wall.id).map((w) => w.outline))
         .filter((p) => p.layer === 0 && areaInside([p.outline], zone(0)) > SMALL)
       return { o, wall, free: free.map((p) => p.outline) }
     })
@@ -154,7 +157,7 @@ function furnitureHints(house: House): string[] {
       return [
         ...walls
           .filter(({ wall, outline: solid }) => {
-            const gaps = under.filter((d) => d.wall === wall).map(({ o }) => passageZone(wall, o.abstand, o.abstand + o.breite, TOLERANCE))
+            const gaps = under.filter((d) => d.wall.id === wall.id).map(({ o }) => passageZone(wall, o.abstand, o.abstand + o.breite, TOLERANCE))
             return areaWithout([solid], gaps, [inner]) > SMALL
           })
           .map(({ wall }) => texts.furnitureInWall(f.id, wall.id)),

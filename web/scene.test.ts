@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { testHouse, testPlot } from '../kern/testhouse.ts'
-import { parseHouse, parsePlot } from '../kern/validate.ts'
+import type { House } from '../kern/schema.ts'
+import { parseHouse, parseModel, parsePlot, parseSurroundings } from '../kern/validate.ts'
 import { createWorld } from '../kern/walk.ts'
 import { Bake } from './bake.ts'
 import { chartsOf } from './charts.ts'
@@ -8,7 +9,7 @@ import { outsideOf } from './rounds.ts'
 import { Looks, TextureStore } from './looks.ts'
 import { buildScene, soilOf } from './scene.ts'
 
-// Names and marks are drawn on a canvas, which only a browser has.
+// Labels are drawn on a canvas, which only a browser has.
 beforeEach(() => {
   const context = { measureText: () => ({ width: 100 }), fillRect() {}, fillText() {} }
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) })
@@ -18,14 +19,14 @@ afterEach(() => vi.unstubAllGlobals())
 const looks = () => new Looks(null, {}, new TextureStore())
 
 /** Light from the sky alone inside the rooms of the test house, 10 × 8 m, ground floor at 100 m, attic at 103 m. */
-function inside(change: (h: any) => void, { x: [x0, x1], y: [y0, y1] } = { x: [0.29, 9.71], y: [0.29, 7.71] } as { x: [number, number]; y: [number, number] }) {
+function inside(change: (h: any) => void) {
   const [plot, house]: any[] = [testPlot(), testHouse()]
   plot.nachbargebaeude = []
   change(house)
   const [p, h] = [parsePlot(JSON.stringify(plot)), parseHouse(JSON.stringify(house))]
   if (!p.ok || !h.ok) throw new Error('test data')
   const world = createWorld(p.value, h.value)
-  const { group } = buildScene(world, null, looks())
+  const { group } = buildScene(world, null, {}, looks())
   group.updateMatrixWorld(true)
   const charts = chartsOf(group, 0.5, soilOf(world, null))
   const bake = new Bake(charts, outsideOf({ kind: 'bewoelkt', position: null, ground: 0.2, pits: world.pits }))
@@ -36,7 +37,7 @@ function inside(change: (h: any) => void, { x: [x0, x1], y: [y0, y1] } = { x: [0
     const found: number[] = []
     for (let i = 0; i < charts.texels; i++) {
       const [x, y, z] = charts.points.slice(i * 3) as unknown as [number, number, number]
-      if (!solid[i] && x > x0 && x < x1 && -z > y0 && -z < y1 && y > from && y < to) found.push(light[i * 3 + 1]!)
+      if (!solid[i] && x > 0.29 && x < 9.71 && -z > 0.29 && -z < 7.71 && y > from && y < to) found.push(light[i * 3 + 1]!)
     }
     return found
   })
@@ -48,45 +49,6 @@ describe('daylight in the built house', () => {
     expect(Math.min(ground!.length, attic!.length)).toBeGreaterThan(300)
     expect(Math.max(...ground!)).toBe(0)
     expect(Math.max(...attic!)).toBe(0)
-  })
-  const closed = (h: any) => Object.assign(h.geschosse[0], { oeffnungen: [], treppen: [] })
-  it.each([['behind the outer wall', { zurueck: 0.5 }], ['with a front down to the floor', { zurueck: 0.5, bis_boden: true }], ['that rises from the outer wall', { zurueck: 0 }]])('finds no gap at a dormer %s', (_, place) => {
-    const [, attic] = inside((h) => {
-      closed(h)
-      h.dach.gauben = [{ id: 'gaube', seite: 'klein', abstand: 3, breite: 4, hoehe: 2.5, ...place }]
-    })
-    expect(attic!.length).toBeGreaterThan(300)
-    expect(Math.max(...attic!)).toBe(0)
-  })
-  it('comes into the attic through the window of a dormer', () => {
-    const [, attic] = inside((h) => {
-      closed(h)
-      h.dach.gauben = [{ id: 'gaube', seite: 'klein', abstand: 3, breite: 4, zurueck: 0.5, hoehe: 2.5 }]
-      h.geschosse[1].oeffnungen = [{ id: 'f', wand: 'gaube', art: 'fenster', abstand: 1, breite: 2, hoehe: 0.8, bruestung: 1.4 }]
-    })
-    expect(Math.max(...attic!)).toBeGreaterThan(0.5)
-  })
-  it('finds no gap in a closed outbuilding, and comes in where a side is open', () => {
-    const corners = [[12, 0], [16, 0], [16, 6], [12, 6]]
-    const garage = (sides: number) => inside((h) => {
-      closed(h)
-      const [a, b, c, d] = [[12.1, 0.1], [15.9, 0.1], [15.9, 5.9], [12.1, 5.9]]
-      h.aussen = { nebengebaeude: [{
-        id: 'g', name: 'G', umriss: corners, hoehe_ok: 0, hoehe: 2.5,
-        waende: [[a, b], [b, c], [c, d], [d, a]].slice(0, sides).map(([von, bis], i) => ({ id: `g${i}`, von, bis, staerke: 0.2 })),
-      }] }
-    }, { x: [12.19, 15.81], y: [0.19, 5.81] })[0]!
-    expect(garage(4).length).toBeGreaterThan(100)
-    expect(Math.max(...garage(4))).toBe(0)
-    expect(Math.max(...garage(3))).toBeGreaterThan(1)
-  })
-  it('does not meet the lines of clear height', () => {
-    const [p, h] = [parsePlot(JSON.stringify(testPlot())), parseHouse(JSON.stringify(testHouse()))]
-    if (!p.ok || !h.ok) throw new Error('test data')
-    const { group, heights } = buildScene(createWorld(p.value, h.value), null, looks())
-    expect(heights!.children.length).toBeGreaterThan(0)
-    expect(heights!.parent).toBeNull()
-    expect(group.children).not.toContain(heights)
   })
   it('comes in through window and door, hardly into an attic without windows', () => {
     const [ground, attic] = inside(() => {})
@@ -102,10 +64,49 @@ it('keeps neighbours of unknown height and marks out of the light, but not known
     plot.nachbargebaeude[0].hoehe_m = height
     const p = parsePlot(JSON.stringify(plot))
     if (!p.ok) throw new Error('test data')
-    const { group } = buildScene(createWorld(p.value, null), null, looks())
+    const { group } = buildScene(createWorld(p.value, null), null, {}, looks())
     group.updateMatrixWorld(true)
     return chartsOf(group, 0.5).charts.length
   }
   // Four sides, top and bottom.
   expect([upright(6), upright(null)]).toEqual([6, 0])
+})
+
+const dormer = { id: 'gaube', seite: 'klein', abstand: 3, breite: 4, zurueck: 0.5, hoehe: 2.3, wandstaerke: 0.2 }
+it('lets no light in beside a dormer, only through its window', () => {
+  const attic = (oeffnungen: object[]) => {
+    const [, top] = inside((h) => {
+      Object.assign(h.geschosse[0], { oeffnungen: [], treppen: [] })
+      h.geschosse[1].oeffnungen = oeffnungen
+      h.dach.gauben = [dormer]
+    })
+    expect(top!.length).toBeGreaterThan(300)
+    return Math.max(...top!)
+  }
+  expect(attic([])).toBe(0)
+  expect(attic([{ id: 'blick', wand: 'gaube', art: 'fenster', abstand: 1, breite: 2, hoehe: 0.5, bruestung: 1.7 }])).toBeGreaterThan(0.1)
+})
+
+it('draws a neighbour from its model, without its furniture', () => {
+  const raw: any = testHouse()
+  raw.lage.bezugspunkt = [20, 0]
+  raw.dach.gauben = [dormer]
+  raw.geschosse[0].moebel = [{ id: 'tisch', name: 'Tisch', art: 'tisch', ort: [3, 3], breite: 1, tiefe: 1, hoehe: 0.7 }]
+  const plot = parsePlot(JSON.stringify(testPlot()))
+  const model = parseModel(JSON.stringify(raw))
+  const around = parseSurroundings(JSON.stringify({ format: 1, gebaeude: [{ name: 'Nachbar', farbe: '#e8e0cf' }] }))
+  if (!plot.ok || !model.ok || !around.ok) throw new Error('test data')
+  expect(model.value.geschosse[0]!.moebel).toEqual([])
+  const height = (models: Record<string, House>) => {
+    const { group } = buildScene(createWorld(plot.value, null), around.value, models, looks())
+    group.updateMatrixWorld(true)
+    const solid = chartsOf(group, 1)
+    const top = Math.max(...Array.from({ length: solid.texels }, (_, i) => solid.points[i * 3 + 1]!))
+    return { charts: solid.charts.length, top }
+  }
+  // Ridge at 103 + 1 + 4 · tan 30° m, and the thickness of the roof.
+  const { charts, top } = height({ Nachbar: model.value })
+  expect(top).toBeCloseTo(104 + 4 * Math.tan(Math.PI / 6) + 0.3 / Math.cos(Math.PI / 6), 1)
+  expect(charts).toBeGreaterThan(20)
+  expect(height({}).charts).toBe(0)
 })

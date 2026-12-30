@@ -1,6 +1,6 @@
 import { along, bounds, closestParameter, contains, distance, distanceToSegment, strip, type Vec2 } from './plane.ts'
 import { dormers, mainUnderside, roofProfile, roofUnderside } from './roof.ts'
-import type { House, Level, Opening, Outbuilding, Stair, Storey, Wall } from './schema.ts'
+import type { House, Level, Opening, Outbuilding, Storey, Wall } from './schema.ts'
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180
 
@@ -81,17 +81,14 @@ function cornerExtension(storey: Level, wall: Wall, end: Vec2): number {
 
 const openingsIn = (level: Level, wall: string) => level.oeffnungen.filter((o) => o.wand === wall)
 
-/** Where the cheeks of a dormer without a front of its own begin: inside the outer wall. */
-const IN_WALL = 0.02
-
 /** Fronts and cheeks of the dormers. The front has the id of its dormer and can carry openings. */
 function dormerWalls(house: House): WallShape[] {
   const storey = house.geschosse.find((g) => g.id === house.dach?.geschoss)
   const roof = mainUnderside(house)
   if (!storey || !roof) return []
-  return dormers(house).flatMap((d) => {
-    // Without distance the outer wall itself rises and is the front.
-    const inner = d.front > 0 ? d.front + d.wall : IN_WALL
+  // A dormer without distance rises from the outer wall itself.
+  return dormers(house).filter((d) => d.front > 0).flatMap((d) => {
+    const inner = d.front + d.wall
     const height = d.ceiling - storey.hoehe_ok
     const part = (id: string, von: Vec2, bis: Vec2): WallShape => {
       const length = distance(von, bis)
@@ -108,7 +105,7 @@ function dormerWalls(house: House): WallShape[] {
       // It ends in a point where the main roof is as high as the dormer.
       return { ...cheek, top: [[0, height]] as Vec2[], bottom: [[0, under(cheek.wall.von)], [cheek.length, height]] as Vec2[] }
     })
-    return d.front > 0 ? [front, ...cheeks] : cheeks
+    return [front, ...cheeks]
   })
 }
 
@@ -117,10 +114,6 @@ export function openableWalls(house: House, level: Level): WallShape[] {
   const fronts = house.dach?.gauben.map((g) => g.id) ?? []
   return wallShapes(house).filter((w) => w.storey === level && (level.waende.includes(w.wall) || fronts.includes(w.wall.id)))
 }
-
-/** The wall that carries an opening; it may be the front of a dormer. */
-export const carrier = (house: House, level: Level, opening: Opening): Wall =>
-  level.waende.find((w) => w.id === opening.wand) ?? dormerWalls(house).find((w) => w.wall.id === opening.wand)!.wall
 
 export function wallShapes(house: House): WallShape[] {
   const own = levels(house).flatMap((storey) =>
@@ -208,7 +201,7 @@ export const wallOutlines = (house: House, storey: Storey): { wall: Wall; outlin
 export const wallStrips = (house: House, storey: Storey): Vec2[][] => wallOutlines(house, storey).map((w) => w.outline)
 
 /** Stairs that end on this storey or pass it. */
-export function stairsFromBelow(house: House, storey: Storey): { stair: Stair; from: Storey }[] {
+export function stairsFromBelow(house: House, storey: Storey): { stair: StoreyStair; from: Storey }[] {
   const level = house.geschosse.indexOf(storey)
   return house.geschosse
     .slice(0, level)
@@ -240,14 +233,19 @@ export interface StairRun {
   outside: boolean
 }
 
+type StoreyStair = Storey['treppen'][number]
+
+/** What a stair covers on the storey it starts from. */
+export const stairAreas = (stair: StoreyStair): Vec2[][] => [...flights(stair).map((f) => strip(f.von, f.bis, stair.breite)), ...stair.podeste.map((p) => p.umriss)]
+
 /** All flights of a stair between two storeys, from the bottom up. */
-export const flights = (stair: Stair) => [stair, ...stair.podeste].map(({ von, bis, steigungen }) => ({ von, bis, steigungen }))
+export const flights = (stair: StoreyStair) => [stair, ...stair.podeste].map(({ von, bis, steigungen }) => ({ von, bis, steigungen }))
 
 /**
  * Hole in the slab above a stair, counterclockwise. With landings it is the rectangle around everything, along the first
  * flight; the floor reaches in as far as the end of the last flight.
  */
-export function stairwell(stair: Stair): Vec2[] {
+export function stairwell(stair: StoreyStair): Vec2[] {
   if (!stair.podeste.length) return strip(stair.von, stair.bis, stair.breite)
   const length = distance(stair.von, stair.bis)
   const [ux, uy] = [(stair.bis[0] - stair.von[0]) / length, (stair.bis[1] - stair.von[1]) / length]
@@ -283,18 +281,11 @@ export function stairwell(stair: Stair): Vec2[] {
   return distinct.filter((p, i) => !isTip(p, i)).map(([s, t]) => [s * ux - t * uy, s * uy + t * ux])
 }
 
-/** Seen from above: every flight, and every landing. */
-export const stairOutlines = (stair: Stair) => ({
-  flights: flights(stair).map((f) => strip(f.von, f.bis, stair.breite)),
-  landings: stair.podeste.map((p) => p.umriss),
-})
-
-export const stairSteps = (stair: Stair) => flights(stair).reduce((sum, f) => sum + f.steigungen, 0)
-
 /** Height after the given number of steps. */
-function stairLevel(house: House, storey: Storey, stair: Stair, steps: number): number {
+function stairLevel(house: House, storey: Storey, stair: StoreyStair, steps: number): number {
+  const all = flights(stair).reduce((sum, f) => sum + f.steigungen, 0)
   const top = house.geschosse.find((g) => g.id === stair.nach)!.hoehe_ok
-  return storey.hoehe_ok + ((top - storey.hoehe_ok) * steps) / stairSteps(stair)
+  return storey.hoehe_ok + ((top - storey.hoehe_ok) * steps) / all
 }
 
 /** One entry for each flight. */

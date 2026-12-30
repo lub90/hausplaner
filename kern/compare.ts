@@ -1,5 +1,6 @@
-import { carrier, levels } from './house.ts'
+import { flights, openableWalls } from './house.ts'
 import { along, bounds, distance, signedArea, type Vec2 } from './plane.ts'
+import { overhangs } from './roof.ts'
 import type { House, Level, Stair, Wall } from './schema.ts'
 import { exact, format, texts } from './texts.ts'
 
@@ -60,6 +61,7 @@ const metres = (label: string, value: number): Property => ({ label, value, text
 /** The same turn may be written as -90 or 270. */
 const degrees = (label: string, value: number): Property => ({ label, value: ((value % 360) + 360) % 360, text: `${exact(value)}°`, place: false })
 const text = (label: string, value: string): Property => ({ label, value, text: value, place: false })
+const count = (label: string, value: number): Property => ({ label, value, text: String(value), place: false })
 const at = (label: string, value: Vec2): Property => ({ label, value, text: point(value), place: true })
 
 /** Something the part refers to: compared by id, shown by name. */
@@ -115,12 +117,13 @@ const sideProperty = (sides: Part['sides'] & {}): Property => ({
   label: labels.sides, value: sides.map((m) => m?.id ?? '').join(' / '), text: sides.map((m) => m?.name ?? labels.none).join(' / '), place: false,
 })
 
-/** Everything about the landings of a stair and the flights that lead on. */
-const landingText = ({ podeste }: Stair) =>
-  podeste.map(({ umriss, von, bis, steigungen }) => {
+function landingProperty({ podeste }: Stair): Property {
+  const each = podeste.map(({ umriss, von, bis }) => {
     const box = bounds(umriss)
-    return labels.landing(`${exact(box.maxX - box.minX)} × ${exact(box.maxY - box.minY)} m`, point([box.minX, box.minY]), steigungen, point(von), point(bis))
-  }).join('; ')
+    return labels.landing(point([box.minX, box.minY]), point([box.maxX, box.maxY]), point(von), point(bis))
+  })
+  return { ...text(labels.landings, each.join('; ') || labels.none), place: true }
+}
 
 function parts(house: House): Part[] {
   const { lage, dach, aussen } = house
@@ -136,22 +139,32 @@ function parts(house: House): Part[] {
       ],
     },
   ]
-  const adder = (storey: Level) => (kind: string, id: string, name: string | null, properties: Property[], shape: Pick<Part, 'outline' | 'ends' | 'sides'> = {}) =>
-      result.push({ kind, id, name, storey: storey.name, ...shape, group: kind in openings ? labels.opening : kind, properties: [{ label: labels.storey, value: storey.id, text: storey.name, place: true }, ...properties] })
-  for (const building of aussen.nebengebaeude) {
-    result.push({
-      kind: labels.outbuilding, id: building.id, name: building.name, storey: null,
-      properties: [
-        text(labels.name, building.name),
-        metres(labels.level, building.hoehe_ok),
-        metres(labels.clearHeight, building.hoehe),
-        metres(labels.roofThickness, building.dachstaerke),
-      ],
-      outline: building.umriss,
-    })
-    for (const post of building.stuetzen) adder(building)(labels.post, post.id, null, [metres(labels.width, post.breite), at(labels.middle, post.ort)])
+  type Add = (kind: string, id: string, name: string | null, properties: Property[], shape?: Pick<Part, 'outline' | 'ends' | 'sides'>) => void
+  const inWalls = (level: Level, add: Add) => {
+    for (const wall of level.waende) {
+      add(labels.wall, wall.id, null, [
+        metres(labels.length, distance(wall.von, wall.bis)),
+        metres(labels.thickness, wall.staerke),
+        text(labels.bearing, wall.tragend),
+      ], { ends: [wall.von, wall.bis], sides: sides(wall) })
+    }
+    const walls = openableWalls(house, level)
+    for (const o of level.oeffnungen) {
+      const { wall, length } = walls.find((w) => w.wall.id === o.wand)!
+      add(labels.openings[o.art], o.id, null, [
+        text(labels.type, labels.openings[o.art]),
+        metres(labels.width, o.breite),
+        metres(labels.height, o.hoehe),
+        metres(labels.sill, o.bruestung),
+        count(labels.wings, o.fluegel),
+        text(labels.railing, o.gelaender ? 'ja' : 'nein'),
+        at(labels.middle, along(wall.von, wall.bis, (o.abstand + o.breite / 2) / length)),
+      ])
+    }
   }
   for (const storey of house.geschosse) {
+    const add = (kind: string, id: string, name: string | null, properties: Property[], shape: Pick<Part, 'outline' | 'ends' | 'sides'> = {}) =>
+      result.push({ kind, id, name, storey: storey.name, ...shape, group: kind in openings ? labels.opening : kind, properties: [{ label: labels.storey, value: storey.id, text: storey.name, place: true }, ...properties] })
     result.push({
       kind: labels.storey, id: storey.id, name: storey.name, storey: null,
       properties: [
@@ -163,29 +176,7 @@ function parts(house: House): Part[] {
       ],
       outline: storey.umriss,
     })
-  }
-  for (const storey of levels(house)) {
-    const add = adder(storey)
-    for (const wall of storey.waende) {
-      add(labels.wall, wall.id, null, [
-        metres(labels.length, distance(wall.von, wall.bis)),
-        metres(labels.thickness, wall.staerke),
-        text(labels.bearing, wall.tragend),
-      ], { ends: [wall.von, wall.bis], sides: sides(wall) })
-    }
-    for (const o of storey.oeffnungen) {
-      const wall = carrier(house, storey, o)
-      add(labels.openings[o.art], o.id, null, [
-        text(labels.type, labels.openings[o.art]),
-        metres(labels.width, o.breite),
-        metres(labels.height, o.hoehe),
-        metres(labels.sill, o.bruestung),
-        at(labels.middle, along(wall.von, wall.bis, (o.abstand + o.breite / 2) / distance(wall.von, wall.bis))),
-      ])
-    }
-  }
-  for (const storey of house.geschosse) {
-    const add = adder(storey)
+    inWalls(storey, add)
     for (const room of storey.raeume) {
       const floor = house.bodenaufbauten.find((b) => b.id === room.bodenaufbau)
       add(labels.room, room.id, room.name, [
@@ -208,14 +199,15 @@ function parts(house: House): Part[] {
       ])
     }
     for (const stair of storey.treppen) {
+      const runs = flights(stair)
       add(labels.stair, stair.id, null, [
         metres(labels.width, stair.breite),
-        metres(labels.length, distance(stair.von, stair.bis)),
-        { label: labels.steps, value: stair.steigungen, text: String(stair.steigungen), place: false },
+        metres(labels.length, runs.reduce((sum, f) => sum + distance(f.von, f.bis), 0)),
+        text(labels.steps, runs.map((f) => f.steigungen).join(' + ')),
         reference(labels.leadsTo, house.geschosse.find((g) => g.id === stair.nach)),
         at(labels.foot, stair.von),
-        at(labels.head, stair.bis),
-        text(labels.landings, stair.podeste.length ? landingText(stair) : labels.none),
+        at(labels.head, runs.at(-1)!.bis),
+        landingProperty(stair),
       ])
     }
   }
@@ -248,25 +240,53 @@ function parts(house: House): Part[] {
         text(labels.ridge, dach.firstrichtung),
         metres(labels.kneeWall, dach.kniestock),
         metres(labels.overhang, dach.ueberstand),
+        text(labels.gableOverhang, overhangs(dach).gables.map((o) => `${exact(o)} m`).join(' / ')),
         metres(labels.thickness, dach.dicke),
         text(labels.covering, dach.deckung ?? labels.none),
         reference(labels.material, material(dach.material)),
       ],
     })
   }
-  for (const g of dach?.gauben ?? []) {
+  for (const dormer of dach?.gauben ?? []) {
     result.push({
-      kind: labels.dormer, id: g.id, name: null, storey: null,
+      kind: labels.dormer, id: dormer.id, name: null, storey: null,
       properties: [
-        text(labels.side, g.seite),
-        { ...metres(labels.offset, g.abstand), place: true },
-        metres(labels.width, g.breite),
-        metres(labels.setBack, g.zurueck),
-        metres(labels.clearHeight, g.hoehe),
-        metres(labels.wallThickness, g.wandstaerke),
-        text(labels.toFloor, g.bis_boden ? 'ja' : 'nein'),
+        metres(labels.width, dormer.breite),
+        metres(labels.clear, dormer.hoehe),
+        metres(labels.behind, dormer.zurueck),
+        metres(labels.thickness, dormer.wandstaerke),
+        text(labels.toFloor, dormer.bis_boden ? 'ja' : 'nein'),
+        { ...text(labels.roofSide, labels.sidesOfRoof[dormer.seite]), place: true },
+        { ...metres(labels.offset, dormer.abstand), place: true },
       ],
     })
+  }
+  for (const part of dach?.aufbauten ?? []) {
+    result.push({
+      kind: labels.rooftop, id: part.id, name: null, storey: null,
+      properties: [
+        text(labels.type, labels.rooftops[part.art]),
+        metres(labels.width, part.breite),
+        metres(labels.length, part.laenge),
+        metres(labels.height, part.hoehe),
+        { ...text(labels.roofSide, labels.sidesOfRoof[part.seite]), place: true },
+        { ...metres(labels.offset, part.abstand), place: true },
+        { ...metres(labels.behind, part.zurueck), place: true },
+      ],
+    })
+  }
+  for (const building of aussen.nebengebaeude) {
+    result.push({
+      kind: labels.outbuilding, id: building.id, name: building.name, storey: null,
+      properties: [
+        text(labels.name, building.name), metres(labels.level, building.hoehe_ok), metres(labels.clear, building.hoehe), metres(labels.roofThickness, building.dachstaerke),
+      ],
+      outline: building.umriss,
+    })
+    const add: Add = (kind, id, name, properties, shape = {}) =>
+      result.push({ kind, id, name, storey: building.name, ...shape, group: kind in openings ? labels.opening : kind, properties: [{ label: labels.storey, value: building.id, text: building.name, place: true }, ...properties] })
+    inWalls(building, add)
+    for (const post of building.stuetzen) add(labels.post, post.id, null, [metres(labels.width, post.breite), at(labels.middle, post.ort)])
   }
   for (const terrace of aussen.terrassen) {
     result.push({

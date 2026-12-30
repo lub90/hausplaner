@@ -1,7 +1,7 @@
 import { areaInside, areaOutside, areaWithout, unionArea } from './area.ts'
-import { stairOutlines, stairSteps, stairwells, storeyAbove, wallStrips } from './house.ts'
+import { flights, stairAreas, stairwells, storeyAbove, wallStrips } from './house.ts'
 import { bounds, signedArea, type Vec2 } from './plane.ts'
-import { ceilingZone } from './roof.ts'
+import { roofZone } from './roof.ts'
 import type { House, Storey, Terrace } from './schema.ts'
 import { format, texts } from './texts.ts'
 
@@ -54,7 +54,7 @@ const sum = (values: (number | null)[]) => values.reduce((all, v) => (all === nu
 function zone(house: House, storey: Storey, height: number): 'all' | 'none' | Vec2[][] | null {
   const above = storeyAbove(house, storey)
   if (above) return above.hoehe_ok - above.deckenstaerke - storey.hoehe_ok >= height - 1e-9 ? 'all' : 'none'
-  return ceilingZone(house, storey.hoehe_ok + height)
+  return roofZone(house, storey.hoehe_ok + height)
 }
 
 /** Only the outlines whose surrounding rectangle meets that of the first; the others cannot cut it. */
@@ -67,7 +67,7 @@ function near(first: Vec2[], outlines: Vec2[][]): Vec2[][] {
 }
 
 function storeyAreas(house: House, storey: Storey): StoreyAreas {
-  const stairs = storey.treppen.filter((t) => stairSteps(t) > 3).flatMap((t) => Object.values(stairOutlines(t)).flat())
+  const stairs = storey.treppen.filter((t) => flights(t).reduce((all, f) => all + f.steigungen, 0) > 3).flatMap(stairAreas)
   const cuts = [...wallStrips(house, storey), ...stairs, ...stairwells(house, storey)]
   const [high, half] = [zone(house, storey, HIGH), zone(house, storey, HALF)]
   const ceiling = storeyAbove(house, storey)?.umriss

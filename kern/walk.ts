@@ -1,9 +1,9 @@
 import { furnitureOutline } from './furniture.ts'
 import { houseToWorld, landings, platforms, slabs, stairHeight, stairRuns, wallShapes, worldToHouse } from './house.ts'
 import { along, closestOnOutline, contains, distance, distanceToOutline, middle, strip, type Vec2 } from './plane.ts'
-import type { House, Plot } from './schema.ts'
 import { roofUnderside } from './roof.ts'
-import { createTerrain, measuredArea, type Terrain } from './terrain.ts'
+import type { House, Plot } from './schema.ts'
+import { createGround, measuredArea, type Ground, type Terrain } from './terrain.ts'
 
 /** Highest edge a walker climbs without stairs. */
 const STEP = 0.6
@@ -42,7 +42,9 @@ export interface Neighbour {
 export interface World {
   plot: Plot
   house: House | null
+  /** Height of the ground, with its steps. */
   terrain: Terrain
+  soil: Ground
   /** Whether the height of the ground is known here; elsewhere `terrain` assumes the closest one. */
   measured(p: Vec2): boolean
   neighbours: Neighbour[]
@@ -57,8 +59,9 @@ export interface World {
 }
 
 export function createWorld(plot: Plot, house: House | null): World {
-  const terrain = createTerrain(plot.gelaende_hoehenpunkte)
-  if (!terrain) throw new Error('plot was not validated')
+  const soil = createGround(plot)
+  if (!soil) throw new Error('plot was not validated')
+  const terrain = soil.height
 
   const zero = house?.lage.ok_eg_nn ?? 0
   const floors = house ? slabs(house) : []
@@ -97,7 +100,7 @@ export function createWorld(plot: Plot, house: House | null): World {
 
   /** Ground level, or null where it is dug out. */
   function ground(p: Vec2, local: Vec2): number | null {
-    const height = terrain!(p)
+    const height = terrain(p)
     return pits.some((pit) => height > pit.below && contains(pit.local, local)) ? null : height
   }
 
@@ -214,7 +217,8 @@ export function createWorld(plot: Plot, house: House | null): World {
     plot,
     house,
     terrain,
-    measured: measuredArea(plot.gelaende_hoehenpunkte),
+    soil,
+    measured: soil.measured,
     neighbours,
     pits: pits.map((pit) => ({ outline: toWorld(pit.local), below: pit.below })),
     blocked: (at) => blocked(at),

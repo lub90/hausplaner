@@ -22,7 +22,7 @@ export const areaOutside = (outlines: Vec2[][], zone: Vec2[]): number =>
 export const areaInside = (outlines: Vec2[][], zone: Vec2[]): number =>
   outlines.length === 0 ? 0 : areaPathsD(intersectD(joined(outlines), joined([zone]), FillRule.NonZero, PRECISION))
 
-/** Area covered by the outlines without the parts that `cuts` cover, only counting what lies in one of `within`. */
+/** Area covered by the outlines without the parts that `cuts` cover, only counting what lies in `within`. */
 export function areaWithout(outlines: Vec2[][], cuts: Vec2[][], within?: Vec2[][]): number {
   const rest = differenceD(joined(outlines), joined(cuts), FillRule.NonZero, PRECISION)
   return areaPathsD(within ? intersectD(rest, joined(within), FillRule.NonZero, PRECISION) : rest)

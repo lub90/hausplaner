@@ -31,6 +31,12 @@ Grundstück: örtliche Koordinaten bis 1000 m um den Ursprung, keine Kartenkoord
 - `gelaende_hoehenpunkte`: `[x, y, z]`. Dazwischen wird linear gerechnet (Dreiecke), außerhalb gilt die Höhe des nächsten Randpunkts.
 - `nachbargebaeude[]`: `name`, `grundriss`, `hoehe_m` (höchster Punkt über dem höchsten Gelände an den Ecken, oder null), `hoehe_geschaetzt`. Ohne Höhe erscheint das Gebäude durchscheinend 3 m hoch mit dem Hinweis „Höhe unbekannt“ und wirft keinen Schatten.
 
+- `gelaende_stufen[]` (optional, höchstens 20 mit zusammen 200 Ecken, senkrechte Kanten zusammen höchstens 2000 m): Stellen, an denen der Boden anders liegt als vermessen, etwa abgegrabene Gärten, Terrassierungen und Stützwände.
+  - `id`, `umriss` mit 3 bis 50 Ecken `[x, y, z]`. Innen ergibt sich die Höhe aus den Ecken. Am besten einfache, nach außen gewölbte Umrisse verwenden und einspringende Formen aus mehreren Stufen zusammensetzen.
+  - `boeschung`: Breite der Schräge außen herum bis zum vermessenen Gelände. 0 (Vorgabe) ist eine senkrechte Kante. Senkrechte Stufen gelten vor geböschten, spätere vor früheren.
+  - Steht ein Gebäude an der Kante, den Umriss etwas unter das Gebäude ziehen, damit dessen Wand bis zum tieferen Boden reicht.
+  - Die Stufen gelten beim Gehen, für die Hinweise und für das höchste Gelände an den Ecken der Nachbargebäude.
+
 Weitere Felder sind erlaubt, das Programm zeigt sie nicht an. Regeln können darauf verweisen.
 
 ## umgebung.json
@@ -47,7 +53,11 @@ Fast alles hat ein Aussehen aus `textur` (id aus `texturen`) und `farbe` (`#rrgg
 - `gebaeude[]`: `name` wie in `nachbargebaeude`, Aussehen der Wände, dazu
   - `seiten[]`: `kante`, Aussehen einer einzelnen Wand. Kante 1 geht von der ersten zur zweiten Ecke des Grundrisses.
   - `dach`: `form` (satteldach, flachdach), `traufe` (Höhe der Traufe, gemessen wie `hoehe_m`), `first_kante` (der First läuft parallel zu dieser Kante), `ueberstand`, Aussehen. Der First liegt auf `hoehe_m`.
-  - Gebäude ohne bekannte Höhe bleiben durchscheinend, auch mit Aussehen.
+  - `modell` (optional): Pfad ab Projektordner zu einer Datei im Format von `haus.json`. Das Gebäude erscheint dann mit allen Wänden, Fenstern, Gauben und Treppen statt in der einfachen Form. Lage und Höhe stehen in `lage` des Modells, so entsteht der Höhenversatz. Modelle sind geschlossen: dunkle Scheiben, Türblätter, keine Innenansicht. Räume und Innenwände braucht es nicht, Räume, Bodenaufbauten, Materialien und Möbel gibt das Programm auch nicht weiter. Beim Gehen hält weiter der `grundriss` auf. Höchstens 20 Modelle mit je 1000 Teilen (Wände, Öffnungen, Geschosse, Terrassen, Stützen, Treppenstufen). Jeder Name darf in `gebaeude` nur einmal stehen.
+    - Das Aussehen des Gebäudes gilt für seine Wände, `dach` für das Dach. Dazu `sockel` (Wände unter dem Erdgeschoss) und `gauben` je mit Aussehen, `rahmen` und `tueren` als Farbe. `seiten` gilt nur für die einfache Form.
+    - Steht eine Ecke mehr als 1 m neben dem `grundriss`, meldet das die Prüfung.
+  - Gebäude ohne Modell und ohne bekannte Höhe bleiben durchscheinend, auch mit Aussehen.
+- `stufen[]`: `id` einer Stufe aus `gelaende_stufen` und Aussehen ihrer senkrechten Kanten, sonst betongrau
 - `baeume[]`: `id`, `ort`, `hoehe`, `breite`, `art` (laub, kahl, nadel, busch), `farbe`
 - `himmel` (oder null): Farben `oben` und `unten`, `bilder[]` der Ferne mit `id`, `bild`, `richtung` der Bildmitte (0 Norden, 90 Osten), `breite` in Grad und `horizont` (Lage der Horizontlinie von oben, 0 bis 1). Die Farben gelten bei klarem Himmel, die Helligkeit rechnet das Programm aus Datum und Uhrzeit. Bei wenig Licht werden die Bilder dunkler.
 
@@ -67,16 +77,17 @@ Alle Maße im Haus stehen in **Hauskoordinaten**: Meter ab `lage.bezugspunkt`, H
 - `geschosse[]`, von unten nach oben:
   - `id`, `name`, `hoehe_ok` (Oberkante Fertigfußboden), `deckenstaerke` (gesamter Boden unter dieser Oberkante), `umriss` (Außenkante), optional `vollgeschoss` (true oder false, vom Architekten bestätigt), `boden` (Material)
   - `waende[]` (höchstens 200): `id`, `von`, `bis` (Wandachse; Innenwände enden an der Oberfläche der Außenwand oder in der Achse einer anderen Innenwand), `staerke`, `tragend` (ja, nein, unbekannt), optional `material`, `material_links`, `material_rechts`. Die Höhe ergibt sich aus der nächsten Decke oder dem Dach.
-  - `oeffnungen[]`: `id`, `wand`, `art` (tuer, fenster, durchgang), `abstand` (vom Punkt `von` der Wand bis zum Anfang der Öffnung), `breite`, `hoehe`, `bruestung` (Unterkante über dem Boden, sonst 0)
+  - `oeffnungen[]`: `id`, `wand`, `art` (tuer, fenster, durchgang), `abstand` (vom Punkt `von` der Wand bis zum Anfang der Öffnung), `breite`, `hoehe`, `bruestung` (Unterkante über dem Boden, sonst 0), `fluegel` (Anzahl nebeneinander, sonst 1), `gelaender` (true: Stäbe außen davor, 0,9 m hoch; hält beim Gehen nicht auf)
   - `raeume[]` (höchstens 200): `id`, `name`, `umriss` (entlang der Wandoberflächen), `bodenaufbau` (id, optional), `wohnflaeche` (voll, halb oder keine, sonst voll; siehe Flächen), `boden` (Material, optional)
   - `treppen[]`: Treppe mit `id`, `von` (unten) und `bis` (oben) auf der Mittellinie, `breite`, `steigungen`, `nach` (Geschoss). Die Deckenöffnung entsteht über der ganzen Treppe, Geländer an ihrem Rand ergeben sich von selbst.
     - `podeste[]` (optional) machen daraus eine Treppe mit mehreren Läufen: je Podest `umriss` und der Lauf, der dort weitergeht, mit `von`, `bis`, `steigungen`. `von`, `bis` und `steigungen` der Treppe selbst gelten dann für den ersten Lauf. Alle Steigungen sind gleich hoch. Die Deckenöffnung ist das Rechteck um alle Läufe und Podeste, der Boden reicht aber bis an das Ende des letzten Laufs. Dafür muss dieser parallel oder rechtwinklig zum ersten liegen.
-  - Ein Untergeschoss ist ein Geschoss mit `hoehe_ok` unter 0. Lichtschächte gibt es noch nicht, Fenster unter dem Gelände meldet die Prüfung.
   - `moebel[]` (optional): siehe Materialien und Möbel
+  - Ein Untergeschoss ist ein Geschoss mit `hoehe_ok` unter 0. Lichtschächte gibt es noch nicht, Fenster unter dem Gelände meldet die Prüfung.
 - `bodenaufbauten[]`: `id`, `name`, `schichten[]` von oben nach unten mit `material`, `dicke` und `rohbau` (true bei Decke oder Bodenplatte; siehe Fußböden)
-- `dach` (oder null): `id`, `form` (satteldach, walmdach, flachdach), `geschoss` (das oberste), `neigung` in Grad, `firstrichtung` (x oder y im Haus), `kniestock` (Fußboden bis Unterkante Sparren an der Außenseite der Wand), `ueberstand`, `dicke`, `deckung`, optional `material`. Das oberste Geschoss muss derzeit rechteckig sein.
+- `dach` (oder null): `id`, `form` (satteldach, walmdach, flachdach), `geschoss` (das oberste), `neigung` in Grad, `firstrichtung` (x oder y im Haus), `kniestock` (Fußboden bis Unterkante Sparren an der Außenseite der Wand), `ueberstand`, `ueberstand_giebel` (nur Satteldach, sonst wie `ueberstand`: eine Zahl für beide Giebel oder `[klein, gross]`, zuerst der Giebel mit dem kleineren Wert in Firstrichtung; 0 bei Grenzbebauung), `dicke`, `deckung`, optional `material`. Das oberste Geschoss muss derzeit rechteckig sein.
   - `gauben[]` (nur Satteldach, mit flachem Dach): `id`, `seite` (`klein` oder `gross`: Traufe mit den kleineren oder größeren Werten quer zum First), `abstand` und `breite` in Firstrichtung ab der Außenkante mit dem kleineren Wert, `zurueck` (Außenseite der Front hinter der Außenseite der Wand), `hoehe` (lichte Höhe über dem Fußboden), `wandstaerke` (sonst 0,2), `bis_boden` (true: Die Front steht auf dem Fußboden, sonst auf dem Dach)
   - Fenster der Gaube stehen in `oeffnungen` des Geschosses mit der `id` der Gaube als `wand`. Ihr `abstand` zählt in Richtung wachsender Werte. Bei `zurueck` 0 steigt die Außenwand selbst höher, die Fenster gehören dann in diese Wand.
+  - `aufbauten[]` (nur Satteldach): `id`, `art` (solar, dachfenster, schornstein), `seite`, `abstand` und `breite` wie bei Gauben, `zurueck` (untere Kante waagrecht hinter der Außenseite der Wand, negativ auf dem Überstand), `laenge` (entlang der Dachschräge, beim Schornstein waagrecht), `hoehe` (nur Schornstein: über dem Dach, sonst 0,8). Sie dürfen weder First noch Traufe überschreiten noch einander oder Gauben überdecken.
 - `aussen` (optional): `terrassen[]` mit `id`, `name`, `umriss`, `hoehe_ok`, `wohnflaeche` (false: zählt nicht mit); `treppen[]` mit `id`, `von`, `bis`, `breite`, `steigungen`, `hoehe_von`, `hoehe_bis`. `nebengebaeude[]` für Garage, Carport oder Schuppen: `id`, `name`, `umriss` (auch des flachen Dachs), `hoehe_ok`, `hoehe` (licht), `dachstaerke` (sonst 0,2), `waende` und `oeffnungen` wie im Geschoss, `stuetzen[]` mit `id`, `ort`, `breite` (sonst 0,12). Eine offene Seite hat einfach keine Wand. Unter Nebengebäuden und Terrassen kann man nicht in einen Keller gehen.
 
 Jedes Bauteil hat eine feste, im Haus eindeutige `id`. Daran erkennt der Vergleich, was verschoben, geändert oder gelöscht wurde.
@@ -109,10 +120,10 @@ Breite, Tiefe und Höhe sind genau, die Form darin ist vereinfacht. Möbel versp
 Das Programm rechnet nach der Wohnflächenverordnung (`kern/living.ts`) und nennt drei Flächen getrennt:
 
 - **Raumfläche** (§ 3): Umriss des Raums ohne Wände darin, ohne Treppen mit mehr als drei Steigungen und ohne Treppenlöcher. Eine Treppe über mehrere Geschosse hat in jedem davon ein Loch.
-- **Wohnfläche** (§ 4): davon ab 2 m lichter Höhe alles, von 1 m bis unter 2 m die Hälfte, darunter nichts. Terrassen zählen mit `terrassen_anteil`.
+- **Wohnfläche** (§ 4): davon ab 2 m lichter Höhe alles, von 1 m bis unter 2 m die Hälfte, darunter nichts. Unter einer Gaube zählt deren lichte Höhe. Terrassen zählen mit `terrassen_anteil`.
 - **Grundfläche des Hauses**: alle Geschosse von oben gesehen.
 
-`wohnflaeche` eines Raums: `halb` für nicht beheizbare Wintergärten, Schwimmbäder und ähnliche geschlossene Räume; unter einer Schräge wird von dem, was dort zählt, noch einmal die Hälfte genommen (so gelesen, die Verordnung sagt es nicht ausdrücklich). `keine` zum Beispiel für Keller, Heizraum, Abstellraum außerhalb der Wohnung oder Garage. Die lichte Höhe reicht bis zur Decke oder zur Unterkante der Sparren, in einer Gaube zwischen ihren Wänden bis unter ihr Dach. Balkone, Loggien und Dachgärten gehören in `terrassen`, nicht in `raeume`. Eine Verkleidung, Schornsteine, Pfeiler und Fensternischen kennt das Modell nicht.
+`wohnflaeche` eines Raums: `halb` für nicht beheizbare Wintergärten, Schwimmbäder und ähnliche geschlossene Räume; unter einer Schräge wird von dem, was dort zählt, noch einmal die Hälfte genommen (so gelesen, die Verordnung sagt es nicht ausdrücklich). `keine` zum Beispiel für Keller, Heizraum, Abstellraum außerhalb der Wohnung oder Garage. Die lichte Höhe reicht bis zur Decke oder zur Unterkante der Sparren. Balkone, Loggien und Dachgärten gehören in `terrassen`, nicht in `raeume`. Eine Verkleidung, Schornsteine, Pfeiler und Fensternischen kennt das Modell nicht.
 
 Unklar ist die Wohnfläche, wenn das oberste Geschoss kein Dach hat, das Geschoss darüber einen Raum nicht ganz abdeckt, oder Terrassen sich überdecken oder im Haus liegen. Hat ein Geschoss keine Räume, überdecken sie sich oder ragen sie über den Umriss, ist auch die Raumfläche unklar. Überdeckungen bis 0,05 m² gelten als Zeichenungenauigkeit. Eine kurze Wand als Pfeiler wird immer abgezogen, auch wenn sie unter 0,1 m² bleibt. Gehört mehr als 0,5 m² eines Geschosses zu keinem Raum, gibt es einen Hinweis.
 
@@ -127,7 +138,7 @@ Alle Höhen in `haus.json` meinen den **fertigen** Fußboden. Die Höhe des **Ro
 
 ## Grundrisse
 
-Die Seite erzeugt je Geschoss ein Blatt A3 im Maßstab 1:100 oder 1:50. Wände und Öffnungen sind in 1 m Höhe geschnitten, Fenster mit Brüstung ab 1 m erscheinen gestrichelt, Wände unter der Schräge, die niedriger als 1 m sind, weiß. Türen haben keinen Anschlag, weil `haus.json` ihn nicht kennt. Nicht rechteckige Räume haben keine Maßangabe, Öffnungen in schrägen Außenwänden fehlen in der Maßkette. Liegt eine Treppe über einer anderen, zeigt das Blatt nur die des eigenen Geschosses ganz, die untere als gestrichelten Umriss. Terrassen und Außentreppen sind nicht gezeichnet. Liegen Wände, Treppen oder Räume so weit außerhalb, dass sie nicht auf das Blatt passen, gibt es eine Meldung statt eines unvollständigen Plans. Bei sehr schmalen Öffnungen und Pfeilern dicht nebeneinander (unter etwa 20 cm) können Maßzahlen übereinanderstehen. `vertraulich` in `projekt.json` steht als Vermerk auf dem Blatt.
+Die Seite erzeugt je Geschoss ein Blatt A3 im Maßstab 1:100 oder 1:50. Wände und Öffnungen sind in 1 m Höhe geschnitten, Fenster mit Brüstung ab 1 m erscheinen gestrichelt, Wände unter der Schräge, die niedriger als 1 m sind, weiß. Türen haben keinen Anschlag, weil `haus.json` ihn nicht kennt. Nicht rechteckige Räume haben keine Maßangabe, Öffnungen in schrägen Außenwänden fehlen in der Maßkette. Liegt eine Treppe über einer anderen, zeigt das Blatt nur die des eigenen Geschosses ganz, die untere als gestrichelten Umriss. Podeste sind gezeichnet, Gauben mit Wänden und Fenstern im Schnitt. Terrassen, Außentreppen und Nebengebäude sind nicht gezeichnet. Liegen Wände, Treppen oder Räume so weit außerhalb, dass sie nicht auf das Blatt passen, gibt es eine Meldung statt eines unvollständigen Plans. Bei sehr schmalen Öffnungen und Pfeilern dicht nebeneinander (unter etwa 20 cm) können Maßzahlen übereinanderstehen. `vertraulich` in `projekt.json` steht als Vermerk auf dem Blatt.
 
 ## Regeln
 
@@ -156,25 +167,25 @@ Ein Bebauungsplan legt selbst fest, wie er misst. Die Regel nennt deshalb den pa
 | `wert` | Gemessen wird |
 |---|---|
 | `grundflaeche_haus` | Fläche aller Geschossumrisse von oben, Überdecktes einmal |
-| `grundflaeche_mit_terrassen` | dasselbe mit Terrassen, Außentreppen und Nebengebäuden (Fläche unter ihrem Dach) |
+| `grundflaeche_mit_terrassen` | dasselbe mit Terrassen, Außentreppen und Nebengebäuden |
 | `grz_haus`, `grz_mit_terrassen` | die Fläche geteilt durch die Fläche in `grundstueck.grenze` |
 | `erdgeschoss_nn` | Oberkante Fertigfußboden Erdgeschoss über NN |
 | `traufhoehe_…` | Schnitt der Außenwand mit der Dachhaut |
 | `firsthoehe_…` | höchster Punkt der Dachhaut |
-| `dachneigung`, `kniestock`, `dachueberstand`, `dachform`, `dachdeckung` | Angabe aus `dach` |
+| `dachneigung`, `kniestock`, `dachueberstand`, `dachform`, `dachdeckung` | Angabe aus `dach`, beim Überstand der größte an Traufe und Giebeln |
 | `geschosse` | Zahl der Geschosse |
 | `vollgeschosse` | Zahl der Geschosse mit `vollgeschoss: true`. Fehlt die Angabe bei einem, ist der Wert unbekannt |
 | `hauslaenge`, `hausbreite` | längere und kürzere Seite über alle Geschosse, entlang der Hausachsen |
-| `grenzabstand` | kleinster Abstand der Geschossumrisse zur Grenze. Negativ, wenn das Haus über die Grenze ragt: der Wert ist dann die tiefste Ecke oder Mitte eines Abschnitts jenseits der Grenze |
+| `grenzabstand` | kleinster Abstand der Geschossumrisse zur Grenze, ohne Nebengebäude und Terrassen. Negativ, wenn das Haus über die Grenze ragt: der Wert ist dann die tiefste Ecke oder Mitte eines Abschnitts jenseits der Grenze |
 | `abstandsflaeche_reserve` | siehe unten |
 
 Trauf- und Firsthöhe gibt es mit den Endungen `nn` (über NN), `ueber_eg` (über Fertigfußboden Erdgeschoss), `ueber_gelaende_tief`, `ueber_gelaende_mittel` und `ueber_gelaende_hoch` (Gelände an den Ecken des untersten Geschosses: tiefste Ecke, Mittel, höchste Ecke). Punkte mitten auf einer geraden Wand zählen nicht als Ecke. Liegt eine Ecke außerhalb der Höhenpunkte, ist der Wert unbekannt.
 
 `abstandsflaeche_reserve` braucht das Feld `abstandsflaeche`: `faktor` (Anteil der Wandhöhe), `mindestens`, optional `schmale_wand` (`bis`, `mindestens`), `dach` (Liste aus `ueber` in Grad und `anteil` der Dachhöhe), `giebel_anteil`, `ueberstand_bis`, `aussen_bis` (siehe unten) und optional `bis` (Verweis auf eine Fläche, bis zu deren Rand die Abstandsfläche reichen darf, etwa bis zur Straßenmitte). Je Wand gilt: freie Tiefe davor minus nötige Tiefe. Die kleinste Reserve zählt, negativ heißt zu nah. Die Wandhöhe zählt ab dem Mittel des Geländes an beiden Enden der Wand. Ob das Baurechtsamt so misst oder das Mittel aller Hausecken nimmt, bitte erfragen. Wände ganz unter der Erde zählen nicht.
 
-Ragt eine Terrasse oder Außentreppe mehr als `aussen_bis` Meter über das Gelände und reicht der Platz davor nicht, ist das Ergebnis unklar. Dasselbe gilt, wenn eine Ecke von Haus, Terrasse oder Außentreppe außerhalb der Höhenpunkte oder das ganze Haus unter dem Gelände liegt.
+Ragt eine Terrasse, eine Außentreppe oder ein Nebengebäude mehr als `aussen_bis` Meter über das Gelände und reicht der Platz davor nicht, ist das Ergebnis unklar, ebenso bei einer Gaube, gerechnet wie eine Wand vom Boden bis zu ihrem Dach. Erleichterungen für Garagen an der Grenze oder kleine Gauben rechnet das Programm nicht. Unklar ist es auch, wenn eine Ecke von Haus, Terrasse, Außentreppe oder Nebengebäude außerhalb der Höhenpunkte oder das ganze Haus unter dem Gelände liegt.
 
-Nicht berücksichtigt: Garagen, andere Gebäude auf dem Grundstück, Vorbauten, Gauben und Abstandsflächen der Nachbarn.
+Nicht berücksichtigt: andere Gebäude auf dem Grundstück, die nicht im Modell stehen, Vorbauten und Abstandsflächen der Nachbarn.
 
 ### Regelsatz eines Bundeslandes
 

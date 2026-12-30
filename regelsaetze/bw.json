@@ -54,7 +54,7 @@
     {
       "id": "bw-grenzbau", "titel": "Garagen und Nebengebäude an der Grenze",
       "quelle": "LBO § 6 Abs. 1", "status": "abgelesen", "typ": "hinweis",
-      "text": "Garagen und Gebäude ohne Aufenthaltsräume dürfen ohne eigene Abstandsfläche stehen, wenn ihre Wand höchstens 3 m hoch und 25 m² groß ist. An einer Grenze sind höchstens 9 m, insgesamt höchstens 15 m erlaubt. Das Programm prüft das noch nicht."
+      "text": "Garagen und Gebäude ohne Aufenthaltsräume dürfen ohne eigene Abstandsfläche stehen, wenn ihre Wand höchstens 3 m hoch und 25 m² groß ist. An einer Grenze sind höchstens 9 m, insgesamt höchstens 15 m erlaubt. Das Programm rechnet diese Erleichterung nicht: Nebengebäude aus dem Modell prüft es wie das Haus."
     }
   ]
 }
