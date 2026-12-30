@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+.env.*
+# Hausprojekte sind privat und gehoeren nie in dieses Repository
+/projekte/
+/hausprojekt-*/
+# Lokale Arbeitsdateien
+.worktrees/
+.superpowers/
+.claude/settings.local.json
+CLAUDE.local.md
+docs/threat-model/open-gaps.private.md

@@ -1,0 +1,34 @@
+# Anforderungen
+
+## Funktionen
+
+- **Begehen:** Ich-Perspektive mit W, A, S, D und Maus, innen, außen und auf dem Grundstück. Vor allem für den Computer.
+- **Live ändern:** Ändert sich eine Projektdatei, aktualisiert sich die Ansicht sofort. Der Standort bleibt erhalten. Bei einer fehlerhaften Datei bleibt der letzte gültige Stand sichtbar, mit Fehlermeldung.
+- **Sprache:** Änderungen diktieren, Claude passt die Dateien der Variante an und fragt bei Unklarheiten nach.
+- **Ganzes Haus:** verschieben, drehen, in der Höhe versetzen, vergrößern, verkleinern. Wandstärken, Türen und Treppen werden nicht mitgestreckt.
+- **Varianten und Stände:** benennen, speichern, wiederherstellen, vergleichen.
+- **Regeln prüfen:** Entwurf gegen die Regeln des Projekts, mit Abweichung und Fundstelle.
+- **Flächen:** Grundfläche und Wohnfläche. Unter Dachschrägen nach § 4 Wohnflächenverordnung: ab 2 m lichter Höhe voll, von 1 m bis unter 2 m zur Hälfte, darunter nicht.
+- **Bodenaufbau:** Schichten je Raum. Rohbau- und Fertigmaße getrennt.
+- **Export:** Grundrisse als maßstäbliches PDF, später Schnitte und Ansichten.
+- **Offene Punkte und Gespräche:** anlegen, filtern nach Architekt, Statiker und so weiter, mit Regeln, Varianten und Stellen im Modell verknüpfen, als Liste für den nächsten Termin ausgeben.
+- **Beratung:** Hinweise zu Aufteilung, Tageslicht, Stauraum und Kostentreibern auf Basis der echten Maße.
+
+## Licht
+
+- Sonne nach Standort, Datum und Uhrzeit, sonnig und bewölkt
+- Tageslicht nur durch Öffnungen, keine versteckten Zusatzlampen
+- Gleiche Belichtung in allen Räumen, dunkle Räume bleiben dunkel
+- Nach einer Änderung sofort eine Vorschau, genaues Licht wird nachgerechnet
+
+## Reihenfolge
+
+1. Projekt laden, Grundstück mit Hang und Nachbargebäuden begehbar machen, dazu ein einfaches Haus
+2. Live-Update bei Dateiänderungen
+3. Änderungen mit Claude Code testen
+4. Varianten und Stände: speichern, benennen, vergleichen
+5. Offene Punkte und Gespräche anzeigen und bearbeiten
+6. Regeln prüfen
+7. Flächen, Bodenaufbau und Grundriss-PDF
+8. Realistisches Licht, Materialien und Möbel
+9. Beratung, danach eventuell Claude direkt in der Oberfläche
