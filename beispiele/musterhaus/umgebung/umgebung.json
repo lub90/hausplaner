@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "hinweis": "Frei erfunden. Nur Farben, ohne Bilder.",
+  "boden": { "farbe": "#7d9a58" },
+  "flaechen": [
+    { "id": "weg", "umriss": [[0, 31.5], [26, 30.5], [26, 33], [0, 34]], "farbe": "#a8a49b" }
+  ],
+  "zaeune": [
+    { "id": "zaun-west", "verlauf": [[1, 31], [0, 0], [24, -2]], "hoehe": 1, "farbe": "#9e764e" },
+    { "id": "mauer-ost", "verlauf": [[24, -2], [25, 14]], "hoehe": 0.6, "staerke": 0.25, "farbe": "#a39d92" }
+  ],
+  "gebaeude": [
+    { "name": "Nachbar West", "farbe": "#e8e0cf", "dach": { "form": "satteldach", "traufe": 4.2, "first_kante": 2, "farbe": "#96503c" } },
+    { "name": "Nachbar Ost", "farbe": "#d9d4cc", "dach": { "form": "satteldach", "traufe": 3.2, "first_kante": 1, "farbe": "#96503c" } }
+  ],
+  "baeume": [
+    { "id": "apfelbaum", "ort": [4, 4], "hoehe": 5, "breite": 4.5, "art": "laub" },
+    { "id": "fichte", "ort": [28, 32], "hoehe": 9, "breite": 4, "art": "nadel" },
+    { "id": "busch", "ort": [22, 1], "hoehe": 1.4, "breite": 1.8, "art": "busch", "farbe": "#6b8a45" },
+    { "id": "alter-baum", "ort": [-3, 26], "hoehe": 8, "breite": 6, "art": "kahl" }
+  ],
+  "himmel": {
+    "oben": "#6f9bc8",
+    "unten": "#d5e2ec"
+  }
+}

@@ -10,9 +10,10 @@ import { ProjectStore } from './load.ts'
 it('lets a visitor walk through the example house', async () => {
   const store = new ProjectStore(join(import.meta.dirname, '..', 'beispiele', 'musterhaus'))
   await store.reload()
-  const { plot, variants, points, problems, warnings, hints: links } = store.state
+  const { plot, surroundings, variants, points, problems, warnings, hints: links } = store.state
   expect({ problems, warnings }).toEqual({ problems: [], warnings: [] })
   expect(links).toEqual([])
+  expect(surroundings).not.toBeNull()
 
   const house = variants[0]!.house!
   const world = createWorld(plot!, house)
