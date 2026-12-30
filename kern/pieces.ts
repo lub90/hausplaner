@@ -1,6 +1,7 @@
-import { splitBy, type Piece } from './area.ts'
+import { splitBy, type LayeredPiece, type Piece } from './area.ts'
 import { isPassage, wallFace, type WallShape } from './house.ts'
 import { along, strip, type Vec2 } from './plane.ts'
+import type { Storey } from './schema.ts'
 
 // Cuts surfaces where walls stand on or against them. A surface that runs on through a wall would belong to two rooms,
 // and the light of one would show in the other.
@@ -11,12 +12,18 @@ export type { Piece }
 export const footprint = ({ wall, length, before, after }: WallShape): Vec2[] =>
   strip(along(wall.von, wall.bis, -before / length), along(wall.von, wall.bis, 1 + after / length), wall.staerke)
 
-/** A floor or ceiling, cut at the walls. Doorways become pieces of their own. */
-export function lidPieces(outline: Vec2[], holes: Vec2[][], walls: WallShape[]): Piece[] {
+/** A floor or ceiling, cut at the walls. Doorways become pieces of their own, and so does what lies in each of the zones. */
+export function lidPieces(outline: Vec2[], holes: Vec2[][], walls: WallShape[], zones: Vec2[][] = []): LayeredPiece[] {
   const doors = walls.flatMap(({ wall, length, openings }) =>
     openings.filter(isPassage).map((o) => strip(along(wall.von, wall.bis, o.abstand / length), along(wall.von, wall.bis, (o.abstand + o.breite) / length), wall.staerke)),
   )
-  return splitBy(outline, holes, doors, walls.map(footprint))
+  return splitBy(outline, holes, doors, walls.map(footprint), ...zones.map((zone) => [zone]))
+}
+
+/** The floor of a storey, each piece with the id of its material: that of the room, else that of the storey. */
+export function floorPieces(storey: Storey, outline: Vec2[], holes: Vec2[][], walls: WallShape[]): (Piece & { material: string | undefined })[] {
+  const rooms = storey.raeume.filter((r) => r.boden !== undefined)
+  return lidPieces(outline, holes, walls, rooms.map((r) => r.umriss)).map(({ layer, ...piece }) => ({ ...piece, material: rooms[layer - 3]?.boden ?? storey.boden }))
 }
 
 /** Distance from a face at which another wall counts as touching it. */

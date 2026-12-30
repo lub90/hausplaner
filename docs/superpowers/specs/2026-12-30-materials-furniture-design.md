@@ -10,11 +10,13 @@ Rooms can be judged with their real colours and with furniture of real size. Cla
 
 - `materialien[]` in the house: `id`, `name`, `farbe` (`#rrggbb`), `muster` (glatt, dielen, fliesen, ziegel), `masse` (length and
   width of one board, tile or brick in metres; each pattern has a default).
+- `textur` (optional) names a texture of `umgebung.json` (#16) and takes the place of the pattern. Missing there: a message, and the
+  plain colour is shown. Pictures use the one way of loading that #16 has.
 - Used by id: `material` of a wall (both sides), `material_links` and `material_rechts` (seen from `von` to `bis`, they win),
-  `boden` of a storey and of a room (the room wins), `material` of the roof and of furniture. Without one everything looks as before.
+  `boden` of a storey and of a room (the room wins, doorways have that of the storey), `material` of the roof (upper side) and of furniture (colour only). Without one everything looks as before.
 - The colour decides how much light a surface reflects, so it changes the brightness of the room (#11). The joints of a pattern
   do not count for the light.
-- Patterns are drawn by the program. No picture files, so there is no licence to clear.
+- Patterns are drawn by the program. The program itself brings no picture files, so there is no licence to clear.
 - `deckung` of the roof stays the text that rules compare; `material` is only for the picture.
 
 ## Furniture

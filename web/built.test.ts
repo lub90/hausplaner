@@ -187,6 +187,52 @@ it('takes the largest plot with a limited number of points', () => {
   expect(Math.max(soil.columns, soil.rows)).toBeLessThanOrEqual(101)
 })
 
+describe('materials and furniture', () => {
+  const materialien = [['rot', '#ff0000'], ['gruen', '#00ff00'], ['blau', '#0000ff'], ['gelb', '#ffff00']].map(([id, farbe]) => ({ id, name: id, farbe }))
+  /** Colours of the surfaces that face a way and lie at a place, on the test house at x 0 to 10 and y 0 to 8. */
+  const colours = (house: (h: any) => void) => {
+    const { built } = build({ house: (h) => { h.materialien = materialien; house(h) } })
+    const ray = new THREE.Raycaster()
+    return (from: number[], to: number[]) => {
+      const [a, b] = [from, to].map(([x, y, z]) => new THREE.Vector3(x, z, -y!)) as [THREE.Vector3, THREE.Vector3]
+      ray.set(a, b.sub(a).normalize())
+      const [hit] = ray.intersectObject(built.group, true)
+      return ((hit!.object as THREE.Mesh).material as THREE.MeshStandardMaterial).color.getHexString()
+    }
+  }
+  it('of walls lie on the side seen from start to end', () => {
+    // The south wall runs from west to east: outside, in the south, is on its right.
+    const at = colours((h) => Object.assign(h.geschosse[0].waende[0], { material: 'gelb', material_rechts: 'rot' }))
+    expect(at([2, -3, 101], [2, 0, 101])).toBe('ff0000')
+    expect(at([2, 3, 101], [2, 0, 101])).toBe('ffff00')
+    // The reveal of the door at x = 4.15 has the material of the wall as a whole.
+    expect(at([4.8, 0.15, 101], [4, 0.15, 101])).not.toBe('ff0000')
+  })
+  it('of floors belong to storey and room, that of the roof covers the roof', () => {
+    const at = colours((h) => {
+      h.geschosse[0].boden = 'gruen'
+      h.geschosse[0].raeume = [{ id: 'r', name: 'R', umriss: [[6, 0.3], [9.7, 0.3], [9.7, 7.7], [6, 7.7]], boden: 'blau' }]
+      h.dach.material = 'gelb'
+    })
+    expect(at([2, 2, 102], [2, 2, 100])).toBe('00ff00')
+    expect(at([8, 2, 102], [8, 2, 100])).toBe('0000ff')
+    expect(at([8, 2, 120], [8, 2, 100])).toBe('ffff00')
+  })
+  it('furniture stands where it should, turned, with its colour, and shades the room', async () => {
+    const block = { id: 'm', name: 'M', art: 'block', ort: [8, 4], breite: 2, tiefe: 0.4, hoehe: 1, drehung: 90, material: 'rot' }
+    const at = colours((h) => (h.geschosse[0].moebel = [block]))
+    expect(at([8, 4.9, 102], [8, 4.9, 100])).toBe('ff0000')
+    expect(at([8.9, 4, 102], [8.9, 4, 100])).not.toBe('ff0000')
+    // A cupboard right in front of the window.
+    const south = { position: { altitude: 35, azimuth: 180 }, size: 0.4, rounds: [32] }
+    const room = async (moebel: object[]) => {
+      const { charts, map } = await lit({ single: true, house: (h) => { h.materialien = materialien; h.geschosse[0].treppen = []; h.geschosse[0].moebel = moebel } }, south)
+      return values(charts, map.source, ([x, y, z]) => x! > 5.5 && x! < 9.5 && y! > 1.5 && y! < 7 && Math.abs(z! - 100) < 0.01).reduce((a, b) => a + b, 0)
+    }
+    expect(await room([{ ...block, ort: [7.9, 0.6], breite: 3.4, drehung: 0, hoehe: 2.6 }])).toBeLessThan((await room([])) / 3)
+  })
+})
+
 describe('ground', () => {
   /** A cellar below the test house, with a window to the south from 0.9 m above its floor. */
   const cellar = (h: any) => {

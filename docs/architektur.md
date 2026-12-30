@@ -63,6 +63,11 @@ Formeln stehen fest im Programm (`kern/measures.ts`), Grenzwerte nur in Dateien:
 
 `kern/plan.ts` bestimmt, was ein Grundriss zeigt, `server/pdf.ts` setzt es mit `pdfkit` auf A3. Der Maßstab stimmt genau: Passt ein Geschoss nicht aufs Blatt, gibt es eine Meldung statt eines kleineren Plans. Entspricht die Variante dem letzten Stand, kommt das Haus aus diesem Commit, damit Beschriftung und Zeichnung zusammengehören. Der Server schickt die Datei nur an die eigene Seite und legt sie nirgends ab. Die Tests messen das fertige PDF mit einem zweiten Paket (`pdfjs-dist`) nach.
 
+## Materialien und Möbel
+
+- `kern/furniture.ts` macht aus jedem Möbel Quader innerhalb der genauen Maße und das Rechteck, das den Weg versperrt.
+- `kern/pieces.ts` teilt Böden nach Räumen, `web/materials.ts` zeichnet Muster und nutzt für Bilder denselben Weg wie die Umgebung (`web/looks.ts`).
+
 ## Tageslicht
 
 - `kern/sun.ts` bestimmt den Sonnenstand aus Ort, Datum und Uhrzeit (Paket `suncalc`), `kern/sky.ts` die Helligkeit von Sonne und Himmel in Kilolux nach Formeln der IES und den Himmelsmodellen der CIE.

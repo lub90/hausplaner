@@ -1,5 +1,5 @@
 import { along, bounds, distance, signedArea, type Vec2 } from './plane.ts'
-import type { House } from './schema.ts'
+import type { House, Wall } from './schema.ts'
 import { exact, format, texts } from './texts.ts'
 
 export interface Field {
@@ -101,8 +101,17 @@ function endFields([a, b]: [Vec2, Vec2], ends: [Vec2, Vec2]): Field[] {
   )
 }
 
+/** Drawn in this direction, a wall has its sides in the same order as when drawn the other way. */
+const forwards = ({ von, bis }: Wall) => (Math.abs(von[0] - bis[0]) < EPS ? von[1] < bis[1] : von[0] < bis[0])
+
 function parts(house: House): Part[] {
   const { lage, dach, aussen } = house
+  const material = (id: string | undefined) => house.materialien.find((m) => m.id === id)
+  const sides = (wall: Wall): Property => {
+    const both = [wall.material_links ?? wall.material, wall.material_rechts ?? wall.material].map(material)
+    if (!forwards(wall)) both.reverse()
+    return { label: labels.sides, value: both.map((m) => m?.id ?? '').join(' / '), text: both.map((m) => m?.name ?? labels.none).join(' / '), place: false }
+  }
   const result: Part[] = [
     {
       kind: labels.house, id: 'lage', name: null, storey: null,
@@ -123,6 +132,7 @@ function parts(house: House): Part[] {
         metres(labels.level, storey.hoehe_ok),
         metres(labels.slab, storey.deckenstaerke),
         text(labels.fullStorey, storey.vollgeschoss === undefined ? labels.unmarked : storey.vollgeschoss ? 'ja' : 'nein'),
+        reference(labels.finish, material(storey.boden)),
       ],
       outline: storey.umriss,
     })
@@ -131,6 +141,7 @@ function parts(house: House): Part[] {
         metres(labels.length, distance(wall.von, wall.bis)),
         metres(labels.thickness, wall.staerke),
         text(labels.bearing, wall.tragend),
+        sides(wall),
       ], { ends: [wall.von, wall.bis] })
     }
     for (const o of storey.oeffnungen) {
@@ -149,7 +160,20 @@ function parts(house: House): Part[] {
         text(labels.name, room.name),
         reference(labels.floor, floor),
         text(labels.living, labels.shares[room.wohnflaeche]),
+        reference(labels.finish, material(room.boden)),
       ], { outline: room.umriss })
+    }
+    for (const item of storey.moebel) {
+      add(labels.furniture, item.id, item.name, [
+        text(labels.type, labels.pieces[item.art]),
+        metres(labels.width, item.breite),
+        metres(labels.depth, item.tiefe),
+        metres(labels.height, item.hoehe),
+        metres(labels.underside, item.unterkante),
+        at(labels.middle, item.ort),
+        { ...degrees(labels.turn, item.drehung), place: true },
+        reference(labels.material, material(item.material)),
+      ])
     }
     for (const stair of storey.treppen) {
       add(labels.stair, stair.id, null, [
@@ -161,6 +185,17 @@ function parts(house: House): Part[] {
         at(labels.head, stair.bis),
       ])
     }
+  }
+  for (const m of house.materialien) {
+    result.push({
+      kind: labels.material, id: m.id, name: m.name, storey: null,
+      properties: [
+        text(labels.name, m.name),
+        text(labels.colour, m.farbe.toLowerCase()),
+        text(labels.pattern, [labels.patterns[m.muster], ...(m.masse ? [`${exact(m.masse[0])} × ${exact(m.masse[1])} m`] : [])].join(' ')),
+        text(labels.texture, m.textur ?? labels.none),
+      ],
+    })
   }
   for (const floor of house.bodenaufbauten) {
     result.push({
@@ -182,6 +217,7 @@ function parts(house: House): Part[] {
         metres(labels.overhang, dach.ueberstand),
         metres(labels.thickness, dach.dicke),
         text(labels.covering, dach.deckung ?? labels.none),
+        reference(labels.material, material(dach.material)),
       ],
     })
   }

@@ -7,7 +7,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { byId, MAX_NOTE, noteHints, parsePoint, parseTalk, type Point, type Talk } from '../kern/notes.ts'
 import { parseRules, parseRuleSet, reference, references, ruleHints, type LoadedRule, type Rule, type RuleSet } from '../kern/rules.ts'
 import type { House, Place, Plot, Project, Surroundings } from '../kern/schema.ts'
-import { misfits } from '../kern/surroundings.ts'
+import { misfits, missingTextures } from '../kern/surroundings.ts'
 import { parseHouse, parsePlot, parseProject, parseSurroundings, type Result } from '../kern/validate.ts'
 import { readImage, type ImageFile } from './images.ts'
 import { texts } from './texts.ts'
@@ -313,6 +313,10 @@ export class ProjectStore {
         }
       }
       if (messages.length) problems.push({ file: this.#project?.umgebung ?? 'umgebung', messages, kept: false })
+    }
+    for (const [name, house] of this.#houses) {
+      const messages = house ? missingTextures(house, surroundings) : []
+      if (messages.length) problems.push({ file: `${this.#project?.varianten}/${name}/haus.json`, messages, kept: false })
     }
 
     const warnings = project?.vertraulich !== false && !(await hasPushLock(this.root)) ? [texts.noPushLock] : []

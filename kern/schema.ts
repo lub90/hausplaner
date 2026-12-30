@@ -18,6 +18,7 @@ function isTimeZone(name: string): boolean {
 }
 const point2 = z.tuple([place, place])
 const point3 = z.tuple([place, place, altitude])
+const colour = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Farbe als #rrggbb angeben')
 const polygon = z.array(point2).min(3).max(500)
 const id = z.string().min(1)
 
@@ -127,7 +128,10 @@ export const PATTERNS = ['glatt', 'dielen', 'fliesen', 'ziegel'] as const
 const material = z.strictObject({
   id,
   name: z.string(),
-  farbe: z.string().regex(/^#[0-9a-f]{6}$/i, texts.colour),
+  /** Also what counts for the light it reflects, whatever the pattern or image. */
+  farbe: colour,
+  /** Texture of umgebung.json; it takes the place of the pattern. */
+  textur: id.optional(),
   muster: z.enum(PATTERNS).default('glatt'),
   /** Length and width of one board, tile or brick. */
   masse: z.tuple([z.number().min(0.01).max(10), z.number().min(0.01).max(10)]).optional(),
@@ -206,7 +210,6 @@ export const houseSchema = z.strictObject({
     .default({ terrassen: [], treppen: [] }),
 })
 
-const colour = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Farbe als #rrggbb angeben')
 const look = { textur: id.optional(), farbe: colour.optional() }
 const image = { id, bild: z.string().min(1) }
 const edge = z.int().min(1).max(500)
