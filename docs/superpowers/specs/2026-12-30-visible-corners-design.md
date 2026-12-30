@@ -28,7 +28,7 @@ float. Before the light is calculated an even light shows, in which two white wa
   laptop, below the limit of 30 s set for it; laying out the points holds up the page for less than a second. Above 2,000,000
   points the grid gets coarser.
 - **Noise.** The blotches in dark rooms are smoothed over a wider area within each surface. Edges of light stay: points that
-  differ by 30 % or more are not mixed, a sharp step changes the light beside it by at most 3 %, and nothing is mixed across surfaces.
+  differ by 30 % or more are not mixed, the light beside a strong step (1 to 3) changes by at most 3 % from the second point on, and nothing is mixed across surfaces.
 - **Seams below the roof.** In the sun, bright dots showed along the joint of wall and roof slope. Every part of the house now
   casts its shadow from both sides, which closes the joint.
 

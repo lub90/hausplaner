@@ -15,6 +15,8 @@ let jobs: Job[] = []
 let mode: 'ok' | 'fail' | 'silent' = 'ok'
 /** Corner jobs still answered before the workers fall silent. */
 let answers = Infinity
+/** How many corner jobs were answered. */
+let delivered = 0
 let workers: FakeWorker[] = []
 class FakeWorker {
   onmessage: ((event: { data: unknown }) => void) | null = null
@@ -30,7 +32,11 @@ class FakeWorker {
     if (job.kind === 'corners' && (mode === 'silent' || answers-- <= 0)) return
     const size = job.kind === 'corners' ? job.points.length / 3 : (job.to - job.from) * (job.kind === 'gather' ? 3 : 1)
     const data = job.kind === 'corners' && mode === 'fail' ? { id, error: 'kaputt' } : { id, result: job.kind === 'solid' ? new Uint8Array(size) : new Float32Array(size).fill(0.5) }
-    setTimeout(() => this.ended || this.onmessage?.({ data }))
+    setTimeout(() => {
+      if (this.ended) return
+      this.onmessage?.({ data })
+      if (job.kind === 'corners') delivered++
+    })
   }
   terminate = () => (this.ended = true)
 }
@@ -38,6 +44,7 @@ beforeEach(() => {
   jobs = []
   mode = 'ok'
   answers = Infinity
+  delivered = 0
   workers = []
   const context = { measureText: () => ({ width: 100 }), fillRect() {}, fillText() {} }
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) })
@@ -45,6 +52,8 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(() => {
+  // A failed test would otherwise go on calculating into the next one.
+  for (const w of workers) w.terminate()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -138,13 +147,12 @@ it('keeps what is calculated when the sky changes on the way, and ends the old w
   const total = sum([...cornerCharts(built().group).covered])
   answers = 3
   day.show(world, scene, 'bewoelkt', noon)
-  // Each answer brings another job, so by then the three answers are in.
-  const first = () => workers[0]!
-  await vi.waitFor(() => expect(answers).toBeLessThan(-1), 20_000)
-  await new Promise((resolve) => setTimeout(resolve, 100))
+  await vi.waitFor(() => expect(delivered).toBe(3), 20_000)
+  // The three are put in their place, and as many new jobs are out.
+  await new Promise((resolve) => setTimeout(resolve))
   const answered = sum(points().slice(0, 3))
   const [asked, old] = [points().length, [...workers]]
-  expect(first().ended).toBe(false)
+  expect(old.some((w) => w.ended)).toBe(false)
   answers = Infinity
   day.show(world, scene, 'sonnig', noon)
   expect(old.every((w) => w.ended)).toBe(true)
