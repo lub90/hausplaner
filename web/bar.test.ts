@@ -22,18 +22,38 @@ const press = (list: TestElement, key: string, target: TestElement) => {
   list.listeners.get('keydown')!(event)
   return event
 }
-const shapes = (e: TestElement) => e.all('svg')[0]!.children.map((c) => (c as TestElement).tagName)
+const shapes = (e: TestElement) => e.all('svg')[0]!.children.map((c) => [(c as TestElement).tagName, Object.fromEntries((c as TestElement).attributes)])
+/** What the package says an icon consists of. */
+const drawn = (icon: typeof Sun) => icon.map(([tag, attributes]) => [tag, Object.fromEntries(Object.entries(attributes).map(([k, v]) => [k, String(v)]))])
 
 describe('menu', () => {
-  it('has an icon and a text on group and entry, and the group opens its own list', () => {
+  it('has an icon and a text on group and entry', () => {
+    const { made, group, list } = menu('A')
+    made.entry('Licht', Sun, () => {})
+    expect(group.textContent).toBe('A')
+    expect(shapes(group)).toEqual(drawn(House))
+    expect(shapes(list.button('Licht'))).toEqual(drawn(Sun))
+  })
+
+  it('draws icons as pictures that screen readers skip', () => {
+    const [svg] = menu().group.all('svg') as [TestElement]
+    for (const part of [svg, ...(svg.children as TestElement[])]) expect(part.namespace).toBe('http://www.w3.org/2000/svg')
+    expect(svg.attributes.get('viewBox')).toBe('0 0 24 24')
+    expect(svg.attributes.get('aria-hidden')).toBe('true')
+  })
+
+  it('opens the list of its own group', () => {
     const [a, b] = [menu('A'), menu('B')]
-    a.made.entry('Licht', Sun, () => {})
-    expect(a.group.textContent).toBe('A')
-    expect(shapes(a.group)).toEqual(House.map(([tag]) => tag))
-    expect(shapes(a.list.button('Licht'))).toEqual(Sun.map(([tag]) => tag))
     expect(a.list.attributes.get('popover')).toBe('auto')
     expect(a.group.attributes.get('popovertarget')).toBe((a.list as any).id)
     expect((a.list as any).id).not.toBe((b.list as any).id)
+  })
+
+  it('closes when told to, as after choosing a variant', () => {
+    const { made, list } = menu()
+    list.popped = true
+    made.close()
+    expect(list.popped).toBe(false)
   })
 
   it('closes on choosing an entry, before the entry acts', () => {
@@ -52,7 +72,7 @@ describe('menu', () => {
     made.entry('a', Sun, () => {})
     const [label] = list.all('label') as [TestElement]
     expect(label.textContent).toBe('Variante')
-    expect(shapes(label)).toEqual(House.map(([tag]) => tag))
+    expect(shapes(label)).toEqual(drawn(House))
     expect(label.all('select')).toEqual([choices])
     list.popped = true
     expect(press(list, 'ArrowDown', choices).preventDefault).not.toHaveBeenCalled()
@@ -64,7 +84,7 @@ describe('menu', () => {
     const entry = made.entry('Licht', Sun, () => {})
     entry.show('3D-Ansicht', Box)
     expect(list.all('button')).toHaveLength(1)
-    expect(shapes(list.button('3D-Ansicht'))).toEqual(Box.map(([tag]) => tag))
+    expect(shapes(list.button('3D-Ansicht'))).toEqual(drawn(Box))
   })
 
   it('says whether an entry is switched on', () => {
@@ -77,23 +97,49 @@ describe('menu', () => {
     expect(list.button('Linien').attributes.get('aria-pressed')).toBe('false')
   })
 
-  it('moves with the arrow keys, around the ends and past hidden entries, without walking', () => {
-    const { made, group, list } = menu()
-    const [first, , last] = ['a', 'b', 'c'].map((name) => made.entry(name, Sun, () => {}))
-    list.popped = true
-    const [a, b, c] = list.all('button') as [TestElement, TestElement, TestElement]
-    made.entry('d', Sun, () => {}).hidden = true
-    for (const [key, from, to] of [['ArrowDown', a, b], ['ArrowUp', a, c], ['ArrowDown', c, a], ['ArrowUp', c, b]] as const) {
-      to.focused = false
-      const event = press(list, key, from)
-      expect(to.focused).toBe(true)
+  it('marks its group for an open panel, not for an entry that is switched on', () => {
+    const { made, group } = menu()
+    const [lines, panel] = [made.entry('Linien', Sun, () => {}), made.entry('Licht', Sun, () => {})]
+    lines.press(true)
+    expect(group.classList.contains('marked')).toBe(false)
+    panel.expand(true)
+    expect(group.classList.contains('marked')).toBe(true)
+    panel.expand(false)
+    expect(group.classList.contains('marked')).toBe(false)
+  })
+
+  describe('arrow keys', () => {
+    const three = () => {
+      const m = menu()
+      const entries = ['a', 'b', 'c'].map((name) => m.made.entry(name, Sun, () => {}))
+      m.list.popped = true
+      return { ...m, entries, buttons: m.list.all('button') }
+    }
+    const [group, a, b, c] = [-1, 0, 1, 2]
+
+    it.each([
+      ['ArrowDown', a, b], ['ArrowUp', c, b], ['ArrowDown', c, a], ['ArrowUp', a, c], ['ArrowDown', group, a], ['ArrowUp', group, c],
+    ])('%s from %i to %i, without walking', (key, from, to) => {
+      const m = three()
+      const event = press(from < 0 ? m.group : m.list, key, from < 0 ? m.group : m.buttons[from]!)
+      expect(m.buttons.map((x) => x.focused)).toEqual([0, 1, 2].map((i) => i === to))
       expect(event.preventDefault).toHaveBeenCalled()
       expect(event.stopPropagation).toHaveBeenCalled()
-    }
-    first!.hidden = last!.hidden = true
-    b.focused = false
-    press(group, 'ArrowDown', group)
-    expect(b.focused).toBe(true)
+    })
+
+    it('pass hidden entries', () => {
+      const m = three()
+      m.entries[1]!.hidden = true
+      press(m.list, 'ArrowDown', m.buttons[0]!)
+      expect(m.buttons.map((x) => x.focused)).toEqual([false, false, true])
+    })
+
+    it('do nothing when every entry is hidden', () => {
+      const m = three()
+      for (const entry of m.entries) entry.hidden = true
+      press(m.group, 'ArrowDown', m.group)
+      expect(m.buttons.some((x) => x.focused)).toBe(false)
+    })
   })
 
   it('leaves arrows to walking while it is closed, and other keys always', () => {
@@ -107,6 +153,13 @@ describe('menu', () => {
 })
 
 describe('panels in menus', () => {
+  it('say from the start that they are closed, and what they open', () => {
+    const { made, list } = menu()
+    new Panels().add(panel('eins'), made, Sun)
+    const { attributes } = list.button('eins')
+    expect([attributes.get('aria-expanded'), attributes.get('aria-controls')]).toEqual(['false', 'panel'])
+  })
+
   const panel = (title: string): Panel => ({ title, body: new TestElement('div') as unknown as HTMLElement, refresh() {} })
 
   it('mark the open panel on its entry and its group', () => {

@@ -1,6 +1,7 @@
 /** Just enough of a page for tests of panels: a tree of elements with text, properties and clicks. */
 export class TestElement {
   readonly tagName: string
+  readonly namespace: string | null
   children: (TestElement | string)[] = []
   className = ''
   hidden = false
@@ -14,8 +15,9 @@ export class TestElement {
   readonly attributes = new Map<string, string>()
   readonly listeners = new Map<string, (event: unknown) => unknown>()
 
-  constructor(tag: string) {
+  constructor(tag: string, namespace: string | null = null) {
     this.tagName = tag
+    this.namespace = namespace
   }
   get textContent(): string {
     return this.children.map((c) => (typeof c === 'string' ? c : c.textContent)).join('')
@@ -80,4 +82,4 @@ export class TestElement {
   }
 }
 
-export const testDocument = { createElement: (tag: string) => new TestElement(tag), createElementNS: (_: string, tag: string) => new TestElement(tag) }
+export const testDocument = { createElement: (tag: string) => new TestElement(tag), createElementNS: (namespace: string, tag: string) => new TestElement(tag, namespace) }
