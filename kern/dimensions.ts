@@ -2,7 +2,7 @@ import { splitBy, type Piece } from './area.ts'
 import { furnitureOutline } from './furniture.ts'
 import { wallOutlines } from './house.ts'
 import type { FloorPlan } from './plan.ts'
-import { distance, distanceToOutline, edges, type Vec2 } from './plane.ts'
+import { bounds, distance, distanceToOutline, edges, type Vec2 } from './plane.ts'
 import { mainUnderside } from './roof.ts'
 import type { Furniture, House, Storey } from './schema.ts'
 
@@ -155,20 +155,29 @@ function clip(outline: Vec2[], inside: (p: Vec2) => number): Vec2[] {
 
 /** Finds the free space in front of each side of furniture, to the nearest wall or other furniture at the same height. */
 export function furnitureGaps(house: House, storey: Storey): (id: string) => Gaps {
-  const walls = wallOutlines(house, storey).map((w) => w.outline)
-  const others = storey.moebel.map((f) => ({ f, outline: furnitureOutline(f) }))
+  /** With a circle around it. */
+  const round = (outline: Vec2[]) => {
+    const { minX, maxX, minY, maxY } = bounds(outline)
+    const center: Vec2 = [(minX + maxX) / 2, (minY + maxY) / 2]
+    return { outline, center, reach: Math.max(...outline.map((p) => distance(p, center))) + SAME }
+  }
+  const walls = wallOutlines(house, storey).map((w) => round(w.outline))
+  const others = storey.moebel.map((f) => ({ f, ...round(furnitureOutline(f)) }))
   const meets = (a: Furniture, b: Furniture) => a.unterkante < b.unterkante + b.hoehe - SAME && b.unterkante < a.unterkante + a.hoehe - SAME
   return (id) => {
     const f = storey.moebel.find((m) => m.id === id)
     if (!f) return { front: null, right: null, back: null, left: null }
-    const obstacles = [...walls, ...others.filter((o) => o.f !== f && meets(o.f, f)).map((o) => o.outline)]
+    const obstacles = [...walls, ...others.filter((o) => o.f !== f && meets(o.f, f))]
     /** `turn` in quarters: the side then faces +v; it is `width` long and `depth` away from the middle. */
     const gap = (turn: number, width: number, depth: number): Span | null => {
       const { to, back } = frame((f.drehung * Math.PI) / 180 + (turn * Math.PI) / 2)
       const [u0, v0] = to(f.ort)
       const half = Math.max(width / 2 - 0.001, width / 4)
       let nearest: Vec2 | null = null
-      for (const obstacle of obstacles) {
+      for (const { outline: obstacle, center, reach } of obstacles) {
+        // Most lie elsewhere; looking closely at them all would take seconds in a full storey.
+        const [x, y] = to(center)
+        if (Math.abs(x - u0) > half + reach || y + reach < v0 + depth || (nearest && y - reach > v0 + depth + nearest[1])) continue
         const local = obstacle.map((p): Vec2 => ((q) => [q[0] - u0, q[1] - v0 - depth])(to(p)))
         const beside = clip(clip(local, (p) => p[0] + half), (p) => half - p[0])
         // Behind this side, or only touching it from there.

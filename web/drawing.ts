@@ -104,7 +104,7 @@ const short = (name: string) => {
 class Drawing {
   readonly shapes: Shape[] = []
   readonly #labels: Shape[] = []
-  readonly #taken: { area: Vec2[]; box: ReturnType<typeof bounds> }[] = []
+  readonly #taken: { area: Vec2[]; box: ReturnType<typeof bounds>; upright: boolean }[] = []
   readonly #view: View
   readonly #size: [number, number]
   /** Dimensions on the page whose number has no room. */
@@ -131,13 +131,15 @@ class Drawing {
     const angle = (turn * Math.PI) / 180
     const [c, s] = [Math.cos(angle), Math.sin(angle)]
     if (this.#taken.length >= MOST) return false
+    // Then its box is the text itself, and comparing boxes is enough.
+    const upright = turn % 90 === 0
     for (const at of places) {
       const area = strip([at[0] - c * half, at[1] - s * half], [at[0] + c * half, at[1] + s * half], content.length * size * 1.25)
       const box = bounds(area)
       if (box.minX < 0 || box.minY < 0 || box.maxX > width || box.maxY > height) continue
-      const free = this.#taken.every(({ area: other, box: b }) => b.minX >= box.maxX || b.maxX <= box.minX || b.minY >= box.maxY || b.maxY <= box.minY || !overlap(area, other))
+      const free = this.#taken.every(({ area: other, box: b, upright: u }) => b.minX >= box.maxX || b.maxX <= box.minX || b.minY >= box.maxY || b.maxY <= box.minY || (!(upright && u) && !overlap(area, other)))
       if (!free) continue
-      this.#taken.push({ area, box })
+      this.#taken.push({ area, box, upright })
       content.forEach((text, i) => {
         const down = (i - (content.length - 1) / 2) * size * 1.25
         this.#labels.push({ kind: 'text', look, text, at: [at[0] - s * down, at[1] + c * down], turn, size })
