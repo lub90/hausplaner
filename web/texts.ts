@@ -4,6 +4,8 @@ export const texts = {
   variant: 'Variante',
   noVariant: 'keine',
   entrance: 'Zum Eingang',
+  heights: 'Höhenlinien 1 m und 2 m',
+  clearHeight: (height: number) => `${format(height)} m`,
   help: 'W A S D gehen · Umschalt schneller · Maus umsehen (Klick fängt die Maus, Esc gibt sie frei)',
   loading: 'Projekt wird geladen …',
   place: (floor: string, feet: number) => `${floor} · Boden ${format(feet)} m über NN`,

@@ -40,6 +40,9 @@ Von außen ist es umgekehrt. `abstand` wächst in Richtung `von` → `bis`.
 | Öffnung versetzen | `abstand`, gemessen ab `von` der Wand |
 | Geschosshöhe ändern | `hoehe_ok` des Geschosses darüber und aller weiteren. Steigungshöhe der Treppen prüfen, etwa 17 bis 19 cm |
 | Treppe versetzen | `von`, `bis`. Oben und unten mindestens 0,8 m bis zur Wand lassen, in beiden Geschossen auf Wände achten |
+| Treppe mit Podest versetzen | Auch `umriss`, `von` und `bis` aller `podeste`. Darunter liegende Treppen im selben Treppenhaus mitnehmen |
+| Gaube versetzen | `abstand` der Gaube, ihre Fenster wandern mit. Innenwände, die an ihren Seiten oder ihrer Front enden, und `umriss` der Räume anpassen |
+| Garage oder Carport versetzen | `umriss`, `waende`, `stuetzen`. `hoehe_ok` so wählen, dass die Stufe zum Gelände und zur Haustür höchstens 0,6 m hat, sonst kommt man nicht hindurch |
 | Neue Variante | Ordner der alten kopieren, `name` und `notiz.md` anpassen |
 
 Außenwände liegen mit ihrer Achse eine halbe Wandstärke innerhalb des Umrisses.

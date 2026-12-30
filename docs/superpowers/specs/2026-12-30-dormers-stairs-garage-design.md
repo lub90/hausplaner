@@ -36,6 +36,8 @@ feel like a person 1.70 m tall, with believable proportions.
   including the jump at the cheeks.
 - Height lines are the border of the area with at least 1 m or 2 m, calculated from slope, knee wall and dormers, cut out at stairs.
 - Below 1 m clear height nobody walks on; between that and standing height the eyes go down.
+- The edge of a stairwell gets a railing, except at walls and where the stair arrives. Nobody falls more than 0.6 m into
+  a stairwell or from one flight to the other.
 
 ## View
 

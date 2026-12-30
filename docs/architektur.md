@@ -23,6 +23,8 @@ Start mit einem Projektordner: `npm start -- --projekt ../mein-projekt`
 - Node führt TypeScript direkt aus. Vite baut nur die Seite nach `dist/`, `npm start` erledigt das mit.
 - Der Server hält je Datei den letzten gültigen Stand. Nach jeder Änderung schickt er dem Browser eine Nachricht (Server-Sent Events), der Browser holt das ganze Modell neu und behält seinen Standort.
 - `kern/walk.ts` entscheidet, wo man stehen und gehen kann. Die Ansicht zeichnet nur.
+- Unter Dachschrägen bückt man sich, unter 1 m lichter Höhe geht es nicht weiter. Linien zeigen, wo 1 m und 2 m erreicht sind.
+- Man geht als Person von 1,70 m (Augen auf 1,58 m, 1,5 m/s). Der Blickwinkel richtet sich nach dem Fenster: 80 Grad in der Breite, in der Höhe 45 bis 75 Grad (`web/view.ts`).
 - Gelände im Haus und unter Terrassen wird beim Zeichnen genau am Umriss weggelassen, unter dem untersten Geschoss entsteht ein Sockel bis zum Boden.
 - Das Programm kann Bilder zeigen, die Bilder selbst gehören zum Projekt. Der Browser fordert sie über ihre `id` an, nie über einen Pfad. Ein geändertes Bild bekommt eine neue Adresse, alle anderen bleiben geladen.
 - Bedrohungen und Schutzregeln: `docs/threat-model/README.md`.

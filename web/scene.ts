@@ -1,7 +1,8 @@
 import * as THREE from 'three'
-import { slabs, stairRuns, wallFace, wallShapes } from '../kern/house.ts'
-import { along, bounds, distance, type Vec2, type Vec3 } from '../kern/plane.ts'
-import { roofFaces } from '../kern/roof.ts'
+import { heightLines } from '../kern/heights.ts'
+import { houseToWorld, landings, platforms, railings, slabs, stairRuns, wallFace, wallShapes } from '../kern/house.ts'
+import { along, bounds, contains, distance, middle, signedArea, type Vec2, type Vec3 } from '../kern/plane.ts'
+import { dormers, mainUnderside, roofFaces, roofUnderside } from '../kern/roof.ts'
 import type { House, Surroundings } from '../kern/schema.ts'
 import type { World } from '../kern/walk.ts'
 import { Looks, type Dressed } from './looks.ts'
@@ -28,6 +29,7 @@ const materials = {
   frame: plain(0x4a4f55),
   glass: plain(0xa9c9dc, { transparent: true, opacity: 0.25, roughness: 0.1, depthWrite: false }),
   terrace: plain(0xb9b2a6),
+  curb: plain(0x9b9a96, { side: THREE.DoubleSide }),
   stair: plain(0xa57c52),
   neighbour: plain(0xcfcac2),
   unknown: plain(0xcfcac2, { transparent: true, opacity: 0.45 }),
@@ -168,7 +170,7 @@ function boundary(world: World) {
   return group
 }
 
-function label(text: string): THREE.Sprite {
+function label(text: string, height = 0.6): THREE.Sprite {
   const canvas = document.createElement('canvas')
   const context = canvas.getContext('2d')!
   const font = '600 44px system-ui, sans-serif'
@@ -184,7 +186,7 @@ function label(text: string): THREE.Sprite {
   const map = new THREE.CanvasTexture(canvas)
   map.colorSpace = THREE.SRGBColorSpace
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map }))
-  sprite.scale.set((canvas.width / canvas.height) * 0.6, 0.6, 1)
+  sprite.scale.set((canvas.width / canvas.height) * height, height, 1)
   return sprite
 }
 
@@ -235,7 +237,7 @@ function walls(house: House) {
 
     for (const o of openings) {
       if (o.art === 'durchgang') continue
-      const bar = 0.06
+      const bar = 0.04
       const add = (x: number, y: number, width: number, height: number, depth: number, material: THREE.Material) => {
         const piece = mesh(new THREE.BoxGeometry(width, height, depth), material)
         piece.position.set(o.abstand + x, o.bruestung + y, 0)
@@ -271,29 +273,149 @@ function stairs(house: House) {
     }
     group.add(line)
   }
+  for (const { outline, height } of landings(house)) group.add(block(outline, height - 0.2, height, materials.stair))
   return group
+}
+
+/** Sloping plate over an outline, with straight sides along the edge and around holes. */
+function plate(outline: Vec2[], holes: Vec2[][], under: (p: Vec2) => number, thickness: number) {
+  const vector = ([x, y]: Vec2) => new THREE.Vector2(x, y)
+  const rings = [outline, ...holes]
+  const points = rings.flat()
+  const lower = points.map((p) => toView([...p, under(p)]))
+  const upper = points.map((p) => toView([...p, under(p) + thickness]))
+  const bottom: THREE.Vector3[] = []
+  const rest: THREE.Vector3[] = []
+  for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(outline.map(vector), holes.map((h) => h.map(vector))) as [number, number, number][]) {
+    const turns = signedArea([points[i]!, points[j]!, points[k]!]) > 0
+    const [q, r] = turns ? [j, k] : [k, j]
+    rest.push(upper[i]!, upper[q]!, upper[r]!)
+    bottom.push(lower[i]!, lower[r]!, lower[q]!)
+  }
+  let first = 0
+  rings.forEach((ring, index) => {
+    // Sides look away from the plate: outwards at the edge, inwards at holes.
+    const forward = signedArea(ring) > 0 === (index === 0)
+    ring.forEach((_, i) => {
+      const next = (i + 1) % ring.length
+      const [p, q] = (forward ? [i, next] : [next, i]).map((n) => first + n) as [number, number]
+      rest.push(lower[p]!, lower[q]!, upper[q]!, lower[p]!, upper[q]!, upper[p]!)
+    })
+    first += ring.length
+  })
+  return [[bottom, materials.wall], [rest, materials.roof]].map(([triangles, material]) => {
+    const geometry = new THREE.BufferGeometry().setFromPoints(triangles as THREE.Vector3[])
+    geometry.computeVertexNormals()
+    return mesh(geometry, material as THREE.Material)
+  })
 }
 
 function roof(house: House) {
   const group = new THREE.Group()
-  if (!house.dach) return group
-  const thickness = house.dach.dicke / Math.cos((house.dach.form === 'flachdach' ? 0 : house.dach.neigung) * (Math.PI / 180))
+  const under = mainUnderside(house)
+  if (!house.dach || !under) return group
+  const { dicke, form, neigung } = house.dach
+  const thickness = dicke / Math.cos((form === 'flachdach' ? 0 : neigung) * (Math.PI / 180))
+  const raised = dormers(house)
   for (const face of roofFaces(house)) {
-    const lower = face.map(toView)
-    const upper = face.map(([x, y, z]) => toView([x, y, z + thickness]))
-    const triangles: THREE.Vector3[] = []
-    for (let i = 1; i < face.length - 1; i++) {
-      triangles.push(upper[0]!, upper[i]!, upper[i + 1]!, lower[0]!, lower[i + 1]!, lower[i]!)
-    }
-    lower.forEach((a, i) => {
-      const next = (i + 1) % lower.length
-      triangles.push(a, lower[next]!, upper[next]!, a, upper[next]!, upper[i]!)
-    })
-    const geometry = new THREE.BufferGeometry().setFromPoints(triangles)
-    geometry.computeVertexNormals()
-    group.add(mesh(geometry, materials.roof))
+    const outline = face.map(([x, y]): Vec2 => [x, y])
+    const holes = raised.map((d) => d.outline).filter((hole) => contains(outline, along(hole[0]!, hole[2]!, 0.5)))
+    group.add(...plate(outline, holes, under, thickness))
+  }
+  for (const d of raised) {
+    const eave = 0.15
+    const cover = [d.at(d.from - eave, d.front - eave), d.at(d.to + eave, d.front - eave), d.at(d.to + eave, d.back), d.at(d.from - eave, d.back)]
+    group.add(...plate(cover, [], () => d.ceiling, dicke))
   }
   return group
+}
+
+const LINES = [
+  { height: 1, color: 0xe06c00 },
+  { height: 2, color: 0x1565c0 },
+]
+
+/** Where the clear height under the roof reaches 1 m and 2 m: on the floor and on the slope. */
+function heightMarks(house: House) {
+  const group = new THREE.Group()
+  const { hoehe_ok: floor, umriss } = house.geschosse.at(-1)!
+  const centre = middle(umriss)
+  const under = roofUnderside(house)
+  for (const { height, color } of LINES) {
+    const material = new THREE.MeshBasicMaterial({ color })
+    for (const [a, b] of heightLines(house, height)) {
+      const length = distance(a, b)
+      const mark = (z: number) => {
+        const line = alongLine(a, b, z)
+        const strip = mesh(new THREE.BoxGeometry(length + 0.04, 0.012, 0.04), material, false)
+        strip.position.x = length / 2
+        line.add(strip)
+        group.add(line)
+      }
+      mark(floor + 0.004 + 0.002 * height)
+      const half = along(a, b, 0.5)
+      if (Math.abs(under!(half) - floor - height) < 0.01) mark(floor + height)
+      // One label for each longer piece.
+      if (length < 1) continue
+      const sprite = label(texts.clearHeight(height), 0.13)
+      // A little towards the middle of the house, or a wall on the line hides it.
+      const aside: Vec2 = [((a[1] - b[1]) / length) * 0.25, ((b[0] - a[0]) / length) * 0.25]
+      const [p, q] = [1, -1].map((side): Vec2 => [half[0] + side * aside[0], half[1] + side * aside[1]]) as [Vec2, Vec2]
+      sprite.position.copy(toView([...(distance(p, centre) < distance(q, centre) ? p : q), floor + 0.14]))
+      group.add(sprite)
+    }
+  }
+  return group
+}
+
+function guards(house: House) {
+  const group = new THREE.Group()
+  const [HEIGHT, BAR, GAP] = [0.9, 0.02, 0.12]
+  for (const rail of railings(house)) {
+    const line = alongLine(rail.from, rail.to, rail.height)
+    const length = distance(rail.from, rail.to)
+    const bars = Math.max(1, Math.ceil(length / GAP))
+    const add = (x: number, y: number, width: number, height: number, depth: number, material: THREE.Material) => {
+      const piece = mesh(new THREE.BoxGeometry(width, height, depth), material)
+      piece.position.set(x, y, 0)
+      line.add(piece)
+    }
+    add(length / 2, HEIGHT, length, 0.04, 0.05, materials.stair)
+    for (let i = 0; i <= bars; i++) add((length * i) / bars, HEIGHT / 2, BAR, HEIGHT, BAR, materials.frame)
+    group.add(line)
+  }
+  return group
+}
+
+function outbuildings(house: House) {
+  const group = new THREE.Group()
+  for (const { umriss, hoehe_ok, hoehe, dachstaerke, stuetzen } of house.aussen.nebengebaeude) {
+    const under = hoehe_ok + hoehe
+    group.add(block(umriss, under, under + dachstaerke, materials.slab))
+    for (const { ort, breite } of stuetzen) {
+      const post = mesh(new THREE.BoxGeometry(breite, hoehe, breite), materials.stair)
+      post.position.copy(toView([...ort, hoehe_ok + hoehe / 2]))
+      group.add(post)
+    }
+  }
+  return group
+}
+
+/** Closes the sides where the ground around a paved place is higher than its floor. */
+function curb(world: World, { lage }: House, outline: Vec2[], floor: number) {
+  const points = outlinePoints(outline)
+  const ground = points.map((p) => world.terrain(houseToWorld(lage, p)) - lage.ok_eg_nn)
+  const triangles = points.flatMap((a, i) => {
+    const next = (i + 1) % points.length
+    const [high, nextHigh] = [ground[i]!, ground[next]!].map((z) => Math.max(z, floor)) as [number, number]
+    if (high === floor && nextHigh === floor) return []
+    const b = points[next]!
+    const [p, q, r, s] = [toView([...a, floor]), toView([...b, floor]), toView([...b, nextHigh]), toView([...a, high])]
+    return [p, q, r, p, r, s]
+  })
+  const geometry = new THREE.BufferGeometry().setFromPoints(triangles)
+  geometry.computeVertexNormals()
+  return mesh(geometry, materials.curb, false)
 }
 
 function houseGroup(world: World, house: House) {
@@ -313,18 +435,21 @@ function houseGroup(world: World, house: House) {
     const ground = lowestGround(world.pits[0]!.outline)
     if (ground < slab.bottom) group.add(block(slab.outline, ground, slab.bottom, materials.plinth))
   })
-  house.aussen.terrassen.forEach((terrace, i) => {
+  platforms(house).forEach((terrace, i) => {
     const bottom = Math.min(lowestGround(world.pits[floors.length + i]!.outline), terrace.hoehe_ok - 0.2)
-    group.add(block(terrace.umriss, bottom, terrace.hoehe_ok, materials.terrace))
+    group.add(block(terrace.umriss, bottom, terrace.hoehe_ok, materials.terrace), curb(world, house, terrace.umriss, terrace.hoehe_ok))
   })
-  group.add(walls(house), stairs(house), roof(house))
-  return group
+  const heights = heightMarks(house)
+  group.add(walls(house), stairs(house), guards(house), roof(house), outbuildings(house), heights)
+  return { group, heights }
 }
 
 /** `distance` has to follow the viewer. */
 export interface Drawing {
   group: THREE.Group
   distance: THREE.Group | null
+  /** Lines of clear height; can be hidden. */
+  heights: THREE.Group | null
 }
 
 export function buildScene(world: World, surroundings: Surroundings | null, looks: Looks): Drawing {
@@ -333,8 +458,9 @@ export function buildScene(world: World, surroundings: Surroundings | null, look
   const distance = surroundings && sky(surroundings, looks)
   if (surroundings) group.add(fences(world, surroundings, looks), trees(world, surroundings))
   if (distance) group.add(distance)
-  if (world.house) group.add(houseGroup(world, world.house))
-  return { group, distance }
+  const house = world.house && houseGroup(world, world.house)
+  if (house) group.add(house.group)
+  return { group, distance, heights: house?.heights ?? null }
 }
 
 /** Frees the graphics memory of a scene that is no longer shown. */

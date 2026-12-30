@@ -8,15 +8,16 @@ import { Controls, stride } from './controls.ts'
 import { Looks, TextureStore } from './looks.ts'
 import { buildScene, disposeScene, toView, type Drawing } from './scene.ts'
 import { texts } from './texts.ts'
-
-const EYES = 1.65
+import { EYES, HAIR, verticalAngle } from './view.ts'
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const canvas = byId<HTMLCanvasElement>('view')
 const variantList = byId<HTMLSelectElement>('variant')
+const heights = byId<HTMLInputElement>('heights')
 const entrance = byId<HTMLButtonElement>('entrance')
 
 byId('variant-label').textContent = texts.variant
+byId('heights-label').textContent = texts.heights
 byId('help').textContent = texts.help
 byId('place').textContent = texts.loading
 entrance.textContent = texts.entrance
@@ -34,7 +35,7 @@ let eyes = 0
 
 const renderer = createRenderer()
 const scene = new THREE.Scene()
-const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 600)
+const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 600)
 camera.rotation.order = 'YXZ'
 const sun = new THREE.DirectionalLight(0xfff3df, 2.6)
 const controls = new Controls(canvas)
@@ -59,6 +60,7 @@ function setUp(view: THREE.WebGLRenderer) {
   const resize = () => {
     view.setSize(innerWidth, innerHeight, false)
     camera.aspect = innerWidth / innerHeight
+    camera.fov = verticalAngle(camera.aspect)
     camera.updateProjectionMatrix()
   }
   addEventListener('resize', resize)
@@ -120,6 +122,7 @@ function draw(plot: Plot) {
     disposeScene(shown.group)
   }
   shown = next
+  showHeights()
   scene.add(next.group)
   // Distant ground fades into the sky.
   const haze = new THREE.Color(surroundings?.himmel?.unten ?? 0xbcd3e6)
@@ -128,6 +131,12 @@ function draw(plot: Plot) {
   placeSun(world)
   if (at) at = world.settle(at)
   else goToEntrance()
+}
+
+/** Only houses with a sloping roof have such lines. */
+function showHeights() {
+  byId('heights-box').hidden = !shown?.heights?.children.length
+  if (shown?.heights) shown.heights.visible = heights.checked
 }
 
 function note(kind: 'error' | 'warning', title: string, lines: string[] = []) {
@@ -181,7 +190,8 @@ function frame(now: number) {
   if (world && at) {
     const by = stride(controls.pressed, controls.heading, controls.run, seconds)
     if (by[0] || by[1]) at = world.move(at, by)
-    const goal = at.feet + EYES
+    // Under a slope one bends down.
+    const goal = Math.min(at.feet + EYES, world.ceiling(at) - HAIR)
     eyes += (goal - eyes) * Math.min(1, seconds * 12)
     camera.position.copy(toView([at.x, at.y, eyes]))
     camera.rotation.set((controls.pitch * Math.PI) / 180, ((controls.heading - 90) * Math.PI) / 180, 0)
@@ -194,6 +204,10 @@ function frame(now: number) {
 variantList.addEventListener('change', () => {
   chosen = variantList.value
   show()
+  canvas.focus()
+})
+heights.addEventListener('change', () => {
+  showHeights()
   canvas.focus()
 })
 entrance.addEventListener('click', () => {
