@@ -21,13 +21,16 @@ float. Before the light is calculated an even light shows, in which two white wa
   away from every edge and piece of furniture nothing changes.
 - **Independent of the light.** The map depends on the house alone. It is calculated in the background once for each state of
   the house, and stays when date, time or sky change. The lamps of #20 can use it too.
-- **Order.** The even preview shows first, as today. The shadows are added as soon as they are there, also to the preview; the
-  light rounds go on as before. While shadows are missing the picture looks as it does today. A failure of the shadows leaves
-  the light alone, and the page says so.
-- **Distance of the points.** 5 cm or 10 cm: measured in the example house first. 5 cm only if the shadows take no more than
-  30 s on the development laptop. Very large houses get a coarser grid, with a limit like that of the light map.
+- **Order.** After a change of the house: the even preview, the first round of light, the shadows, the other rounds. So a
+  picture with light from the windows comes first. While shadows are missing the picture looks as it did before. When only date,
+  time or sky change, the shadows stay, also in the preview. A failure of the shadows leaves the light alone, and the page says so.
+- **Distance of the points.** 5 cm. In the example house (1.3 million points) the shadows took about 15 s on the development
+  laptop, below the limit of 30 s set for it; laying out the points holds up the page for less than a second. Above 2,000,000
+  points the grid gets coarser.
 - **Noise.** The blotches in dark rooms are smoothed over a wider area within each surface. Edges of light stay: points that
   differ strongly are not mixed, and nothing is mixed across surfaces.
+- **Seams below the roof.** In the sun, bright dots showed along the joint of wall and roof slope. Every part of the house now
+  casts its shadow from both sides, which closes the joint.
 
 ## Decided by the owner
 
