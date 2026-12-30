@@ -235,3 +235,20 @@ it('the check command prints unclear results and warnings, and no control charac
   expect(stdout).toMatch(/^Hinweis +trick .*Baum eingehalten steil \[2J  ?Ende/m)
   expect(stdout).not.toMatch(/[\u001b\u202e]/)
 })
+
+it('the check command prints the areas with the share of the project, and why they are unclear', () => {
+  const house: any = testHouse()
+  const outline = [[0.3, 0.3], [9.7, 0.3], [9.7, 7.7], [0.3, 7.7]]
+  for (const g of house.geschosse) g.raeume = [{ id: `raum-${g.id}`, name: 'Raum', umriss: outline }]
+  house.aussen = { terrassen: [{ id: 't', name: 'T', umriss: [[0, -4], [4, -4], [4, 0], [0, 0]], hoehe_ok: 0 }] }
+  const run = () => spawnSync(process.execPath, [join(import.meta.dirname, 'check.ts'), '--projekt', root], { encoding: 'utf8' }).stdout
+  write('varianten/a/haus.json', house)
+  // 65.56 + 52.5628 m² and the 16 m² terrace, at first by a quarter, then by half.
+  expect(run()).toMatch(/^Wohnfläche 122,12 m², Fläche aller Räume 131,12 m², Grundfläche des Hauses 80,00 m²$/m)
+  write('projekt.json', project({ terrassen_anteil: 0.5 }))
+  expect(run()).toMatch(/^Wohnfläche 126,12 m²/m)
+  write('varianten/a/haus.json', { ...house, dach: null })
+  expect(run()).toMatch(/^Wohnfläche unklar, Fläche aller Räume 131,12 m².*\nunklar +Raum: Ohne Dach/m)
+  write('projekt.json', project({ terrassen_anteil: 0.6 }))
+  expect(run()).toMatch(/terrassen_anteil/)
+})

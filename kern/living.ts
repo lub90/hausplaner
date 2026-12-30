@@ -1,0 +1,144 @@
+import { areaInside, areaOutside, areaWithout, unionArea } from './area.ts'
+import { storeyAbove, wallShapes } from './house.ts'
+import { along, signedArea, strip, type Vec2 } from './plane.ts'
+import { roofZone } from './roof.ts'
+import type { House, Storey } from './schema.ts'
+import { format, texts } from './texts.ts'
+
+// Floor and living area as in the Wohnflächenverordnung (docs/projektformat.md).
+
+const labels = texts.areas
+/** Rounding and slips up to a page of paper. */
+const SLIP = 0.05
+/** Parts of a storey without a room that are worth a note. */
+const LEFT_OVER = 0.5
+const SHARES = { voll: 1, halb: 0.5, keine: 0 } as const
+
+export interface RoomArea {
+  id: string
+  name: string
+  floor: number
+  /** Null: unclear. */
+  living: number | null
+  /** How much of the room counts at full height. */
+  share: number
+  reason: string | null
+}
+
+export interface StoreyAreas {
+  id: string
+  name: string
+  rooms: RoomArea[]
+  floor: number | null
+  living: number | null
+  /** Why something is unclear. */
+  reasons: string[]
+  notes: string[]
+}
+
+export interface HouseAreas {
+  storeys: StoreyAreas[]
+  terraces: { id: string; name: string; area: number; living: number }[]
+  /** Seen from above, all storeys united. */
+  footprint: number
+  floor: number | null
+  living: number | null
+  reasons: string[]
+}
+
+const sum = (values: (number | null)[]) => values.reduce((all, v) => (all === null || v === null ? null : all + v), 0 as number | null)
+
+/** Where the clear height is at least `height`: everywhere, nowhere or inside an outline; null when unknown. */
+function zone(house: House, storey: Storey, height: number): 'all' | 'none' | Vec2[] | null {
+  const above = storeyAbove(house, storey)
+  if (above) return above.hoehe_ok - above.deckenstaerke - storey.hoehe_ok >= height - 1e-9 ? 'all' : 'none'
+  return roofZone(house, storey.hoehe_ok + height)
+}
+
+function storeyAreas(house: House, storey: Storey): StoreyAreas {
+  const walls = wallShapes(house)
+    .filter((w) => w.storey === storey)
+    .map(({ wall, length, before, after }) => strip(along(wall.von, wall.bis, -before / length), along(wall.von, wall.bis, 1 + after / length), wall.staerke))
+  const stairs = [...storey.treppen, ...house.geschosse.flatMap((g) => g.treppen.filter((t) => t.nach === storey.id))]
+    .filter((t) => t.steigungen > 3)
+    .map((t) => strip(t.von, t.bis, t.breite))
+  const cuts = [...walls, ...stairs]
+  const [high, half] = [zone(house, storey, 2), zone(house, storey, 1)]
+
+  const rooms = storey.raeume.map((room): RoomArea => {
+    const within = (where: 'all' | 'none' | Vec2[]) => (where === 'none' ? 0 : areaWithout(room.umriss, cuts, where === 'all' ? undefined : where))
+    const share = SHARES[room.wohnflaeche]
+    const base = { id: room.id, name: room.name, floor: within('all'), share }
+    if (share === 0) return { ...base, living: 0, reason: null }
+    if (high === null || half === null) return { ...base, living: null, reason: labels.noRoof(room.name) }
+    return { ...base, living: share * ((within(high) + within(half)) / 2), reason: null }
+  })
+
+  const outlines = storey.raeume.map((r) => r.umriss)
+  const drawn = outlines.reduce((all, o) => all + Math.abs(signedArea(o)), 0)
+  const wrong = [
+    ...(rooms.length ? [] : [labels.noRooms(storey.name)]),
+    ...(drawn - unionArea(outlines) > SLIP ? [labels.overlap(storey.name)] : []),
+    ...(outlines.length && areaOutside(outlines, storey.umriss) > SLIP ? [labels.outside(storey.name)] : []),
+  ]
+  const left = Math.abs(signedArea(storey.umriss)) - areaInside([...outlines, ...cuts], storey.umriss)
+  return {
+    id: storey.id,
+    name: storey.name,
+    rooms,
+    floor: wrong.length ? null : sum(rooms.map((r) => r.floor)),
+    living: wrong.length ? null : sum(rooms.map((r) => r.living)),
+    reasons: [...wrong, ...rooms.flatMap((r) => r.reason ?? [])],
+    notes: rooms.length && left > LEFT_OVER ? [labels.left(storey.name, format(left))] : [],
+  }
+}
+
+/** All areas of a house. `terraceShare`: how much of a terrace counts as living area. */
+export function livingAreas(house: House, terraceShare: number): HouseAreas {
+  const storeys = house.geschosse.map((storey) => storeyAreas(house, storey))
+  const terraces = house.aussen.terrassen.map(({ id, name, umriss, wohnflaeche }) => {
+    const area = Math.abs(signedArea(umriss))
+    return { id, name, area, living: wohnflaeche ? area * terraceShare : 0 }
+  })
+  return {
+    storeys,
+    terraces,
+    footprint: unionArea(house.geschosse.map((g) => g.umriss)),
+    floor: sum(storeys.map((s) => s.floor)),
+    living: sum([...storeys.map((s) => s.living), ...terraces.map((t) => t.living)]),
+    reasons: storeys.flatMap((s) => s.reasons),
+  }
+}
+
+export const areaText = (value: number | null) => (value === null ? texts.outcomes.unklar : `${format(value)} m²`)
+
+export interface AreaChange {
+  title: string
+  before: string
+  after: string
+}
+
+/** Areas that differ between two houses. */
+export function compareAreas(before: HouseAreas, after: HouseAreas): AreaChange[] {
+  const lines = (all: HouseAreas) => {
+    const result = new Map<string, { title: string; text: string }>()
+    const add = (key: string, name: string, floor: number | null, living: number | null) => {
+      result.set(`${key}/living`, { title: `${labels.living} ${name}`, text: areaText(living) })
+      result.set(`${key}/floor`, { title: `${labels.floor} ${name}`, text: areaText(floor) })
+    }
+    result.set('footprint', { title: labels.footprint, text: areaText(all.footprint) })
+    add('house', labels.house, all.floor, all.living)
+    for (const s of all.storeys) {
+      add(`storey/${s.id}`, s.name, s.floor, s.living)
+      for (const r of s.rooms) add(`room/${r.id}`, `${r.name} (${r.id})`, r.floor, r.living)
+    }
+    for (const t of all.terraces) add(`terrace/${t.id}`, `${t.name} (${t.id})`, t.area, t.living)
+    return result
+  }
+  const [was, now] = [lines(before), lines(after)]
+  return [...new Set([...now.keys(), ...was.keys()])].flatMap((key) => {
+    const [a, b] = [was.get(key), now.get(key)]
+    if (a?.text === b?.text) return []
+    return [{ title: (b ?? a)!.title, before: a?.text ?? labels.added, after: b?.text ?? labels.removed }]
+  })
+}

@@ -11,6 +11,7 @@ import { Controls, stride } from './controls.ts'
 import { button, byId } from './dom.ts'
 import { Panels } from './panels.ts'
 import { pointsPanel, talksPanel } from './points.ts'
+import { areasPanel } from './areas.ts'
 import { rulesPanel } from './rules.ts'
 import { buildScene, disposeScene, toView } from './scene.ts'
 import { statesPanel, type ViewedState } from './states.ts'
@@ -191,6 +192,7 @@ const places = {
   reload: load,
 }
 panels.add(comparePanel({ state: () => state, variant: () => chosen, view, viewed: () => viewed }))
+panels.add(areasPanel({ state: () => state, world: () => world }))
 panels.add(rulesPanel({ state: () => state, world: () => world }))
 panels.add(pointsPanel(places))
 panels.add(talksPanel(places))

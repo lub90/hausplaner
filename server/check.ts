@@ -1,5 +1,6 @@
 import { hints, stairFeet } from '../kern/hints.ts'
 import { houseToWorld } from '../kern/house.ts'
+import { areaText, livingAreas } from '../kern/living.ts'
 import { checkState } from '../kern/rules.ts'
 import { format } from '../kern/texts.ts'
 import { createWorld } from '../kern/walk.ts'
@@ -21,6 +22,10 @@ try {
   for (const { id, house } of variants) {
     if (!house) continue
     print(texts.ok(id))
+    const areas = livingAreas(house, store.state.terraceShare)
+    print(texts.areas(areaText(areas.living), areaText(areas.floor), areaText(areas.footprint)))
+    for (const reason of areas.reasons) print(texts.unclear(reason))
+    for (const note of areas.storeys.flatMap((s) => s.notes)) print(texts.hint(note))
     if (!plot) continue
     const world = createWorld(plot, house)
     const ground = house.geschosse[0]!.umriss.map((p) => world.terrain(houseToWorld(house.lage, p)))
