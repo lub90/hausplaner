@@ -59,6 +59,12 @@ describe.concurrent('command', () => {
     kit.write('projekt.json', '{')
     expect((await stand(kit, 'liste')).output).toMatch(/projekt\.json/)
   })
+  it('explains its tasks over several lines', async ({ kit }) => {
+    const { status, output } = await stand(kit)
+    expect(status).toBe(1)
+    expect(output.trim().split('\n').length).toBeGreaterThan(2)
+    expect(output).toMatch(/speichern[^]*wiederherstellen/)
+  })
   it.for([[], ['löschen'], ['wiederherstellen'], ['liste', '--foo'], ['liste', '--variante', 'x']])('refuses %j', async (args, { kit }) => {
     expect((await stand(kit, ...args)).status).toBe(1)
   })
