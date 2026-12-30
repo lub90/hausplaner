@@ -21,7 +21,8 @@ const STEEPEST = 85
 const BEFORE = [11, 13, 9, 7, 5, 3.5]
 /** From a corner of a room towards its middle. */
 const FROM_CORNER = [0.6, 0.9, 1.3, 1.8, 2.4]
-const EYES = 1.65
+/** As on the page (web/view.ts). */
+const EYES = 1.58
 /** Clear height needed to stand; walking also leads under lower slopes, where the eyes would be above the roof. */
 const HEADROOM = 1.8
 const FLOOR_GAP = 0.35

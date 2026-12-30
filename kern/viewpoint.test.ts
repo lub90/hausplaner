@@ -102,7 +102,7 @@ describe('the house from outside', () => {
     const w = world((_, p) => (p.nachbargebaeude = []))
     const pose = poseFor(w, read('aussen=sued'))!
     // Ridge: 4 m knee wall edge + 4 m × tan 30° + roof 0.3 / cos 30° over a floor at 100 m; the ground lies at 99.7 m.
-    const up = (height: number, y: number) => (Math.atan2(height - pose.feet - 1.65, y - pose.y) * 180) / Math.PI
+    const up = (height: number, y: number) => (Math.atan2(height - pose.feet - 1.58, y - pose.y) * 180) / Math.PI
     expect(pose.pitch).toBeCloseTo((up(99.7, 0) + up(104 + (4 + 0.6) / Math.sqrt(3), 4)) / 2, 5)
   })
 
@@ -127,7 +127,7 @@ describe('the house from outside', () => {
       p.nachbargebaeude = []
     })
     const pose = poseFor(w, read('aussen=sued'))!
-    const up = (height: number, y: number) => (Math.atan2(height - pose.feet - 1.65, y - pose.y) * 180) / Math.PI
+    const up = (height: number, y: number) => (Math.atan2(height - pose.feet - 1.58, y - pose.y) * 180) / Math.PI
     // Upper floor at 103 m, open walls 2.5 m high.
     expect(pose.pitch).toBeCloseTo((up(99.7, 0) + up(103 + OPEN_WALL_HEIGHT, 4)) / 2, 5)
   })

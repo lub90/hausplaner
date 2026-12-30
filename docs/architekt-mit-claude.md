@@ -24,9 +24,9 @@ npm run bild -- --projekt <Projektordner> --ansicht 'aussen=suedwest' --ansicht 
 - Orte: `aussen` (nord, nordost, ost, suedost, sued, suedwest, west, nordwest), `bauteil` (Raum, Fenster, Möbel, …), `geschoss` mit `punkt=x,y` in Hauskoordinaten, oder nur `punkt=x,y` auf dem Grundstück. Dazu `blick` (0 Norden, 90 Osten, 180 Süden, 270 Westen) und `neigung` in Grad. Genau ein Ort je Ansicht.
 - Hat eine id andere Zeichen als oben erlaubt, `geschoss` mit `punkt` nehmen.
 - `--variante <Ordner>` für eine andere Variante. Für einen Vergleich beide mit denselben Ansichten aufnehmen.
-- Verdeckt ein Baum das Haus, eine andere Seite oder `punkt` nehmen.
+- Verdeckt ein Baum oder die Garage das Haus, eine andere Seite oder `punkt` nehmen.
 - Der Befehl nennt die Dateien. Alle ansehen, bevor du urteilst. Steht dort, dass das Licht noch nicht fertig ist, nichts über Helligkeit sagen.
-- Die Bilder zeigen heute 12 Uhr bei Sonne. Türblätter und Dachfenster fehlen im Modell, Nachbarn und Bäume sind vereinfacht. Das nicht dem Entwurf anlasten.
+- Die Bilder zeigen heute 12 Uhr bei Sonne. Türblätter fehlen im Modell, Nachbarn und Bäume sind vereinfacht. Blaue Linien unter Dachschrägen zeigen lichte Höhen, sie gehören nicht zum Haus. Das nicht dem Entwurf anlasten.
 - Bilder, die du ansiehst, gehen an den Anbieter von Claude, auch Umgebungsfotos, die darin zu sehen sind. Das vor den ersten Bildern eines Projekts einmal sagen.
 - Am Ende des Gesprächs den genannten temporären Ordner mit den Bildern löschen, außer der Nutzer will sie behalten.
 - Bilder echter Projekte nie in dieses Repository legen, auch nicht in eine andere Kopie davon. Der Befehl braucht Edge, Chrome oder Chromium.
