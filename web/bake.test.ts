@@ -1,0 +1,150 @@
+import * as THREE from 'three'
+import { describe, expect, it } from 'vitest'
+import type { Sky } from '../kern/sky.ts'
+import { Bake, finish, type Outside } from './bake.ts'
+import { chartsOf, type Charts } from './charts.ts'
+
+const material = (albedo = 0) => new THREE.MeshStandardMaterial({ color: new THREE.Color(albedo, albedo, albedo) })
+const glass = Object.assign(material(), { transparent: true })
+/** A box between two corners; x east, y up. */
+function box([x0, y0, z0]: number[], [x1, y1, z1]: number[], mat = material()) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(x1! - x0!, y1! - y0!, z1! - z0!), mat)
+  mesh.position.set((x0! + x1!) / 2, (y0! + y1!) / 2, (z0! + z1!) / 2)
+  return mesh
+}
+const group = (...meshes: THREE.Object3D[]) => {
+  const g = new THREE.Group().add(...meshes)
+  g.updateMatrixWorld(true)
+  return g
+}
+/** Without colours, equally bright in all directions unless told otherwise. */
+const outside = (change: Partial<Outside> = {}, sky: Partial<Sky> = {}): Outside => ({
+  sky: { kind: 'bewoelkt', sun: null, horizontal: Math.PI, luminance: () => 1, ...sky },
+  skyColour: [1, 1, 1], sunColour: [1, 1, 1], ground: 0, pits: [], ...change,
+})
+function bake(charts: Charts, light: Outside, rounds: number[] = [2048]) {
+  const task = new Bake(charts, light)
+  const all = [0, charts.texels] as const
+  const sun = task.sun(...all)
+  const solid = task.solid(...all)
+  let map = finish(charts, new Float32Array(charts.texels * 3), sun, light, solid)
+  rounds.forEach((rays, i) => {
+    map = finish(charts, task.gather(map.source, solid, ...all, rays, i), sun, light, solid)
+  })
+  /** Value at a point of a surface. */
+  const at = (point: number[], normal: number[], part: 'diffuse' | 'source' = 'diffuse') => {
+    const chart = charts.charts.find((c) => c.normal.every((v, i) => Math.abs(v - normal[i]!) < 1e-6) && Math.abs(c.normal.reduce((s, v, i) => s + v * (point[i]! - c.origin[i]!), 0)) < 1e-3)!
+    const place = (axis: readonly number[], size: number, n: number) => Math.round((axis.reduce((s, v, i) => s + v * (point[i]! - chart.origin[i]!), 0) / size) * (n - 1))
+    return map[part][(chart.first + place(chart.v, chart.height, chart.rows) * chart.columns + place(chart.u, chart.width, chart.columns)) * 3]!
+  }
+  return { map, at }
+}
+const UP = [0, 1, 0]
+
+/** A room 4 × 4 × 3 m inside, walls 0.2 m; the south side (z = 4) has an opening x 1 to 3, y 1 to 2. */
+const room = (albedo = 0, open = true) => {
+  const m = material(albedo)
+  return [
+    box([-0.2, -0.2, -0.2], [4.2, 0, 4.2], m), box([-0.2, 3, -0.2], [4.2, 3.2, 4.2], m),
+    box([-0.2, 0, -0.2], [0, 3, 4.2], m), box([4, 0, -0.2], [4.2, 3, 4.2], m), box([0, 0, -0.2], [4, 3, 0], m),
+    ...(open
+      ? [box([0, 0, 4], [4, 1, 4.2], m), box([0, 2, 4], [4, 3, 4.2], m), box([0, 1, 4], [1, 2, 4.2], m), box([3, 1, 4], [4, 2, 4.2], m)]
+      : [box([0, 0, 4], [4, 3, 4.2], m)]),
+  ]
+}
+/** Share of the hemisphere's light that reaches a level point from an upright rectangle: the known form factor.
+ *  The rectangle stands `d` away, reaches from the point's level to height h and w to one side. */
+const factor = (d: number, w: number, h: number) => {
+  const [x, y] = [h / d, w / d]
+  return (Math.atan(y) - (1 / Math.sqrt(1 + x * x)) * Math.atan(y / Math.sqrt(1 + x * x))) / (2 * Math.PI)
+}
+
+describe('light', () => {
+  it('is that of the whole sky on open ground', () => {
+    const { at } = bake(chartsOf(group(box([0, -1, 0], [2, 0, 2])), 0.5), outside())
+    expect(at([1, 0, 1], UP)).toBeCloseTo(Math.PI, 5)
+    // A wall sees half the sky; the ground beyond is black here.
+    expect(at([2, -0.5, 1], [1, 0, 0])).toBeCloseTo(Math.PI / 2, 2)
+  })
+  it('does not exist in a closed room, whatever the sun does', () => {
+    const light = outside({}, { sun: { direction: [0, -0.8, 0.6], illuminance: 80 } })
+    const { map } = bake(chartsOf(group(...room(0.9, false)), 0.25), light, [64, 64, 64])
+    const charts = chartsOf(group(...room(0.9, false)), 0.25)
+    const inner = charts.charts.filter((c) => {
+      const p = c.origin.map((v, i) => v + (c.u[i]! * c.width + c.v[i]! * c.height) / 2)
+      return p.every((v, i) => v > -0.01 && v < [4.01, 3.01, 4.01][i]!)
+    })
+    expect(inner.length).toBeGreaterThanOrEqual(6)
+    for (const c of inner) for (let i = c.first * 3; i < (c.first + c.columns * c.rows) * 3; i++) expect(map.source[i]).toBe(0)
+  })
+  it('that comes through an opening agrees with the known form factor', () => {
+    const { at } = bake(chartsOf(group(...room()), 0.5), outside())
+    // From the middle of the floor the wall's outer edge, 2.2 m away, limits the view at the top and the sides. The inner edge
+    // of the sill, 1 m high and 2 m away, hides everything below 1.1 m there.
+    expect(at([2, 0, 2], UP) / Math.PI).toBeCloseTo(2 * (factor(2.2, 1, 2) - factor(2.2, 1, 1.1)), 3)
+  })
+  it('passes glass at 80 %', () => {
+    const open = bake(chartsOf(group(...room()), 0.5), outside(), [512]).at([2, 0, 2], UP)
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(2, 1), glass)
+    pane.position.set(2, 1.5, 4.1)
+    const closed = bake(chartsOf(group(...room(), pane), 0.5), outside(), [512]).at([2, 0, 2], UP)
+    expect(closed / open).toBeCloseTo(0.8, 5)
+  })
+  it('bounces: white surfaces under a white sky all end up as bright as the sky', () => {
+    // A trench with white sides; the ground beyond is as bright as the sky.
+    const trench = group(box([0, -0.2, 0], [2, 0, 2], material(1)), box([-0.2, 0, 0], [0, 2, 2], material(1)), box([2, 0, 0], [2.2, 2, 2], material(1)))
+    const beyond = outside({ ground: 1 })
+    const { at } = bake(chartsOf(trench, 0.5), beyond, Array(20).fill(128))
+    expect(at([1, 0, 1], UP)).toBeCloseTo(Math.PI, 2)
+    expect(at([0, 1, 1], [1, 0, 0])).toBeCloseTo(Math.PI, 2)
+    const grey = bake(chartsOf(group(...room(0.5)), 0.5), outside({ ground: 1 }), Array(8).fill(256)).at([2, 0, 0.5], UP)
+    const black = bake(chartsOf(group(...room(0)), 0.5), outside({ ground: 1 }), [256]).at([2, 0, 0.5], UP)
+    expect(grey).toBeGreaterThan(black * 1.5)
+  })
+})
+
+describe('sun', () => {
+  // From the south, 45° high: through the opening it reaches the floor from z = 3 + … to z = 2.
+  const light = outside({}, { luminance: () => 0, horizontal: 0, sun: { direction: [0, -Math.SQRT1_2, Math.SQRT1_2], illuminance: 80 } })
+  it('falls through the opening onto the floor and nowhere else, and lights the rest by reflection', () => {
+    const { at } = bake(chartsOf(group(...room(0.5)), 0.25), light, [512, 512])
+    expect(at([2, 0, 2.75], UP, 'source') - at([2, 0, 2.75], UP)).toBeCloseTo(80 * Math.SQRT1_2, 3)
+    for (const z of [0.5, 1.5, 3.75]) expect(at([2, 0, z], UP, 'source')).toBe(at([2, 0, z], UP))
+    expect(at([2, 3, 2.5], [0, -1, 0])).toBeGreaterThan(1)
+  })
+})
+
+describe('ground', () => {
+  it('lets light into a pit and none through elsewhere', () => {
+    const soil = { columns: 21, rows: 21, height: () => 0, minX: -10, minY: -10, step: 1, albedo: [0, 0, 0] as [number, number, number] }
+    const floor = () => group(box([0, -3.2, 0], [4, -3, 4]))
+    const covered = bake(chartsOf(floor(), 0.5, soil), outside())
+    expect(covered.at([2, -3, 2], UP)).toBe(0)
+    // Model coordinates: y north, so the box lies between y = -4 and 0.
+    const pit = { outline: [[0, -4], [4, -4], [4, 0], [0, 0]] as [number, number][], below: -5 }
+    expect(bake(chartsOf(floor(), 0.5, soil), outside({ pits: [pit] })).at([2, -3, 2], UP)).toBeGreaterThan(0.5)
+  })
+})
+
+describe('light map', () => {
+  it('takes points inside another solid from their neighbours', () => {
+    // A wall stands on the middle of a floor: nothing dark may show beside it.
+    const charts = chartsOf(group(box([0, -1, 0], [4, 0, 4]), box([1.8, 0, 0], [2.3, 0.01, 4])), 0.25)
+    const { at } = bake(charts, outside(), [256])
+    expect(at([2, 0, 2], UP)).toBeGreaterThan(3)
+  })
+  it('gives every point of a surface its own place', () => {
+    const charts = chartsOf(group(...room()), 0.5)
+    const taken = new Set<number>()
+    for (const c of charts.charts) {
+      for (let y = 0; y < c.rows; y++) for (let x = 0; x < c.columns; x++) {
+        const place = (c.y + y) * charts.width + c.x + x
+        expect(c.x + x).toBeLessThan(charts.width)
+        expect(c.y + y).toBeLessThan(charts.height)
+        expect(taken.has(place)).toBe(false)
+        taken.add(place)
+      }
+    }
+    expect(taken.size).toBe(charts.texels)
+  })
+})
