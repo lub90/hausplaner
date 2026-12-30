@@ -48,6 +48,8 @@ interface Style {
   plinth: Dressed
   roof: Dressed
   dormer: Dressed
+  /** Edges of the roofs: an image of tiles would be smeared there. */
+  edge: THREE.Material
   frame: THREE.Material
   glass: THREE.Material
   /** Null: doors stay open. */
@@ -58,7 +60,7 @@ const undressed = (material: THREE.MeshStandardMaterial): Dressed => ({ material
 
 const ownStyle: Style = {
   wall: undressed(materials.wall), basement: undressed(materials.wall), plinth: undressed(materials.plinth), roof: undressed(materials.roof),
-  dormer: undressed(materials.roof), frame: materials.frame, glass: materials.glass, door: null,
+  dormer: undressed(materials.roof), edge: materials.roof, frame: materials.frame, glass: materials.glass, door: null,
 }
 
 /** Neighbours are closed: nobody knows their rooms. */
@@ -68,6 +70,7 @@ function neighbourStyle(look: Surroundings['gebaeude'][number], looks: Looks): S
   const roof = looks.dress(look.dach ?? {}, 0x4a4644)
   return {
     wall, basement, plinth: basement, roof,
+    edge: plain(new THREE.Color(look.dach?.farbe ?? '#4a4644').getHex()),
     dormer: look.gauben ? looks.dress(look.gauben, 0x4a4644) : roof,
     frame: plain(new THREE.Color(look.rahmen ?? '#e9e9e6').getHex(), { roughness: 0.6 }),
     glass: materials.pane,
@@ -362,7 +365,7 @@ function stairs(house: House) {
 
 /** Sloping plate over an outline, with straight sides along the edge and around holes. `place` is where a point lies in the image. */
 function plate(
-  outline: Vec2[], holes: Vec2[][], under: (p: Vec2) => number, thickness: number, cover: Dressed, soffit: THREE.Material, place = (p: Vec2) => p,
+  outline: Vec2[], holes: Vec2[][], under: (p: Vec2) => number, thickness: number, cover: Dressed, edge: THREE.Material, soffit: THREE.Material, place = (p: Vec2) => p,
 ) {
   const vector = ([x, y]: Vec2) => new THREE.Vector2(x, y)
   const rings = [outline, ...holes]
@@ -370,11 +373,12 @@ function plate(
   const lower = points.map((p) => toView([...p, under(p)]))
   const upper = points.map((p) => toView([...p, under(p) + thickness]))
   const bottom: THREE.Vector3[] = []
-  const rest: THREE.Vector3[] = []
+  const top: THREE.Vector3[] = []
+  const sides: THREE.Vector3[] = []
   for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(outline.map(vector), holes.map((h) => h.map(vector))) as [number, number, number][]) {
     const turns = signedArea([points[i]!, points[j]!, points[k]!]) > 0
     const [q, r] = turns ? [j, k] : [k, j]
-    rest.push(upper[i]!, upper[q]!, upper[r]!)
+    top.push(upper[i]!, upper[q]!, upper[r]!)
     bottom.push(lower[i]!, lower[r]!, lower[q]!)
   }
   let first = 0
@@ -384,11 +388,11 @@ function plate(
     ring.forEach((_, i) => {
       const next = (i + 1) % ring.length
       const [p, q] = (forward ? [i, next] : [next, i]).map((n) => first + n) as [number, number]
-      rest.push(lower[p]!, lower[q]!, upper[q]!, lower[p]!, upper[q]!, upper[p]!)
+      sides.push(lower[p]!, lower[q]!, upper[q]!, lower[p]!, upper[q]!, upper[p]!)
     })
     first += ring.length
   })
-  return ([[bottom, soffit], [rest, cover.material]] as const).map(([triangles, material]) => {
+  return ([[bottom, soffit], [top, cover.material], [sides, edge]] as const).map(([triangles, material]) => {
     const geometry = new THREE.BufferGeometry().setFromPoints(triangles)
     const uv = triangles.flatMap((p) => place([p.x, -p.z]))
     fitImage(geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)), cover.size)
@@ -420,7 +424,11 @@ function rooftop(part: ReturnType<typeof roofParts>[number], cover: (p: Vec2) =>
   const group = onSlope(outline, cover)
   if (part.kind === 'solar') {
     const [GAP, THICK] = [0.02, 0.04]
-    const [columns, rows] = [Math.max(1, Math.round(width / 1.1)), Math.max(1, Math.round(length / 1.75))]
+    // Usual size of a module, upright or lying, whichever fits the field better.
+    const fit = (size: number, module: number) => Math.max(1, Math.round(size / module))
+    const misfit = ([w, l]: Vec2) => Math.abs(Math.log(width / fit(width, w) / w)) + Math.abs(Math.log(length / fit(length, l) / l))
+    const [wide, long] = misfit([1.13, 1.75]) < misfit([1.75, 1.13]) ? [1.13, 1.75] : [1.75, 1.13]
+    const [columns, rows] = [fit(width, wide), fit(length, long)]
     const [w, l] = [width / columns, length / rows]
     const panels = new THREE.InstancedMesh(new THREE.BoxGeometry(w - Math.min(GAP, w / 2), l - Math.min(GAP, l / 2), THICK), materials.solar, columns * rows)
     for (let i = 0; i < columns * rows; i++) {
@@ -458,12 +466,12 @@ function roof(house: House, style: Style) {
   for (const face of roofFaces(house)) {
     const outline = face.map(([x, y]): Vec2 => [x, y])
     const holes = openings.filter((hole) => contains(outline, along(hole[0]!, hole[2]!, 0.5)))
-    group.add(...plate(outline, holes, under, thickness, style.roof, soffit, place))
+    group.add(...plate(outline, holes, under, thickness, style.roof, style.edge, soffit, place))
   }
   for (const d of raised) {
     const eave = 0.15
     const cover = [d.at(d.from - eave, d.front - eave), d.at(d.to + eave, d.front - eave), d.at(d.to + eave, d.back), d.at(d.from - eave, d.back)]
-    group.add(...plate(cover, [], () => d.ceiling, dicke, style.dormer, soffit))
+    group.add(...plate(cover, [], () => d.ceiling, dicke, style.dormer, style.dormer.material, soffit))
   }
   for (const part of parts) group.add(rooftop(part, (p) => under(p) + thickness, style))
   return group
