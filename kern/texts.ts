@@ -109,7 +109,15 @@ export const texts = {
     outside: (storey: string) => `${storey}: Räume ragen über den Umriss des Geschosses hinaus.`,
     left: (storey: string, area: string) => `${storey}: ${area} m² gehören zu keinem Raum und sind nicht mitgezählt.`,
   },
+  floors: {
+    noFloor: 'Für den Raum ist kein Bodenaufbau angegeben.',
+    tooThick: 'Der Bodenaufbau ist dicker als der ganze Boden (deckenstaerke).',
+    noSlab: 'Die Schichten füllen den ganzen Boden. Welche davon ist der Rohbau (rohbau: true)?',
+    thicker: (storey: string, floor: string, thickness: string, slab: string) =>
+      `${storey}: Der Bodenaufbau „${floor}“ ist mit ${thickness} m dicker als der ganze Boden (deckenstaerke ${slab} m).`,
+  },
   compare: {
+    shell: 'Rohbau',
     fullStorey: 'Vollgeschoss', unmarked: 'nicht angegeben',
     house: 'Haus', storey: 'Geschoss', wall: 'Wand', room: 'Raum', stair: 'Treppe', living: 'Zählt als Wohnfläche', shares: { voll: 'voll', halb: 'zur Hälfte', keine: 'nein' }, floor: 'Bodenaufbau', roof: 'Dach',
     terrace: 'Terrasse', outsideStair: 'Außentreppe',
@@ -139,3 +147,9 @@ export const texts = {
 
 export const format = (value: number, digits = 2) =>
   value.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+
+/** Metres with a third decimal only where it matters. */
+export const exact = (value: number) => format(value, Math.abs(value * 100 - Math.round(value * 100)) < 0.025 ? 2 : 3)
+
+/** A height as it stands on drawings: with its sign, zero as ±. */
+export const signed = (value: number) => `${Math.abs(value) < 0.0005 ? '±' : value < 0 ? '−' : '+'}${exact(Math.abs(value) < 0.0005 ? 0 : Math.abs(value))}`

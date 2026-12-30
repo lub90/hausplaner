@@ -12,6 +12,7 @@ import { button, byId } from './dom.ts'
 import { Panels } from './panels.ts'
 import { pointsPanel, talksPanel } from './points.ts'
 import { areasPanel } from './areas.ts'
+import { floorsPanel } from './floors.ts'
 import { rulesPanel } from './rules.ts'
 import { buildScene, disposeScene, toView } from './scene.ts'
 import { statesPanel, type ViewedState } from './states.ts'
@@ -195,6 +196,7 @@ const places = {
 }
 panels.add(comparePanel({ state: () => state, variant: () => chosen, view, viewed: () => viewed }))
 panels.add(areasPanel({ state: () => state, house: currentHouse }))
+panels.add(floorsPanel(currentHouse))
 panels.add(rulesPanel({ state: () => state, world: () => world }))
 panels.add(pointsPanel(places))
 panels.add(talksPanel(places))

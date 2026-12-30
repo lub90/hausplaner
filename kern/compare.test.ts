@@ -246,6 +246,7 @@ describe('comparison', () => {
     ['Dach', (h) => (h.dach.deckung = 'Ziegel'), 'Deckung', 'ohne', 'Ziegel'],
     ['Bodenaufbau', (h) => (h.bodenaufbauten[0].name = 'Neu'), 'Name', 'Fußboden', 'Neu'],
     ['Bodenaufbau', (h) => (h.bodenaufbauten[0].schichten[0].material = 'Holz'), 'Schichten', 'Estrich 0,06 m', 'Holz 0,06 m'],
+    ['Bodenaufbau', (h) => (h.bodenaufbauten[0].schichten[0].rohbau = true), 'Schichten', 'Estrich 0,06 m', 'Estrich 0,06 m (Rohbau)'],
     ['Bodenaufbau', (h) => (h.bodenaufbauten[0].schichten[0].dicke = 0.065), 'Schichten', 'Estrich 0,06 m', 'Estrich 0,065 m'],
     ['Terrasse', (h) => (h.aussen.terrassen[0].hoehe_ok = -0.1), 'Höhe über Erdgeschoss', '-0,05 m', '-0,10 m'],
     ['Terrasse', (h) => (h.aussen.terrassen[0].name = 'Hof'), 'Name', 'Terrasse', 'Hof'],

@@ -243,6 +243,16 @@ it('the check command prints unclear results and warnings, and no control charac
   expect(stdout).not.toMatch(/[\u001b\u202e]/)
 })
 
+it('the check command reports a build-up that is too thick, also without a plot', () => {
+  const house: any = testHouse()
+  house.bodenaufbauten = [{ id: 'b', name: 'Dick', schichten: [{ material: 'Estrich', dicke: 0.5 }] }]
+  house.geschosse[0].raeume = [{ id: 'r', name: 'Raum', umriss: [[1, 1], [3, 1], [3, 3], [1, 3]], bodenaufbau: 'b' }]
+  write('varianten/a/haus.json', house)
+  write('g.json', {})
+  const { stdout } = spawnSync(process.execPath, [join(import.meta.dirname, 'check.ts'), '--projekt', root], { encoding: 'utf8' })
+  expect(stdout).toMatch(/^Hinweis +Erdgeschoss: Der Bodenaufbau „Dick“ ist mit 0,50 m dicker .*0,40 m/m)
+})
+
 it('the check command prints the areas with the share of the project, and why they are unclear', () => {
   const house: any = testHouse()
   const outline = [[0.3, 0.3], [9.7, 0.3], [9.7, 7.7], [0.3, 7.7]]

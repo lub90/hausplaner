@@ -26,6 +26,7 @@ button, select, input, textarea { font: inherit; padding: 3px 8px; }
 #panel header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 #panel h2 { margin: 0; font-size: 1.1em; }
 #panel h3 { margin: 16px 0 4px; font-size: 1em; }
+#panel h4 { margin: 12px 0 4px; font-size: 1em; font-weight: normal; text-decoration: underline; }
 .row { display: flex; flex-wrap: wrap; gap: 6px; }
 .row input[type='text'] { flex: 1; min-width: 0; }
 .message { min-height: 1.45em; margin: 6px 0; }

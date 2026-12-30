@@ -76,7 +76,7 @@
         { "material": "Parkett", "dicke": 0.015 },
         { "material": "Heizestrich", "dicke": 0.065 },
         { "material": "Dämmung", "dicke": 0.12 },
-        { "material": "Bodenplatte", "dicke": 0.25 }
+        { "material": "Bodenplatte", "dicke": 0.25, "rohbau": true }
       ]
     }
   ],

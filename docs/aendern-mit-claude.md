@@ -60,6 +60,7 @@ Von außen ist es umgekehrt. `abstand` wächst in Richtung `von` → `bis`.
 | Öffnung versetzen | `abstand`, gemessen ab `von` der Wand |
 | Geschosshöhe ändern | `hoehe_ok` des Geschosses darüber und aller weiteren. Steigungshöhe der Treppen prüfen, etwa 17 bis 19 cm |
 | Treppe versetzen | `von`, `bis`. Oben und unten mindestens 0,8 m bis zur Wand lassen, in beiden Geschossen auf Wände achten |
+| Fußboden ändern | `schichten` von oben nach unten, Decke oder Bodenplatte mit `rohbau: true`. `hoehe_ok` bleibt die fertige Höhe. Wird der Aufbau dicker, entweder die Rohdecke tiefer planen (`deckenstaerke` größer, der Raum darunter wird niedriger) oder nachfragen. Gilt für alle Räume mit diesem Aufbau |
 | Neue Variante | Ordner der alten kopieren, `name` und `notiz.md` anpassen |
 
 Außenwände liegen mit ihrer Achse eine halbe Wandstärke innerhalb des Umrisses.
