@@ -86,10 +86,22 @@ export function comparePanel(
   const before = new Chooser(texts.before, () => refresh())
   const after = new Chooser(texts.after, () => refresh())
   let sides: [Side, Side] | null = null
-  const show = (index: 0 | 1) => sides && app.view({ ...sides[index], comparing: index })
+  const show = (index: 0 | 1) => {
+    if (!sides) return
+    app.view({ ...sides[index], comparing: index })
+    mark()
+  }
   const switches = [button(texts.showBefore, () => show(0)), button(texts.showAfter, () => show(1))]
   for (const toggle of switches) toggle.disabled = true
   const body = el('div', {}, before.element, after.element, el('div', { className: 'row' }, ...switches), message, list)
+
+  function mark() {
+    const shown = app.viewed()?.comparing
+    for (const [i, toggle] of switches.entries()) {
+      toggle.disabled = sides === null
+      toggle.setAttribute('aria-pressed', String(shown === i))
+    }
+  }
 
   let asked = 0
   async function refresh() {
@@ -125,11 +137,8 @@ export function comparePanel(
       message.classList.add('error')
       list.replaceChildren()
     }
+    mark()
     const shown = app.viewed()?.comparing
-    for (const [i, toggle] of switches.entries()) {
-      toggle.disabled = sides === null
-      toggle.setAttribute('aria-pressed', String(shown === i))
-    }
     // The choice or a file may have changed while one side is on screen.
     if (shown !== undefined) {
       const side = sides?.[shown] ?? null
