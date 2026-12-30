@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { testHouse, testPlot } from '../kern/testhouse.ts'
+import { UserError } from './git.ts'
 import { ProjectStore } from './load.ts'
 import { PointWriter, type PointInput } from './points.ts'
 
@@ -192,6 +193,13 @@ describe('saving', () => {
   it('refuses a text that would make the file too large', async () => {
     const { writer } = await open()
     await expect(writer.save(null, null, input({ text: 'ä'.repeat(130 * 1024) }))).rejects.toThrow(/zu groß/)
+    expect(readdirSync(join(root, 'punkte'))).toEqual([])
+  })
+
+  it('refuses fields that would make the head unreadable, with a message', async () => {
+    const { writer } = await open()
+    const regeln = Array.from({ length: 100 }, (_, i) => `${i}`.padEnd(500, 'ä'))
+    await expect(writer.save(null, null, input({ regeln, varianten: regeln }))).rejects.toThrow(UserError)
     expect(readdirSync(join(root, 'punkte'))).toEqual([])
   })
 

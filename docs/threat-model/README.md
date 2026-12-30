@@ -47,9 +47,10 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Name, variant or state smuggles in git options or other paths | known variants only, full hashes only, checked names, literal paths after `--` (`server/states-*.test.ts`) |
 | Restoring destroys unsaved work | backup commit first, status checked again right before replacing; files git ignores stop the restore (`server/states-restore.test.ts`) |
 | A comparison or view passes off a stale, invalid or different design as the chosen one | `current` marks whether a house equals its file (`server/server.test.ts`); old states are validated when read; an invalid side gives a message instead of a comparison; the note names the side on screen (page: no test) |
-| Page or foreign request writes other files through the point editor | only loaded points or a new name made by the server, folder checked with realpath (`server/points.test.ts`) |
+| Page or foreign request writes other files through the point editor | only loaded points or a new name made by the server; the folder must lie in the project, links are refused (`server/points.test.ts`) |
 | Edit in the page overwrites a newer file | fingerprint of the file is compared, written aside and swapped (`server/points.test.ts`) |
 | Editing a point damages parts of the file the page does not show | only changed fields are replaced in the text, comments and unknown fields stay (`kern/notes.test.ts`); files that are not UTF-8 are refused (`server/points.test.ts`) |
+| Saving leaves a point file that cannot be read again | the new content is read back and compared before it is written (`kern/notes.test.ts`) |
 | YAML head builds objects, expands aliases or blocks the server | text values only, no aliases, no special types, head of at most 64 KB, count limits (`kern/notes.test.ts`) |
 | Saving sweeps in other changes, or commits into a repository around the project | commit of one folder only; own repository required (`server/states-save.test.ts`, `server/states-command.test.ts`) |
 | A state is reported as saved but does not hold the house (ignored file, repository inside the variant) | refused before saving (`server/states-guards.test.ts`) |

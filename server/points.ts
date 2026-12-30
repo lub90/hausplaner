@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { link, lstat, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { z } from 'zod'
-import { editPoint, MAX_NOTE, parsePoint, pointSchema } from '../kern/notes.ts'
+import { editPoint, MAX_NOTE, parsePoint, pointSchema, type Point } from '../kern/notes.ts'
 import { UserError } from './git.ts'
 import { fingerprint, POINTS_FOLDER, readProjectFile, resolveInside, type ProjectStore } from './load.ts'
 import { texts } from './texts.ts'
@@ -41,7 +41,13 @@ async function refuseLink(path: string) {
 }
 
 /** The new content of a file, refused when it could not be read again. */
-function fitting(content: string): string {
+function fitting(file: string | null, point: Point): string {
+  let content: string
+  try {
+    content = editPoint(file, point)
+  } catch (error) {
+    return asUserError(error)
+  }
   if (Buffer.byteLength(content) > MAX_NOTE) throw new UserError(texts.tooLarge(MAX_NOTE))
   return content
 }
@@ -90,7 +96,7 @@ export class PointWriter {
     const folder = await this.#folder()
     const path = join(folder, basename(file))
     await refuseLink(path).catch(asUserError)
-    await publish(folder, fitting(editPoint(text.value, { ...input, id, angelegt })), (aside) => rename(aside, path))
+    await publish(folder, fitting(text.value, { ...input, id, angelegt }), (aside) => rename(aside, path))
     return { file, id }
   }
 
@@ -117,7 +123,7 @@ export class PointWriter {
     const numbers = [...state.points.map((p) => p.id), ...names].map((name) => Number(/^\d{1,9}/.exec(name)?.[0] ?? 0))
     const id = String(Math.max(0, ...numbers) + 1).padStart(3, '0')
     const name = `${id}-${slug(input.titel)}.md`
-    const content = fitting(editPoint(null, { ...input, id, angelegt: today() }))
+    const content = fitting(null, { ...input, id, angelegt: today() })
     await publish(folder, content, async (aside) => {
       // Unlike renaming, linking never replaces a file; some drives (exFAT) cannot link.
       await link(aside, join(folder, name)).catch((error: NodeJS.ErrnoException) => {

@@ -27,8 +27,8 @@ const coordinate = z.union([z.number(), z.string().regex(/^[+-]?\d+(\.\d+)?$/).t
 const point2 = z.tuple([coordinate, coordinate])
 /** A part of the house, a point in a storey (house coordinates), or a point on the plot. */
 const location = z.union([
-  z.strictObject({ bauteil: z.string().min(1) }),
-  z.strictObject({ geschoss: z.string().min(1), punkt: point2 }),
+  z.strictObject({ bauteil: z.string().min(1).max(500) }),
+  z.strictObject({ geschoss: z.string().min(1).max(500), punkt: point2 }),
   z.strictObject({ punkt: point2 }),
 ])
 
@@ -165,13 +165,22 @@ function rewriteHead(head: string, old: Point, point: Point): string {
 export function editPoint(file: string | null, point: Point): string {
   const text = point.text.replaceAll('\r\n', '\n')
   const whole = (head: string) => `---\n${head}\n---\n${text}`
-  if (file === null) return whole(KEYS.map((key) => headLine(key, point)).filter(Boolean).join('\n'))
+  /** What was written must read back as it was meant, or nothing is written. */
+  const reads = (content: string) => {
+    const back = parsePoint(content)
+    return back.ok && back.value.text === text && KEYS.every((key) => same(back.value[key], point[key]))
+  }
+  if (file === null) {
+    const created = whole(KEYS.map((key) => headLine(key, point)).filter(Boolean).join('\n'))
+    if (!reads(created)) throw new Error(texts.notReadable)
+    return created
+  }
   const parts = split(unify(file))
   const before = parsePoint(file)
   if (!parts || !before.ok) throw new Error(texts.noHead)
   let result = whole(editHead(parts.head, before.value, point))
-  const check = parsePoint(result)
-  if (!check.ok || KEYS.some((key) => !same(check.value[key], point[key]))) result = whole(rewriteHead(parts.head, before.value, point))
+  if (!reads(result)) result = whole(rewriteHead(parts.head, before.value, point))
+  if (!reads(result)) throw new Error(texts.notReadable)
   if (file.includes('\r\n')) result = result.replaceAll('\n', '\r\n')
   return file.startsWith('\uFEFF') ? `\uFEFF${result}` : result
 }
