@@ -14,6 +14,8 @@ const INSIDE = 0.25
 const BURIED = 0.75
 const STEP = 1e-4
 const PASSES = 16
+/** Surfaces closer than this enclose a point, the more the closer they are. */
+const REACH = 1
 
 export interface Outside {
   sky: Sky
@@ -75,10 +77,11 @@ export class Bake {
   }
 
   /** The first surface on the way that is neither glass nor dug-out ground; `through` is the light left by the glass. */
-  #hit(): { point: THREE.Vector3; face: number; back: boolean; through: number } | { through: number; point: null } {
+  #hit(far = Infinity): { point: THREE.Vector3; face: number; back: boolean; through: number } | { through: number; point: null } {
     let through = 1
+    // Glass on the way starts the ray anew; for corners a pane more or less within the reach does not matter.
     for (let i = 0; i < PASSES && this.#bvh; i++) {
-      const hit = this.#bvh.raycastFirst(this.#ray, THREE.DoubleSide)
+      const hit = this.#bvh.raycastFirst(this.#ray, THREE.DoubleSide, 0, far)
       if (!hit) return { point: null, through }
       const face = hit.faceIndex!
       const owner = this.#charts.owner[face]!
@@ -142,6 +145,25 @@ export class Bake {
     return light
   }
 
+  /** How free points are from surfaces nearby: 1 without any, towards 0 the more they are enclosed; -1 inside a solid. */
+  free(points: Float32Array, normals: Float32Array, rays: number): Float32Array {
+    const result = new Float32Array(points.length / 3)
+    const start = new THREE.Vector3()
+    for (let at = 0; at < result.length; at++) {
+      let [sum, backs] = [0, 0]
+      start.fromArray(points, at * 3)
+      this.#around(at, rays, 0, () => {
+        const hit = this.#hit(REACH)
+        // The ground is no surface of the house, and glass lets light pass.
+        if (!hit.point || this.#isGround(this.#charts.owner[hit.face]!)) return void sum++
+        if (hit.back) backs++
+        sum += Math.min(1, start.distanceTo(hit.point) / REACH)
+      }, points, normals)
+      result[at] = backs > rays * INSIDE ? -1 : sum / rays
+    }
+    return result
+  }
+
   /** Points from `from` to `to` that lie inside a solid, below the ground or beside their surface: 1. */
   solid(from: number, to: number): Uint8Array {
     const result = new Uint8Array(to - from)
@@ -161,8 +183,7 @@ export class Bake {
   }
 
   /** Sends rays over the hemisphere of a point, evenly spread, more towards the middle: every ray counts the same. */
-  #around(at: number, rays: number, round: number, each: () => void) {
-    const { points, normals } = this.#charts
+  #around(at: number, rays: number, round: number, each: () => void, points = this.#charts.points, normals = this.#charts.normals) {
     const [n, side, up] = [this.#n, this.#side, this.#up]
     n.fromArray(normals, at * 3)
     side.set(Math.abs(n.y) < 0.9 ? 0 : 1, Math.abs(n.y) < 0.9 ? 1 : 0, 0).cross(n).normalize()
@@ -210,13 +231,49 @@ export class Bake {
   }
 }
 
+/** Neighbours that differ by this share of their mean are taken for a real edge of light, not for noise. */
+const EDGE = 0.3
+
+/** Evens out noise within a surface, first between points side by side, then between every second one. */
+function calm({ first, columns, rows }: Charts['charts'][number], light: Float32Array, valid: Uint8Array) {
+  const brightness = (at: number) => 0.2126 * light[at * 3]! + 0.7152 * light[at * 3 + 1]! + 0.0722 * light[at * 3 + 2]!
+  for (const step of [1, 2]) {
+    const own = new Float32Array(columns * rows).map((_, i) => brightness(first + i))
+    const next = light.slice(first * 3, (first + columns * rows) * 3)
+    for (let row = 0; row < rows; row++) {
+      for (let column = 0; column < columns; column++) {
+        const i = row * columns + column
+        if (!valid[first + i]) continue
+        let [weight, r, g, b] = [0, 0, 0, 0]
+        for (let y = row - 2 * step; y <= row + 2 * step; y += step) {
+          for (let x = column - 2 * step; x <= column + 2 * step; x += step) {
+            if (x < 0 || y < 0 || x >= columns || y >= rows) continue
+            const other = y * columns + x
+            if (!valid[first + other]) continue
+            const mean = (own[i]! + own[other]!) / 2
+            const w = mean > 0 ? Math.max(0, 1 - Math.abs(own[i]! - own[other]!) / (EDGE * mean)) : 1
+            const at = (first + other) * 3
+            weight += w
+            r += w * light[at]!
+            g += w * light[at + 1]!
+            b += w * light[at + 2]!
+          }
+        }
+        next.set([r / weight, g / weight, b / weight], i * 3)
+      }
+    }
+    light.set(next, first * 3)
+  }
+}
+
 /** Smooths the noise within each surface and fills points without light of their own from those beside them. */
 export function finish(charts: Charts, light: Float32Array, sun: Float32Array, { sunColour }: Outside, solid: Uint8Array): LightMap {
   const diffuse = new Float32Array(light.length)
   const valid = new Uint8Array(charts.texels)
   // The sun is a fourth channel: filled as well, but not smoothed, because its edges are sharp.
   const sunny = sun.slice()
-  for (const { first, columns, rows } of charts.charts) {
+  for (const chart of charts.charts) {
+    const { first, columns, rows } = chart
     for (let at = first; at < first + columns * rows; at++) valid[at] = solid[at] ? 0 : 1
     const around = (at: number, use: Uint8Array, from: Float32Array, to: Float32Array, own: number) => {
       const [column, row] = [(at - first) % columns, Math.floor((at - first) / columns)]
@@ -241,6 +298,7 @@ export function finish(charts: Charts, light: Float32Array, sun: Float32Array, {
     }
     const all = Array.from({ length: columns * rows }, (_, i) => first + i)
     for (const at of all) if (valid[at]) around(at, valid, light, diffuse, 4)
+    calm(chart, diffuse, valid)
     let missing = all.filter((at) => !valid[at])
     while (missing.length && missing.length < all.length) {
       const filled = missing.filter((at) => around(at, valid, diffuse, diffuse, 0))

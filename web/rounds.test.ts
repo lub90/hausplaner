@@ -53,7 +53,7 @@ describe('calculation in parts', () => {
     // Rays so far among all.
     expect(seen).toEqual([4 / 28, 12 / 28, 1])
     for (const round of [0, 1, 2]) {
-      const ranges = jobs.filter((j) => j.kind === 'gather' && j.round === round).map((j) => [j.from, j.to]).sort((a, b) => a[0]! - b[0]!)
+      const ranges = jobs.flatMap((j) => (j.kind === 'gather' && j.round === round ? [[j.from, j.to]] : [])).sort((a, b) => a[0]! - b[0]!)
       expect(ranges[0]![0]).toBe(0)
       expect(ranges.at(-1)![1]).toBe(c.texels)
       ranges.slice(1).forEach(([from], i) => expect(from).toBe(ranges[i]![1]))
@@ -66,6 +66,15 @@ describe('calculation in parts', () => {
     await calculate(c, light, runner(new Bake(c, outsideOf(light)), jobs), { parts: 2, rounds: [4, 4, 4], onRound: () => rounds++, stopped: () => rounds === 1 })
     expect(rounds).toBe(1)
     expect(jobs.filter((j) => j.kind === 'gather')).toHaveLength(2)
+  })
+  it('does something else after the first light is there, before the next round', async () => {
+    const c = charts()
+    const order: string[] = []
+    const run = runner(new Bake(c, outsideOf(light)))
+    await calculate(c, light, (job) => { if (job.kind === 'gather') order.push(`round ${job.round}`); return run(job) }, {
+      parts: 1, rounds: [4, 4], onRound: () => order.push('shown'), stopped: () => false, afterFirst: async () => void order.push('between'),
+    })
+    expect(order).toEqual(['round 0', 'shown', 'between', 'round 1', 'shown'])
   })
   it('passes on a failure', async () => {
     const c = charts()

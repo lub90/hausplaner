@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { testHouse, testPlot } from '../kern/testhouse.ts'
 import { parseHouse, parsePlot } from '../kern/validate.ts'
 import { createWorld } from '../kern/walk.ts'
-import { firstChoice, isChoice, lightNotes, positionFor } from './light.ts'
+import { firstChoice, isChoice, lightNotes, positionFor, progressText } from './light.ts'
 import { texts } from './texts.ts'
 
 const place = { breite: 48, laenge: 9, zeitzone: 'Europe/Berlin' }
@@ -30,6 +30,11 @@ it('says in words where the sun stands, and does not promise a sun that is not t
   expect(names).toEqual(['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten', 'Norden'])
   expect(texts.progress('preview', 0, true)).toContain('Sonne')
   expect(texts.progress('preview', 0, false)).not.toContain('Sonne')
+})
+
+it('names missing corner shadows, and only then', () => {
+  expect(progressText({ kind: 'done', share: 1 })).toBe(texts.progress('done', 1))
+  expect(progressText({ kind: 'done', share: 1, corners: 'failed' })).toBe(`${texts.progress('done', 1)} ${texts.cornersFailed}`)
 })
 
 describe('notes', () => {

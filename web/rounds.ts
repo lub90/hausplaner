@@ -18,6 +18,7 @@ export interface Light {
 export type Job =
   | { kind: 'sun' | 'solid'; from: number; to: number }
   | { kind: 'gather'; from: number; to: number; rays: number; round: number; source: Float32Array; solid: Uint8Array }
+  | { kind: 'corners'; points: Float32Array; normals: Float32Array; rays: number }
 
 /** Every round adds one more bounce. The first is there quickly. */
 export const ROUNDS = [16, 32, 64, 128, 256]
@@ -36,6 +37,7 @@ export const outsideOf = ({ kind, position, ground, pits }: Light): Outside => {
 
 export function answer(bake: Bake, job: Job): Float32Array | Uint8Array {
   if (job.kind === 'gather') return bake.gather(job.source, job.solid, job.from, job.to, job.rays, job.round)
+  if (job.kind === 'corners') return bake.free(job.points, job.normals, job.rays)
   return job.kind === 'sun' ? bake.sun(job.from, job.to) : bake.solid(job.from, job.to)
 }
 
@@ -45,9 +47,11 @@ export interface Options {
   rounds: number[]
   onRound(map: LightMap, share: number): void
   stopped(): boolean
+  /** Work that waits until the first round shows, and holds back the others. */
+  afterFirst?(): Promise<void>
 }
 
-export async function calculate(charts: Charts, light: Light, run: (job: Job) => Promise<Float32Array | Uint8Array>, { parts, rounds, onRound, stopped }: Options) {
+export async function calculate(charts: Charts, light: Light, run: (job: Job) => Promise<Float32Array | Uint8Array>, { parts, rounds, onRound, stopped, afterFirst }: Options) {
   const { texels } = charts
   const ranges = Array.from({ length: parts }, (_, i) => ({ from: Math.floor((texels * i) / parts), to: Math.floor((texels * (i + 1)) / parts) })).filter((r) => r.to > r.from)
   const all = async <T extends Float32Array | Uint8Array>(result: T, job: (range: { from: number; to: number }) => Job, each: number) => {
@@ -69,5 +73,6 @@ export async function calculate(charts: Charts, light: Light, run: (job: Job) =>
     if (stopped()) return
     map = finish(charts, found, sun, outside, solid)
     onRound(map, (done += rays) / total)
+    if (round === 0) await afterFirst?.()
   }
 }

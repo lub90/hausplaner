@@ -276,3 +276,30 @@ describe('light map', () => {
     expect(taken.size).toBe(charts.charts.reduce((n, c) => n + (c.columns + 2) * (c.rows + 2), 0))
   })
 })
+
+describe('smoothing', () => {
+  const charts = chartsOf(group(box([0, -1, 0], [8, 0, 8])), 0.2)
+  const top = charts.charts.find((c) => c.normal[1] > 0.9)!
+  const smooth = (value: (column: number, row: number) => number) => {
+    const light = new Float32Array(charts.texels * 3)
+    for (let row = 0; row < top.rows; row++) for (let column = 0; column < top.columns; column++) light.fill(value(column, row), (top.first + row * top.columns + column) * 3, (top.first + row * top.columns + column) * 3 + 3)
+    const { diffuse } = finish(charts, light, new Float32Array(charts.texels), outside(), new Uint8Array(charts.texels))
+    return (column: number, row: number) => diffuse[(top.first + row * top.columns + column) * 3]!
+  }
+  const inner = Array.from({ length: 30 * 30 }, (_, i) => [5 + (i % 30), 5 + Math.floor(i / 30)] as const)
+  it('takes noise away and keeps the average', () => {
+    let seed = 1
+    const noise = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 0.2 - 0.1
+    const at = smooth(() => 1 + noise())
+    const values = inner.map(([c, r]) => at(c, r))
+    const mean = values.reduce((a, b) => a + b) / values.length
+    expect(mean).toBeCloseTo(1, 2)
+    // Evenly spread noise of 10 % has a standard deviation of 5.8 %.
+    expect(Math.sqrt(values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / values.length)).toBeLessThan(0.058 / 4)
+  })
+  it('leaves an edge of light where it is', () => {
+    const at = smooth((column) => (column < 20 ? 1 : 3))
+    for (const row of [0, 10, 20]) expect([at(17, row), at(18, row), at(21, row), at(22, row)]).toEqual([1, 1, 3, 3].map((v) => expect.closeTo(v, 1)))
+  })
+  it('stays dark where there is no light', () => expect(smooth(() => 0)(5, 5)).toBe(0))
+})
