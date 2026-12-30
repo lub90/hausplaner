@@ -52,9 +52,25 @@ export function crosses(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
 /** All sides of an outline. */
 export const edges = (outline: Vec2[]) => outline.map((a, i): [Vec2, Vec2] => [a, outline[(i + 1) % outline.length]!])
 
+/** Whether sides cross or touch that are not neighbours. */
 export function crossesItself(outline: Vec2[]): boolean {
-  const sides = edges(outline)
-  return sides.some(([a, b], i) => sides.slice(i + 1).some(([c, d]) => crosses(a, b, c, d)))
+  const points = outline.filter((p, i) => distance(p, outline.at(i - 1)!) > 1e-6)
+  const sides = edges(points).map(([a, b]) => ({ a, b, box: bounds([a, b]) }))
+  const near = 1e-6
+  return sides.some(({ a, b, box }, i) =>
+    sides.slice(i + 2).some(({ a: c, b: d, box: other }, j) => {
+      if (i === 0 && j === sides.length - 3) return false
+      if (box.minX > other.maxX + near || other.minX > box.maxX + near || box.minY > other.maxY + near || other.minY > box.maxY + near) return false
+      return crosses(a, b, c, d) || [c, d].some((p) => distanceToSegment(a, b, p) < near) || [a, b].some((p) => distanceToSegment(c, d, p) < near)
+    }),
+  )
+}
+
+/** The middles of the parts into which the outline cuts a→b. */
+export function middlesBetween(a: Vec2, b: Vec2, outline: Vec2[]): Vec2[] {
+  const cuts = edges(outline).map(([c, d]) => crossing(a, b, c, d)).filter((t) => t !== null)
+  const stops = [0, ...cuts, 1].sort((x, y) => x - y)
+  return stops.slice(1).flatMap((t, i) => (t - stops[i]! > 1e-6 ? [along(a, b, (t + stops[i]!) / 2)] : []))
 }
 
 /** The outline without points that repeat or lie on a straight side (to a tenth of a millimetre). */

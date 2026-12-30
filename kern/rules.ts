@@ -199,6 +199,7 @@ function checkValue(world: World, r: Extract<LoadedRule, { wert: MeasureName }>)
   const setbackRule = 'abstandsflaeche' in r ? r.abstandsflaeche : undefined
   const until = setbackRule?.bis
   if (until && (r.geometries[until]?.length ?? 0) < 3) return missing(texts.noGeometry(until))
+  if (until && crossesItself(r.geometries[until]!)) return missing(texts.zoneCrosses(until))
   const { value, reason, outside } = measure(world, r.wert, setbackRule, until ? r.geometries[until]! : undefined)
   if (value === null) return missing(reason)
   const found = { ...frame, value, valueText: show(value) }

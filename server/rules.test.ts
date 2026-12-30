@@ -137,6 +137,13 @@ describe('point files that cannot be read', () => {
     expect(state.unreadPoints).toEqual(unread)
     expect(checkState(createWorld(state.plot!, state.variants[0]!.house), state)).toMatchObject([{ outcome: 'unklar' }])
   })
+  it('a folder that cannot be read: no rule counts as kept', async () => {
+    rmSync(join(root, 'punkte'), { recursive: true })
+    write('punkte', 'eine Datei')
+    const { state } = await open()
+    expect(state.unreadPoints).toEqual(['punkte'])
+    expect(checkState(createWorld(state.plot!, state.variants[0]!.house), state)).toMatchObject([{ outcome: 'unklar' }])
+  })
   it('sound: nothing is marked', async () => {
     write('punkte/900.md', open_.replace('offen', 'geklaert'))
     const { state } = await open()

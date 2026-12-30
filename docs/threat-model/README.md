@@ -65,7 +65,7 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Confidential project pushed by mistake | warning when git would run no `pre-push` hook (missing, or not executable outside Windows) |
 | A rule reads anything but plot drawings, or reaches inherited properties | references only into `grundstueck.json`, own keys only, result must be a list of points (`kern/rules.test.ts`) |
 | A missing value, open point or broken rule file passes as kept | the result is unclear, also while a point file cannot be read; broken files are reported (`kern/rules.test.ts`, `server/rules.test.ts`) |
-| Unusual outlines or terrain make a rule pass wrongly | crossing sides are refused, extra points on a wall do not count, a boundary that cuts into the house leaves no free depth, ground outside the height points makes the result unclear (`kern/validate.test.ts`, `kern/measures.test.ts`) |
+| Unusual outlines or terrain make a rule pass wrongly | sides that cross or touch are refused, extra points on a wall do not count, a boundary that cuts into the house leaves no free depth, ground outside the height points or a house wholly below the ground makes the result unclear (`kern/validate.test.ts`, `kern/measures.test.ts`) |
 | Text from project files forges or erases lines on the console | control characters and line breaks are replaced (`server/print.ts`, `server/rules.test.ts`) |
 | Rules with long lines or large houses freeze the page | limited number of places per side (`kern/rules.test.ts`) |
 | The state in `projekt.json` leads to a file outside `regelsaetze/` | only names of files found there (`server/rules.test.ts`) |

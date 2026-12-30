@@ -38,6 +38,8 @@ async function main() {
 
 main().catch((error: Error) => {
   const badOption = (error as NodeJS.ErrnoException).code?.startsWith('ERR_PARSE_ARGS')
-  printError(badOption ? texts.stateUsage : error.message)
+  // The only text with lines of its own; nothing in it comes from a project.
+  if (badOption || error.message === texts.stateUsage) console.error(texts.stateUsage)
+  else printError(error.message)
   process.exitCode = 1
 })

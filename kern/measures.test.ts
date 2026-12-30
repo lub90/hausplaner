@@ -271,7 +271,17 @@ describe('setback', () => {
   })
   it('leaves no free depth where the boundary cuts into the house', () => {
     const w = at(0, 0, (_, p) => (p.grundstueck.grenze = [[-20, -20], [4, -20], [4, 5], [6, 5], [6, -20], [30, -20], [30, 30], [-20, 30]]))
-    expect(reserve(w)).toBeLessThan(-2)
+    // Nothing is free in front of any wall that is cut; the south wall alone would have 20 m.
+    expect(reserve(w)).toBeCloseTo(-eaves)
+    // The same notch with points of the boundary exactly on the wall.
+    const touching = at(0, 0, (_, p) => (p.grundstueck.grenze = [[-20, -20], [4, -20], [4, 0], [4, 5], [6, 5], [6, 0], [6, -20], [30, -20], [30, 30], [-20, 30]]))
+    expect(reserve(touching)).toBeCloseTo(-eaves)
+  })
+  it('does not mind a wall that only touches the boundary with its end', () => {
+    // The gable sides stand at a right angle on the boundary, 20 m free in front of them.
+    const w = at(0, -20)
+    expect(reserve(w)).toBeCloseTo(-eaves)
+    expect(measure(at(0, 0, (_, p) => (p.grundstueck.grenze = [[-20, -20], [30, -20], [30, 8], [-20, 8]])), 'abstandsflaeche_reserve', rule).value).toBeCloseTo(-eaves)
   })
   it('ignores walls that lie wholly below the ground', () => {
     const w = at(0, -18, (h) => {
@@ -285,6 +295,29 @@ describe('setback', () => {
     })
     // 6 m in front of the storeys above; the cellar alone would leave 0.5 m.
     expect(reserve(w, { ...rule, faktor: 0.01 })).toBeCloseTo(3.5)
+  })
+  it('counts a cellar wall of which one end shows above the ground', () => {
+    // Falls from west (103 m) to east (98 m): the floor above the cellar lies at 100 m.
+    const w = at(0, -18, (h, p) => {
+      p.gelaende_hoehenpunkte = [[-20, -20, 105], [30, -20, 95], [30, 30, 95], [-20, 30, 105]]
+      const cellar = { ...h.geschosse[0], id: 'kg', name: 'Keller', hoehe_ok: -3, umriss: [[0, -1.5], [10, -1.5], [10, 8], [0, 8]], waende: [], oeffnungen: [], treppen: [] }
+      for (const g of h.geschosse) Object.assign(g, { umriss: [[0, 4], [10, 4], [10, 8], [0, 8]], oeffnungen: [], treppen: [] })
+      h.geschosse.unshift(cellar)
+    })
+    // 0.5 m free, 2.5 m needed.
+    expect(reserve(w, { ...rule, faktor: 0.01 })).toBeCloseTo(-2)
+  })
+  it('is unclear when the whole house lies below the ground', () => {
+    expect(measure(at(0, 0, (h) => (h.lage.ok_eg_nn = 10)), 'abstandsflaeche_reserve', rule)).toEqual({ value: null, reason: expect.stringMatching(/unter dem Gelände/) })
+  })
+  it('finds the closest of several high parts, also when only one corner is high', () => {
+    const outside = (h_: (h: any) => void, plot: (h: any, p: any) => void = () => {}) => measure(at(0, -14, (h, p) => { h_(h); plot(h, p) }), 'abstandsflaeche_reserve', rule).outside
+    const box = (id: string, y: number, hoehe_ok = 1) => ({ id, name: id, umriss: [[0, y], [10, y], [10, 0], [0, 0]], hoehe_ok })
+    expect(outside((h) => (h.aussen = { terrassen: [box('fern', -2), box('nah', -5), box('mitte', -3)] }))).toMatchObject({ name: 'nah', value: expect.closeTo(-1.5) })
+    // The ground falls along y: 99.04 m under the outer corners, 99.24 m under the inner ones. Only the outer ones are over 1 m.
+    expect(outside((h) => (h.aussen = { terrassen: [box('t', -5, 0.15)] }), slope)).toMatchObject({ name: 't' })
+    // A stair that is entered at its upper end.
+    expect(outside((h) => (h.aussen = { treppen: [{ id: 'tr', von: [5, -5], bis: [5, -1], breite: 1, steigungen: 9, hoehe_von: 1.3, hoehe_bis: -0.3 }] }))).toMatchObject({ name: 'tr' })
   })
   it('also gives the reserve of high terraces and outside stairs', () => {
     const outside = (aussen: object, r = rule) => measure(at(0, -14, (h) => (h.aussen = aussen)), 'abstandsflaeche_reserve', r)
@@ -300,6 +333,15 @@ describe('setback', () => {
   it('is unclear where the terrain was not measured', () => {
     const w = at(0, 0, (_, p) => (p.gelaende_hoehenpunkte = [[-20, -20, 99], [30, -20, 99], [30, 5, 101], [-20, 5, 101]]))
     expect(measure(w, 'abstandsflaeche_reserve', rule)).toEqual({ value: null, reason: expect.stringMatching(/Höhenpunkte/) })
+    // Measured up to y = 9 only: the house ends at 8.
+    const short = (change: (h: any) => void) => measure(at(0, 0, (h, p) => {
+      p.gelaende_hoehenpunkte = [[-20, -20, 99.7], [30, -20, 99.7], [30, 9, 99.7], [-20, 9, 99.7]]
+      change(h)
+    }), 'abstandsflaeche_reserve', rule)
+    expect(short(() => {}).value).not.toBeNull()
+    const unclear = { value: null, reason: expect.stringMatching(/Höhenpunkte/) }
+    expect(short((h) => (h.geschosse[1].umriss = [[0, 0], [10, 0], [10, 10], [0, 10]]))).toEqual(unclear)
+    for (const hoehe_ok of [0, 3]) expect(short((h) => (h.aussen = { terrassen: [{ id: 't', name: 'T', umriss: [[0, 8], [4, 8], [4, 12], [0, 12]], hoehe_ok }] }))).toEqual(unclear)
   })
   it('reports the whole need where a wall lies outside', () => {
     // The gable sides reach across the boundary and need the most.

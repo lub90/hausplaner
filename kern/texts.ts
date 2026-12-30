@@ -23,7 +23,7 @@ export const texts = {
   roofOutline: 'Das Dach braucht im obersten Geschoss derzeit einen rechteckigen Umriss mit vier Ecken parallel zu x und y.',
   roofSlope: 'Sattel- und Walmdach brauchen eine Neigung größer als 0.',
   hipRidge: 'Beim Walmdach muss der First entlang der längeren Seite laufen.',
-  crossingSides: (what: string) => `Der Umriss von „${what}“ überschneidet sich. Stimmt die Reihenfolge der Punkte?`,
+  crossingSides: (what: string) => `Der Umriss von „${what}“ überschneidet oder berührt sich. Stimmt die Reihenfolge der Punkte?`,
   noArea: (what: string) => `Der Umriss von „${what}“ hat keine Fläche.`,
   outlineWithoutWall: (storey: string, a: number[], b: number[]) =>
     `${storey}: Die Außenkante von (${a.join('; ')}) bis (${b.join('; ')}) ist teilweise ohne Wand.`,
@@ -67,7 +67,8 @@ export const texts = {
   rulePointOpen: (id: string, title: string) => `Punkt ${id} ist noch nicht geklärt: ${title}`,
   rulePointMissing: (id: string) => `Den Punkt ${id} gibt es nicht.`,
   noHouse: 'Es gibt kein gültiges Haus.',
-  terrainNotMeasured: 'Das Haus steht teilweise außerhalb der Höhenpunkte des Geländes.',
+  underground: 'Das ganze Haus liegt unter dem Gelände. Stimmt ok_eg_nn?',
+  terrainNotMeasured: 'Haus, Terrasse oder Außentreppe liegen teilweise außerhalb der Höhenpunkte des Geländes.',
   outsideTooClose: (name: string, value: string) => `„${name}“ ragt weit über das Gelände und braucht vielleicht eine eigene Abstandsfläche. Reserve dort: ${value}`,
   noRoof: 'Das Haus hat noch kein Dach.',
   noCovering: 'Die Deckung des Daches ist nicht angegeben.',
