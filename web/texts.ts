@@ -1,5 +1,5 @@
 import type { Location } from '../kern/notes.ts'
-import { format } from '../kern/texts.ts'
+import { format, texts as common } from '../kern/texts.ts'
 
 export const texts = {
   variant: 'Variante',
@@ -72,6 +72,20 @@ export const texts = {
   noTalks: 'Noch kein Gespräch vorhanden.',
   pointNumber: (id: string) => `Punkt ${id}`,
   pointSaved: (id: string) => `Punkt ${id} ist gespeichert.`,
+  ruleCheck: 'Regeln',
+  outcomes: common.outcomes,
+  ruleStatuses: { abgelesen: 'abgelesen, noch nicht bestätigt', bestaetigt: 'bestätigt' },
+  unknownValue: 'unbekannt',
+  required: 'Erlaubt',
+  deviation: 'Abweichung',
+  ruleSource: (source: string, file: string) => `Quelle: ${source} (${file})`,
+  ruleSetUsed: (name: string, area: string, version: string) => `Regelsatz ${name}, ${area}. ${version}.`,
+  noRuleSet: (known: string[]) => `Kein Regelsatz eines Bundeslandes gewählt. Wählbar über regelsatz in projekt.json, zurzeit: ${known.join(', ')}.`,
+  nothingToCheck: 'Es gibt kein gültiges Haus zum Prüfen.',
+  rulesOutdated: 'Das Programm kann eine Datei nicht lesen (siehe Meldung). Ergebnisse können fehlen oder einen älteren Stand zeigen.',
+  noRules: 'Dieses Projekt hat noch keine Regeln.',
+  noLegalAdvice: 'Die Prüfung ersetzt keine Auskunft von Architekt oder Baurechtsamt.',
+  ruleChanges: 'Regeln',
   title: 'Titel',
   variants: 'Varianten (mit Komma)',
   rules: 'Regeln (mit Komma)',

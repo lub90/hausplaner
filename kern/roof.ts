@@ -53,10 +53,23 @@ export function roofBreaks(house: House, a: Vec2, b: Vec2): number[] {
   return breaks.sort((x, y) => x - y)
 }
 
-export function ridgeHeight(house: House): number | null {
+export interface RoofSkin {
+  /** Heights of the outer skin above the finished ground floor: over the outer wall face, and at the highest line. */
+  eaves: number
+  ridge: number
+  /** Degrees; 0 for a flat roof. */
+  slope: number
+}
+
+export function roofSkin(house: House): RoofSkin | null {
   const s = shape(house)
   const height = roofUnderside(house)
-  return s && height ? height([(s.box.minX + s.box.maxX) / 2, (s.box.minY + s.box.maxY) / 2]) : null
+  if (!s || !height) return null
+  const slope = house.dach!.form === 'flachdach' ? 0 : house.dach!.neigung
+  // `dicke` is measured across the roof, heights are vertical.
+  const thickness = house.dach!.dicke / Math.cos((slope * Math.PI) / 180)
+  const middle: Vec2 = [(s.box.minX + s.box.maxX) / 2, (s.box.minY + s.box.maxY) / 2]
+  return { eaves: s.eaves + thickness, ridge: height(middle) + thickness, slope }
 }
 
 /** Underside faces including the overhang, counterclockwise seen from above. */

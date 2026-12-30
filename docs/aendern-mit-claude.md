@@ -70,5 +70,6 @@ Das Aussehen von Boden, Straße, Zäunen, Nachbarhäusern, Bäumen und Ferne ste
 
 ## Nicht tun
 
+- `vollgeschoss` nicht selbst festlegen, sondern nachfragen.
 - Keine Maße aus `grundstueck/`, `regeln/` oder `rohdateien/` ändern, um einen Entwurf passend zu machen.
-- Nicht behaupten, etwas sei zulässig oder standsicher. Die Regelprüfung gibt es noch nicht. Bei `tragend: ja` oder `unbekannt` auf den Statiker hinweisen.
+- Nicht behaupten, etwas sei zulässig oder standsicher. `npm run pruefen` zeigt je Regel das Ergebnis, das ersetzt keine Auskunft vom Architekten oder Baurechtsamt. Neue Verstöße und unklare Regeln nennen. Bei `tragend: ja` oder `unbekannt` auf den Statiker hinweisen.

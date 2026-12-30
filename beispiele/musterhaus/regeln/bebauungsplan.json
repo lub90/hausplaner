@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "notiz": "Frei erfunden, passend zum erfundenen Grundstück.",
+  "regeln": [
+    { "id": "grz", "titel": "Grundflächenzahl", "quelle": "Musterplan Nr. 1", "status": "abgelesen", "typ": "max", "wert": "grz_haus", "grenze": 0.3 },
+    { "id": "grz-gesamt", "titel": "Grundflächenzahl mit Terrassen", "quelle": "Musterplan Nr. 1", "status": "abgelesen", "typ": "max", "wert": "grz_mit_terrassen", "grenze": 0.45 },
+    { "id": "firsthoehe", "titel": "Firsthöhe", "quelle": "Musterplan Nr. 2", "status": "bestaetigt", "typ": "max", "wert": "firsthoehe_ueber_gelaende_mittel", "grenze": 8.0 },
+    { "id": "traufhoehe", "titel": "Traufhöhe", "quelle": "Musterplan Nr. 2", "status": "abgelesen", "typ": "max", "wert": "traufhoehe_ueber_eg", "grenze": 4.5, "offene_punkte": ["001"] },
+    { "id": "vollgeschosse", "titel": "Zahl der Vollgeschosse", "quelle": "Musterplan Nr. 2", "status": "abgelesen", "typ": "max", "wert": "vollgeschosse", "grenze": 2 },
+    { "id": "dachform", "titel": "Dachform", "quelle": "Musterplan Nr. 3", "status": "bestaetigt", "typ": "auswahl", "wert": "dachform", "erlaubt": ["satteldach", "walmdach"] },
+    { "id": "dachneigung", "titel": "Dachneigung", "quelle": "Musterplan Nr. 3", "status": "bestaetigt", "typ": "bereich", "wert": "dachneigung", "von": 30, "bis": 45 },
+    { "id": "baufenster", "titel": "Haus im Baufenster", "quelle": "Musterplan, Zeichnung", "status": "abgelesen", "typ": "innerhalb_flaeche", "flaeche": "grundstueck:bebauungsplan.baufenster" },
+    { "id": "pflanzstreifen", "titel": "Pflanzstreifen bleibt frei", "quelle": "Musterplan, Zeichnung", "status": "abgelesen", "typ": "ausserhalb_flaeche", "flaeche": "grundstueck:bebauungsplan.pflanzstreifen", "bauteile": ["haus", "terrassen", "aussentreppen"] },
+    { "id": "ausrichtung", "titel": "Eine Seite an der Baulinie", "quelle": "Musterplan, Zeichnung", "status": "abgelesen", "typ": "auf_linie", "linie": "grundstueck:bebauungsplan.baulinie", "toleranz": 0.5, "soll": true },
+    { "id": "baum", "titel": "Baum im Norden", "quelle": "Musterplan Nr. 5", "status": "abgelesen", "typ": "hinweis", "text": "Der Baum im Norden soll stehen bleiben." }
+  ]
+}

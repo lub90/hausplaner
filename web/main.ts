@@ -12,6 +12,7 @@ import { button, byId } from './dom.ts'
 import { Looks, TextureStore } from './looks.ts'
 import { Panels } from './panels.ts'
 import { pointsPanel, talksPanel } from './points.ts'
+import { rulesPanel } from './rules.ts'
 import { buildScene, disposeScene, toView, type Drawing } from './scene.ts'
 import { statesPanel, type ViewedState } from './states.ts'
 import { texts } from './texts.ts'
@@ -197,6 +198,7 @@ const places = {
   reload: load,
 }
 panels.add(comparePanel({ state: () => state, variant: () => chosen, view, viewed: () => viewed }))
+panels.add(rulesPanel({ state: () => state, world: () => world }))
 panels.add(pointsPanel(places))
 panels.add(talksPanel(places))
 

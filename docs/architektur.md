@@ -33,7 +33,7 @@ Start mit einem Projektordner: `npm start -- --projekt ../mein-projekt`
 - **Stand:** ein Commit im Projekt. Benannte Stände sind git-Tags `stand/<name>`.
 - **Vergleich:** zwei beliebige Paare aus Variante und Stand. Alte Stände liest der Server mit `git show`, ohne den Arbeitsordner zu verändern.
 
-Verglichen werden Lage, Maße und Räume, Flächen und Regelergebnisse folgen. `kern/compare.ts` ordnet die Bauteile nach Art und `id` zu, die Seite rechnet selbst. Öffnungen zählen nach ihrem Ort im Haus, nicht nach dem Abstand auf der Wand. Ist die aktuelle Datei oder ein alter Stand ungültig, gibt es eine Meldung statt eines Vergleichs. In 3D schaltet man am selben Standort zwischen beiden um.
+Verglichen werden Lage, Maße, Räume und Regelergebnisse, Flächen folgen. `kern/compare.ts` ordnet die Bauteile nach Art und `id` zu, die Seite rechnet selbst. Öffnungen zählen nach ihrem Ort im Haus, nicht nach dem Abstand auf der Wand. Ist die aktuelle Datei oder ein alter Stand ungültig, gibt es eine Meldung statt eines Vergleichs. In 3D schaltet man am selben Standort zwischen beiden um.
 
 Beim Speichern nimmt das Programm nur die Dateien der betroffenen Variante in den Commit. Wiederherstellen erzeugt einen neuen Commit, die Geschichte wird nie umgeschrieben. Ungespeicherte Änderungen kommen vorher in einen eigenen Commit.
 
@@ -46,6 +46,10 @@ Beim Speichern nimmt das Programm nur die Dateien der betroffenen Variante in de
 ## Punkte und Gespräche
 
 Die Dateien bleiben der einzige Speicher, Seite und Claude Code ändern dieselben. `kern/notes.ts` liest sie und ändert beim Speichern nur, was anders ist: Kommentare und fremde Felder bleiben (Paket `yaml`). `server/points.ts` schreibt nur bekannte oder neue Dateien in `punkte/` und vergleicht vorher einen Fingerabdruck, damit keine fremde Änderung verloren geht. `kern/visit.ts` sucht zu einem Ort einen freien Standplatz mit Blick darauf. Die Liste für den Termin ist eine Druckansicht des Browsers.
+
+## Regeln
+
+Formeln stehen fest im Programm (`kern/measures.ts`), Grenzwerte nur in Dateien: im Projekt unter `regeln/` und je Bundesland unter `regelsaetze/`. `kern/rules.ts` prüft und vergleicht, die Seite rechnet für das gezeigte Haus, auch für alte Stände, mit den heutigen Regeln. Ein weiteres Bundesland ist eine weitere Datei, solange die Formel der Abstandsflächen passt. Flächen schneidet das Paket `clipper2-ts`.
 
 ## Schutz der Projektdaten
 

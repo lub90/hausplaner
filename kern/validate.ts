@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { wallHeight } from './house.ts'
-import { along, bounds, distance, isRectangle, signedArea, type Vec2 } from './plane.ts'
+import { along, bounds, crossesItself, distance, isRectangle, signedArea, type Vec2 } from './plane.ts'
 import {
   houseSchema,
   plotSchema,
@@ -22,13 +22,15 @@ const EPS = 0.001
 /** Metres of fence the view can draw without a noticeable wait. */
 const MAX_FENCES = 5000
 
+export const duplicates = (ids: string[]) => [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))]
+
 /** Only the place of the mistake: the engine's own message quotes the file's content. */
 function jsonPlace({ message }: Error): string {
   const place = /line (\d+) column (\d+)/.exec(message)
   return place ? texts.jsonAt(place[1]!, place[2]!) : texts.jsonIncomplete
 }
 
-function parse<T>(schema: z.ZodType<T>, text: string, check: (value: T) => string[]): Result<T> {
+export function parse<T>(schema: z.ZodType<T>, text: string, check: (value: T) => string[]): Result<T> {
   if (text.trim() === '') return { ok: false, errors: [texts.emptyFile] }
   let raw: unknown
   try {
@@ -49,11 +51,15 @@ export const parsePlot = (text: string): Result<Plot> => parse(plotSchema, text,
 export const parseSurroundings = (text: string): Result<Surroundings> => parse(surroundingsSchema, text, checkSurroundings)
 export const parseHouse = (text: string): Result<House> => parse(houseSchema, text, checkHouse)
 
-const hasArea = (polygon: Vec2[]) => Math.abs(signedArea(polygon)) > EPS
+/** What is wrong with an outline. Crossing sides would make areas come out too small. */
+function outlineErrors(name: string, outline: Vec2[]): string[] {
+  if (Math.abs(signedArea(outline)) <= EPS) return [texts.noArea(name)]
+  return crossesItself(outline) ? [texts.crossingSides(name)] : []
+}
 
 function checkPlot(plot: Plot): string[] {
-  const errors = plot.nachbargebaeude.filter((b) => !hasArea(b.grundriss)).map((b) => texts.noArea(b.name))
-  if (!hasArea(plot.grundstueck.grenze)) errors.push(texts.noArea('grenze'))
+  const errors = plot.nachbargebaeude.flatMap((b) => outlineErrors(b.name, b.grundriss))
+  errors.push(...outlineErrors('grenze', plot.grundstueck.grenze))
   if (!createTerrain(plot.gelaende_hoehenpunkte)) errors.push(texts.terrainInLine)
   return errors
 }
@@ -68,7 +74,7 @@ function checkSurroundings(s: Surroundings): string[] {
   }
   const fences = s.zaeune.flatMap((f) => f.verlauf.slice(1).map((p, i) => distance(p, f.verlauf[i]!)))
   if (fences.reduce((sum, length) => sum + length, 0) > MAX_FENCES) errors.push(texts.fencesTooLong(MAX_FENCES))
-  for (const area of s.flaechen) if (!hasArea(area.umriss)) errors.push(texts.noArea(area.id))
+  for (const area of s.flaechen) if (Math.abs(signedArea(area.umriss)) <= EPS) errors.push(texts.noArea(area.id))
   for (const fence of s.zaeune) {
     if (fence.verlauf.every((p) => distance(p, fence.verlauf[0]!) < EPS)) errors.push(texts.fenceWithoutLength(fence.id))
   }
@@ -85,17 +91,17 @@ function checkHouse(house: House): string[] {
     ...house.aussen.treppen,
     ...(house.dach ? [house.dach] : []),
   ].map((part) => part.id)
-  for (const id of new Set(ids.filter((id, i) => ids.indexOf(id) !== i))) errors.push(texts.duplicateId(id))
+  for (const id of duplicates(ids)) errors.push(texts.duplicateId(id))
 
   storeys.forEach((storey, i) => {
     const below = storeys[i - 1]
     if (below && storey.hoehe_ok - storey.deckenstaerke <= below.hoehe_ok) errors.push(texts.storeysNotAscending(storey.id))
-    if (!hasArea(storey.umriss)) errors.push(texts.noArea(storey.id))
+    errors.push(...outlineErrors(storey.id, storey.umriss))
     for (const wall of storey.waende) {
       if (distance(wall.von, wall.bis) < EPS) errors.push(texts.wallWithoutLength(wall.id))
     }
     for (const room of storey.raeume) {
-      if (!hasArea(room.umriss)) errors.push(texts.noArea(room.id))
+      errors.push(...outlineErrors(room.id, room.umriss))
       if (room.bodenaufbau && !house.bodenaufbauten.some((b) => b.id === room.bodenaufbau)) {
         errors.push(texts.unknownFloor(room.id, room.bodenaufbau))
       }
@@ -107,7 +113,7 @@ function checkHouse(house: House): string[] {
       else if (target.hoehe_ok <= storey.hoehe_ok) errors.push(texts.stairNotUp(stair.id))
     }
   })
-  for (const terrace of house.aussen.terrassen) if (!hasArea(terrace.umriss)) errors.push(texts.noArea(terrace.id))
+  for (const terrace of house.aussen.terrassen) errors.push(...outlineErrors(terrace.id, terrace.umriss))
   for (const stair of house.aussen.treppen) {
     if (distance(stair.von, stair.bis) < EPS) errors.push(texts.stairWithoutLength(stair.id))
   }

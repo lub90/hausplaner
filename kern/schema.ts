@@ -22,6 +22,8 @@ export const projectSchema = z.object({
   umgebung: z.string().nullable().default(null),
   varianten: z.string().default('varianten'),
   aktive_variante: z.string().nullable().default(null),
+  /** Building rules of a German state that come with the program (regelsaetze/). */
+  regelsatz: z.strictObject({ land: z.string().min(1).max(50), gebiet: z.string().max(50).default('allgemein') }).nullable().default(null),
 })
 
 // Unknown fields (sources, notes, parcel numbers) are allowed in project and plot, but dropped here, so
@@ -81,6 +83,8 @@ const storey = z.strictObject({
   name: z.string(),
   hoehe_ok: level,
   deckenstaerke: size,
+  /** Whether it counts as a full storey under building law; left out: unknown. */
+  vollgeschoss: z.boolean().optional(),
   umriss: polygon,
   waende: z.array(wall).default([]),
   oeffnungen: z.array(opening).default([]),
@@ -88,9 +92,11 @@ const storey = z.strictObject({
   treppen: z.array(stair).default([]),
 })
 
+export const ROOF_FORMS = ['satteldach', 'walmdach', 'flachdach'] as const
+
 const roof = z.strictObject({
   id,
-  form: z.enum(['satteldach', 'walmdach', 'flachdach']),
+  form: z.enum(ROOF_FORMS),
   geschoss: id,
   neigung: z.number().min(0).max(75),
   firstrichtung: z.enum(['x', 'y']).default('x'),

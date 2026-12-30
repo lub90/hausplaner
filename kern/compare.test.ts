@@ -214,6 +214,7 @@ describe('comparison', () => {
   type Row = [string, (h: any) => void, string, string, string, ('moved' | 'changed')?]
   it.each<Row>([
     ['Geschoss', (h) => (h.geschosse[1].hoehe_ok = 3.2), 'Höhe über Erdgeschoss', '3,00 m', '3,20 m'],
+    ['Geschoss', (h) => (h.geschosse[0].vollgeschoss = true), 'Vollgeschoss', 'nicht angegeben', 'ja'],
     ['Geschoss', (h) => (h.geschosse[0].deckenstaerke = 0.5), 'Deckenstärke', '0,40 m', '0,50 m'],
     ['Wand', (h) => (h.geschosse[0].waende[0].tragend = 'ja'), 'Tragend', 'unbekannt', 'ja'],
     ['Fenster', (h) => (h.geschosse[0].oeffnungen[1].hoehe = 2), 'Höhe', '2,20 m', '2,00 m'],

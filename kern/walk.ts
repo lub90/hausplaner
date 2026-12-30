@@ -1,7 +1,7 @@
 import { houseToWorld, slabs, stairRuns, wallShapes, worldToHouse, type StairRun } from './house.ts'
 import { along, closestOnOutline, closestParameter, contains, distance, distanceToOutline, middle, strip, type Vec2 } from './plane.ts'
 import type { House, Plot } from './schema.ts'
-import { createTerrain, type Terrain } from './terrain.ts'
+import { createTerrain, measuredArea, type Terrain } from './terrain.ts'
 
 /** Highest edge a walker climbs without stairs. */
 const STEP = 0.6
@@ -39,6 +39,8 @@ export interface World {
   plot: Plot
   house: House | null
   terrain: Terrain
+  /** Whether the height of the ground is known here; elsewhere `terrain` assumes the closest one. */
+  measured(p: Vec2): boolean
   neighbours: Neighbour[]
   /** Areas where the ground is dug out down to `below`, in world coordinates. */
   pits: { outline: Vec2[]; below: number }[]
@@ -173,6 +175,7 @@ export function createWorld(plot: Plot, house: House | null): World {
     plot,
     house,
     terrain,
+    measured: measuredArea(plot.gelaende_hoehenpunkte),
     neighbours,
     pits: pits.map((pit) => ({ outline: toWorld(pit.local), below: pit.below })),
     blocked,

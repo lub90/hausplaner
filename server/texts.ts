@@ -1,5 +1,8 @@
 // German messages of the server and the check command.
 
+import type { RuleResult } from '../kern/rules.ts'
+import { texts as common } from '../kern/texts.ts'
+
 export const texts = {
   usage: 'Aufruf: npm start -- --projekt <Projektordner> [--port 4173]',
   unknownArgument: (arg: string) => `Unbekannte Angabe „${arg}“.`,
@@ -38,6 +41,15 @@ export const texts = {
   pointTwice: (id: string, file: string) => `id: Die Nummer „${id}“ gibt es schon in ${file}.`,
   pointTitle: 'Der Titel fehlt.',
   pointLink: 'Der Ordner punkte oder die Datei ist eine Verknüpfung. Dorthin schreibt das Programm nicht.',
+  ruleTwice: (id: string, file: string) => `Die Regel „${id}“ gibt es schon in ${file}.`,
+  ruleSet: (message: string) => `regelsatz: ${message}`,
+  ruleSetName: (name: string) => `Regelsatz ${name}`,
+  ruleSetUnknown: (land: string, all: string[]) => `Einen Regelsatz „${land}“ gibt es nicht. Zur Wahl stehen: ${all.join(', ')}.`,
+  rule: ({ outcome, id, title, measured, valueText, requiredText, deviationText, reasons, text, source }: RuleResult) => {
+    const value = measured && [`${measured} ${valueText ?? 'unbekannt'}`, requiredText, deviationText && `Abweichung ${deviationText}`].filter(Boolean).join(', ')
+    const sentences = [value, text, ...reasons, `Quelle: ${source}`].filter((s) => s !== null).map((s) => s.replace(/\.$/, ''))
+    return `${common.outcomes[outcome].padEnd(12)}${id} (${title}): ${sentences.join('. ')}`
+  },
   pointUnknown: 'Dieser Punkt ist nicht bekannt. Wurde er gelöscht?',
   pointChanged: 'Der Punkt wurde inzwischen geändert. Es wurde nichts gespeichert. Bitte neu öffnen und die Änderung noch einmal eintragen.',
   pointWrite: (code: string) => `Der Punkt lässt sich nicht speichern (${code}). Ist die Datei gerade in einem anderen Programm geöffnet?`,

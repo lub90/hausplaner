@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "clipper2-ts": "^3.0.1",
     "delaunator": "^5.1.0",
     "three": "^0.188.0",
     "yaml": "^2.9.1",
