@@ -65,6 +65,17 @@ describe('house errors', () => {
       expect(layers(wrong)).toMatch(/schichten/)
     }
   })
+  it('takes up to 200 walls in a storey', () => {
+    // Surfaces are cut at every wall, in the page itself.
+    const walls = (count: number) => {
+      const house: any = testHouse()
+      const [wall] = house.geschosse[1].waende
+      while (house.geschosse[1].waende.length < count) house.geschosse[1].waende.push({ ...wall, id: `w${house.geschosse[1].waende.length}` })
+      return parseHouse(JSON.stringify(house))
+    }
+    expect(walls(200).ok).toBe(true)
+    expect(walls(201)).toEqual({ ok: false, errors: [expect.stringMatching(/waende/)] })
+  })
   it('refuses outlines whose sides cross', () => {
     const bow = [[0, 0], [10, 8], [10, 0], [0, 6]]
     expect(errors((h) => (h.geschosse[0].umriss = bow))).toMatch(/eg.*überschneidet/)
@@ -149,4 +160,14 @@ it('treats a project as confidential unless it says otherwise', () => {
   const base = { format: 1, name: 'P', grundstueck: 'g.json' }
   expect(parseProject(JSON.stringify(base))).toMatchObject({ value: { vertraulich: true } })
   expect(parseProject(JSON.stringify({ ...base, vertraulich: false }))).toMatchObject({ value: { vertraulich: false } })
+})
+
+it('takes the place for the sun as given, and assumes none', () => {
+  const place = (standort?: object) => parseProject(JSON.stringify({ format: 1, name: 'P', grundstueck: 'g.json', standort }))
+  expect(place()).toMatchObject({ value: { standort: null } })
+  for (const edge of [{ breite: -90, laenge: -180 }, { breite: 90, laenge: 180 }]) expect(place(edge)).toMatchObject({ ok: true })
+  for (const beyond of [{ breite: -91, laenge: 0 }, { breite: 0, laenge: -181 }]) expect(place(beyond)).toMatchObject({ ok: false })
+  expect(place({ breite: 48, laenge: 9 })).toMatchObject({ value: { standort: { breite: 48, laenge: 9, zeitzone: 'Europe/Berlin' } } })
+  for (const wrong of [{ breite: 91, laenge: 9 }, { breite: 48, laenge: 181 }, { breite: 48 }, { breite: 48, laenge: 9, hoehe: 3 }]) expect(place(wrong)).toMatchObject({ ok: false })
+  expect(place({ breite: 48, laenge: 9, zeitzone: 'Europa/Berlin' })).toMatchObject({ ok: false, errors: [expect.stringMatching(/standort.zeitzone: .*Europe\/Berlin/)] })
 })

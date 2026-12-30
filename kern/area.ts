@@ -35,3 +35,33 @@ export const intersection = (outlines: Vec2[][], zone: Vec2[]): Vec2[][] =>
 /** What is left of the outlines without the cuts: outer rings counterclockwise, holes clockwise. */
 export const difference = (outlines: Vec2[][], cuts: Vec2[][]): Vec2[][] =>
   differenceD(joined(outlines), joined(cuts), FillRule.NonZero, PRECISION).map((ring) => ring.map(({ x, y }): Vec2 => [x, y]))
+
+/** An outline with holes. */
+export interface Piece {
+  outline: Vec2[]
+  holes: Vec2[][]
+}
+
+/** Pieces smaller than this many square metres come from rounding. */
+const CRUMB = 1e-6
+
+/** Sorts rings into pieces: every hole goes to the smallest outline around it. */
+function pieces(rings: PathsD): Piece[] {
+  const all = rings.map((ring) => ring.map(({ x, y }): Vec2 => [x, y])).map((outline) => ({ outline, area: signedArea(outline) }))
+  const outer = all.filter((r) => r.area > CRUMB).sort((a, b) => a.area - b.area).map(({ outline }): Piece => ({ outline, holes: [] }))
+  for (const { outline } of all.filter((r) => r.area < -CRUMB)) {
+    // A hole may touch its outline in a corner, so its middle decides.
+    outer.find((p) => areaInside([outline], p.outline) > Math.abs(signedArea(outline)) / 2)?.holes.push(outline)
+  }
+  return outer.reverse()
+}
+
+/** Splits a surface: first what no cut covers, then for each layer of cuts what it covers and no earlier layer does. */
+export function splitBy(outline: Vec2[], holes: Vec2[][], ...layers: Vec2[][][]): Piece[] {
+  const whole = differenceD(joined([outline]), joined(holes), FillRule.NonZero, PRECISION)
+  const covered = layers.map((cuts, i) => {
+    const mine = intersectD(whole, joined(cuts), FillRule.NonZero, PRECISION)
+    return pieces(differenceD(mine, joined(layers.slice(0, i).flat()), FillRule.NonZero, PRECISION))
+  })
+  return [...pieces(differenceD(whole, joined(layers.flat()), FillRule.NonZero, PRECISION)), ...covered.flat()]
+}

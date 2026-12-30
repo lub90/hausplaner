@@ -53,8 +53,10 @@ export class Looks {
   readonly #textures: Map<string, Surroundings['texturen'][number]>
   readonly #images: Record<string, string>
   readonly #store: TextureStore
+  readonly #onImage: () => void
 
-  constructor(surroundings: Surroundings | null, images: Record<string, string>, store: TextureStore) {
+  constructor(surroundings: Surroundings | null, images: Record<string, string>, store: TextureStore, onImage = () => {}) {
+    this.#onImage = onImage
     this.#images = images
     this.#store = store
     this.#textures = new Map(surroundings?.texturen.map((t) => [t.id, t]))
@@ -66,6 +68,8 @@ export class Looks {
 
   dress(look: Look, colour: THREE.ColorRepresentation, repeat: Repeat = 'all'): Dressed {
     const material = new THREE.MeshStandardMaterial({ color: look.farbe ?? colour, roughness: 0.95 })
+    // The light is reflected in the plain colour, also under an image.
+    material.userData.reflects = material.color.clone()
     const texture = look.textur === undefined ? undefined : this.#textures.get(look.textur)
     if (texture) {
       this.image(texture.id, repeat)?.then(
@@ -73,6 +77,9 @@ export class Looks {
           material.map = map
           material.color.set(0xffffff)
           material.needsUpdate = true
+          // Not gone, only made anew: three.js keeps a copy for the shadow, which knows nothing of the image yet.
+          material.dispose()
+          this.#onImage()
         },
         // The plain colour stays.
         (error: unknown) => console.error(error),

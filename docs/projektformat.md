@@ -17,17 +17,19 @@ mein-projekt/
 
 ## Koordinaten
 
-Grundstück: örtliche Koordinaten bis 1000 m um den Ursprung, keine Kartenkoordinaten. x = Osten, y = Norden, z = Höhe über NN. Ursprung und Standort stehen in `grundstueck.json`.
+Grundstück: örtliche Koordinaten bis 1000 m um den Ursprung, keine Kartenkoordinaten. x = Osten, y = Norden, z = Höhe über NN. Den Ursprung beschreibt `grundstueck.json`, den Standort für die Sonne `projekt.json`.
 
 ## projekt.json
 
-`format` (1), `name`, `vertraulich` (fehlt es, gilt ja), `grundstueck`, `varianten` (Ordner), `aktive_variante` (Ordnername oder null), `umgebung` (Pfad zu `umgebung.json`, optional), optional `regelsatz` (siehe Regeln) und `terrassen_anteil` (Anteil der Terrassen an der Wohnfläche, 0 bis 0,5, sonst 0,25). Verweise dürfen den Projektordner nicht verlassen.
+`format` (1), `name`, `vertraulich` (fehlt es, gilt ja), `grundstueck`, `varianten` (Ordner), `aktive_variante` (Ordnername oder null), `umgebung` (Pfad zu `umgebung.json`, optional), optional `regelsatz` (siehe Regeln) und `terrassen_anteil` (Anteil der Terrassen an der Wohnfläche, 0 bis 0,5, sonst 0,25) und `standort`. Verweise dürfen den Projektordner nicht verlassen.
+
+`standort` braucht die Sonne: `breite` und `laenge` in Grad (Norden und Osten positiv), optional `zeitzone` (sonst `Europe/Berlin`). Eine Nachkommastelle genügt, das sind höchstens einige Kilometer. Genauere Angaben rundet das Programm, bevor die Seite sie bekommt. Fehlt er, nimmt das Programm keinen Ort an, sondern sagt es und zeigt einen bewölkten Himmel mit 10.000 Lux. In `lage.drehung` und in den Koordinaten gilt y = Norden, deshalb müssen sie zur echten Himmelsrichtung passen.
 
 ## grundstueck.json
 
 - `grundstueck.grenze`: Eckpunkte `[x, y]`
 - `gelaende_hoehenpunkte`: `[x, y, z]`. Dazwischen wird linear gerechnet (Dreiecke), außerhalb gilt die Höhe des nächsten Randpunkts.
-- `nachbargebaeude[]`: `name`, `grundriss`, `hoehe_m` (höchster Punkt über dem höchsten Gelände an den Ecken, oder null), `hoehe_geschaetzt`. Ohne Höhe erscheint das Gebäude durchscheinend 3 m hoch mit dem Hinweis „Höhe unbekannt“.
+- `nachbargebaeude[]`: `name`, `grundriss`, `hoehe_m` (höchster Punkt über dem höchsten Gelände an den Ecken, oder null), `hoehe_geschaetzt`. Ohne Höhe erscheint das Gebäude durchscheinend 3 m hoch mit dem Hinweis „Höhe unbekannt“ und wirft keinen Schatten.
 
 Weitere Felder sind erlaubt, das Programm zeigt sie nicht an. Regeln können darauf verweisen.
 
@@ -47,7 +49,9 @@ Fast alles hat ein Aussehen aus `textur` (id aus `texturen`) und `farbe` (`#rrgg
   - `dach`: `form` (satteldach, flachdach), `traufe` (Höhe der Traufe, gemessen wie `hoehe_m`), `first_kante` (der First läuft parallel zu dieser Kante), `ueberstand`, Aussehen. Der First liegt auf `hoehe_m`.
   - Gebäude ohne bekannte Höhe bleiben durchscheinend, auch mit Aussehen.
 - `baeume[]`: `id`, `ort`, `hoehe`, `breite`, `art` (laub, kahl, nadel, busch), `farbe`
-- `himmel` (oder null): Farben `oben` und `unten`, `bilder[]` der Ferne mit `id`, `bild`, `richtung` der Bildmitte (0 Norden, 90 Osten), `breite` in Grad und `horizont` (Lage der Horizontlinie von oben, 0 bis 1)
+- `himmel` (oder null): Farben `oben` und `unten`, `bilder[]` der Ferne mit `id`, `bild`, `richtung` der Bildmitte (0 Norden, 90 Osten), `breite` in Grad und `horizont` (Lage der Horizontlinie von oben, 0 bis 1). Die Farben gelten bei klarem Himmel, die Helligkeit rechnet das Programm aus Datum und Uhrzeit. Bei wenig Licht werden die Bilder dunkler.
+
+Für das zurückgeworfene Licht zählt nur `farbe`, nicht das Bild. Zu einem Bild deshalb immer eine passende Farbe angeben.
 
 Bilder: JPEG, PNG oder WebP, höchstens 10 MB und 8192 Pixel je Seite, alle zusammen höchstens 200 Millionen Pixel (etwa 16 Handyfotos). Alle Zäune zusammen sind höchstens 5000 m lang. Jede `id` gilt für `texturen` und Himmelsbilder zusammen nur einmal. Wandbilder zeigen die Wand von außen, ihre Unterkante liegt auf dem höchsten Gelände an den Ecken. Durchsichtige Stellen (PNG, WebP) bleiben durchsichtig, etwa bei Zäunen.
 
@@ -61,7 +65,7 @@ Alle Maße im Haus stehen in **Hauskoordinaten**: Meter ab `lage.bezugspunkt`, H
 - `lage`: `bezugspunkt` `[x, y]` auf dem Grundstück, `drehung` in Grad gegen den Uhrzeigersinn, `ok_eg_nn` (Oberkante Fertigfußboden Erdgeschoss über NN)
 - `geschosse[]`, von unten nach oben:
   - `id`, `name`, `hoehe_ok` (Oberkante Fertigfußboden), `deckenstaerke` (gesamter Boden unter dieser Oberkante), `umriss` (Außenkante), optional `vollgeschoss` (true oder false, vom Architekten bestätigt)
-  - `waende[]`: `id`, `von`, `bis` (Wandachse; Innenwände enden an der Oberfläche der Außenwand oder in der Achse einer anderen Innenwand), `staerke`, `tragend` (ja, nein, unbekannt). Die Höhe ergibt sich aus der nächsten Decke oder dem Dach.
+  - `waende[]` (höchstens 200): `id`, `von`, `bis` (Wandachse; Innenwände enden an der Oberfläche der Außenwand oder in der Achse einer anderen Innenwand), `staerke`, `tragend` (ja, nein, unbekannt). Die Höhe ergibt sich aus der nächsten Decke oder dem Dach.
   - `oeffnungen[]`: `id`, `wand`, `art` (tuer, fenster, durchgang), `abstand` (vom Punkt `von` der Wand bis zum Anfang der Öffnung), `breite`, `hoehe`, `bruestung` (Unterkante über dem Boden, sonst 0)
   - `raeume[]`: `id`, `name`, `umriss` (entlang der Wandoberflächen), `bodenaufbau` (id, optional), `wohnflaeche` (voll, halb oder keine, sonst voll; siehe Flächen)
   - `treppen[]`: gerade Treppe mit `id`, `von` (unten) und `bis` (oben) auf der Mittellinie, `breite`, `steigungen`, `nach` (Geschoss). Die Deckenöffnung entsteht über der ganzen Treppe.

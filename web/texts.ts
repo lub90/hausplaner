@@ -52,6 +52,27 @@ export const texts = {
   variantGone: (old: string, now: string) => `Die Variante „${old}“ gibt es nicht mehr, hier steht jetzt „${now}“.`,
   currentInvalid: (variant: string) => `Die Datei der Variante „${variant}“ ist gerade ungültig. Vergleichen geht erst wieder, wenn der Fehler behoben ist.`,
   changes: { added: 'neu', removed: 'entfernt', moved: 'verschoben', changed: 'geändert' },
+  light: 'Licht',
+  dateLabel: 'Datum',
+  clock: 'Uhrzeit',
+  skyKind: 'Himmel',
+  skies: { sonnig: 'sonnig', bewoelkt: 'bewölkt' },
+  sunAt: (altitude: number, azimuth: number) => {
+    const names = ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten']
+    return `Sonne im ${names[Math.round(azimuth / 45) % 8]}, ${format(altitude, 0)}° über dem Horizont.`
+  },
+  progress: (kind: 'preview' | 'rounds' | 'done' | 'failed', share: number, sun = false) =>
+    ({
+      preview: sun ? 'Vorschau: Sonne stimmt schon, das übrige Licht wird gerechnet.' : 'Vorschau: Das Licht wird gerechnet.',
+      rounds: `Licht wird genauer: ${Math.round(share * 100)} %`,
+      done: 'Licht ist fertig gerechnet.',
+      failed: 'Das Licht ließ sich nicht rechnen. Du siehst nur die Vorschau.',
+    })[kind],
+  previewBadge: (share: number) => (share ? `Licht ${Math.round(share * 100)} %` : 'Vorschau'),
+  placeUnknown: 'In projekt.json fehlt der Standort (standort mit breite und laenge). Ohne ihn ist der Sonnenstand unbekannt. Du siehst einen vollständig bewölkten Himmel mit 10.000 Lux.',
+  night: 'Die Sonne steht unter dem Horizont. Es gibt kein Tageslicht, und Lampen kennt das Programm nicht.',
+  noShadowFrom: (names: string[]) => `Höhe unbekannt, deshalb ohne Schatten: ${names.join(', ')}.`,
+  lightWhat: 'Licht kommt nur von Sonne und Himmel, durch Fenster, Türen und Durchgänge. Türen stehen dafür offen, Glas lässt 80 % durch. Alle Räume werden gleich belichtet, ein dunkler Raum bleibt dunkel.',
   points: 'Punkte',
   talks: 'Gespräche',
   contact: 'Ansprechpartner',

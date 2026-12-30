@@ -5,6 +5,7 @@ export const texts = {
   jsonAt: (line: string, column: string) => `Fehler in Zeile ${line}, Spalte ${column}.`,
   jsonIncomplete: 'Die Datei ist unvollständig oder kein JSON.',
   emptyFile: 'Die Datei ist leer.',
+  timeZone: 'Diese Zeitzone gibt es nicht. Beispiel: Europe/Berlin.',
   duplicateId: (id: string) => `Die id „${id}“ kommt mehrfach vor.`,
   wallWithoutLength: (id: string) => `Wand „${id}“ hat keine Länge.`,
   stairWithoutLength: (id: string) => `Treppe „${id}“ hat keine Länge.`,
