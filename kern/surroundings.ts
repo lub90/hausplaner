@@ -2,13 +2,15 @@ import { along, distance, type Vec2, type Vec3 } from './plane.ts'
 import type { Plot, Surroundings } from './schema.ts'
 import { texts } from './texts.ts'
 
-/** Places the description names but the plot does not have. */
-export function unknownNeighbours(surroundings: Surroundings, plot: Plot): string[] {
+/** What does not fit the neighbours of the plot. */
+export function misfits(surroundings: Surroundings, plot: Plot): string[] {
   return surroundings.gebaeude.flatMap(({ name, seiten, dach }) => {
     const building = plot.nachbargebaeude.find((b) => b.name === name)
     if (!building) return [texts.unknownNeighbour(name)]
     const edges = [...seiten.map((side) => side.kante), ...(dach ? [dach.first_kante] : [])]
-    return edges.filter((edge) => edge > building.grundriss.length).map((edge) => texts.unknownEdge(name, edge))
+    const errors = edges.filter((edge) => edge > building.grundriss.length).map((edge) => texts.unknownEdge(name, edge))
+    if (dach?.traufe !== undefined && building.hoehe_m !== null && dach.traufe >= building.hoehe_m) errors.push(texts.eavesTooHigh(name))
+    return errors
   })
 }
 

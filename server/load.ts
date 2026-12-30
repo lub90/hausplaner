@@ -4,7 +4,7 @@ import { constants } from 'node:fs'
 import { access, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type { House, Plot, Project, Surroundings } from '../kern/schema.ts'
-import { unknownNeighbours } from '../kern/surroundings.ts'
+import { misfits } from '../kern/surroundings.ts'
 import { parseHouse, parsePlot, parseProject, parseSurroundings, type Result } from '../kern/validate.ts'
 import { readImage, type ImageFile } from './images.ts'
 import { texts } from './texts.ts'
@@ -179,7 +179,7 @@ export class ProjectStore {
     const images: [string, string][] = []
     const surroundings = this.#surroundings
     if (surroundings) {
-      const messages = this.#plot ? unknownNeighbours(surroundings, this.#plot) : []
+      const messages = this.#plot ? misfits(surroundings, this.#plot) : []
       for (const { id, bild } of imagesOf(surroundings)) {
         try {
           const { size, changed } = await readImage(await resolveInside(this.root, bild), 'head')

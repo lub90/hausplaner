@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Vec2 } from './plane.ts'
-import { gable, runAlong, unknownNeighbours } from './surroundings.ts'
+import { gable, runAlong, misfits } from './surroundings.ts'
 import { testPlot } from './testhouse.ts'
 import { parsePlot, parseSurroundings } from './validate.ts'
 
@@ -51,11 +51,14 @@ describe('format', () => {
     if (!plot.ok) throw new Error('plot')
     const check = (change?: (s: any) => void) => {
       const result = parse(change)
-      return result.ok ? unknownNeighbours(result.value, plot.value) : ['invalid']
+      return result.ok ? misfits(result.value, plot.value) : ['invalid']
     }
     expect(check()).toEqual([])
     expect(check((s) => (s.gebaeude[0].name = 'Fremd'))).toEqual([expect.stringMatching(/„Fremd“/)])
     expect(check((s) => (s.gebaeude[0].seiten[0].kante = 5))).toEqual([expect.stringMatching(/Kante 5/)])
+    plot.value.nachbargebaeude[0]!.hoehe_m = 2
+    expect(check()).toEqual([expect.stringMatching(/Traufe/)])
+    plot.value.nachbargebaeude[0]!.hoehe_m = 2.1
     expect(check((s) => (s.gebaeude[0].dach.first_kante = 5))).toEqual([expect.stringMatching(/Kante 5/)])
   })
 })
