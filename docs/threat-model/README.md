@@ -20,7 +20,7 @@ variants with git.
 ## Trust boundaries
 
 - Browser to server (HTTP on 127.0.0.1)
-- Project files to server (validated on load)
+- Project files to server (validated on load; images checked again on every request)
 - Server to git (path of the push hook; saving, listing, reading and restoring states)
 
 ## Security invariants
@@ -32,6 +32,8 @@ variants with git.
 4. References in project files never lead outside the project, also through links.
 5. Raw project files are not served, only known fields of validated files; of points and conversations also their text,
    and of the plot file also the lists of points that rules name.
+   The one exception: JPEG, PNG and WebP images that the last valid `umgebung.json` names. They are requested by id, never by path, and are
+   sent unchanged, including any metadata in them.
 6. The program never pushes, sets up no remote and rewrites no history: `server/git.ts` runs a fixed list of commands.
 7. Besides restoring a variant, the page changes only Markdown files of points that really lie in `punkte/`: links are refused.
 8. A commit by the program holds only the files of one variant, and only in the project's own repository.
@@ -60,8 +62,12 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Git settings in a project folder start a program | `core.fsmonitor` is switched off (`server/states-guards.test.ts`); filters run when states are listed or saved, hooks when they are saved: only open project folders from people you trust |
 | Access from the network | binding to 127.0.0.1 |
 | Path traversal to files outside the page | normalised path must stay in `dist/` |
-| Project reference leaves the folder | realpath check |
-| Broken or very large file | schema, last valid state, 5 MB limit (points and conversations 256 KB) |
+| Project reference leaves the folder | realpath check on loading, for images again on every request |
+| Image route used to read other files | lookup by id among the named images, type recognised by content, regular files only |
+| Image file carries script | no SVG, nosniff, CSP |
+| Photo carries place and time of the shot | images only reach the local browser; `docs/projektformat.md` asks to remove people, number plates and metadata first (no technical check) |
+| Small image with huge dimensions freezes the browser | limit for width and height, read from the header; a JPEG with unusual blocks before its size is refused |
+| Broken or very large file | schema, last valid state, 5 MB limit (points and conversations 256 KB); images 10 MB, a bad image is reported and the rest is shown |
 | Confidential project pushed by mistake | warning when git would run no `pre-push` hook (missing, or not executable outside Windows) |
 | A rule reads anything but plot drawings, or reaches inherited properties | references only into `grundstueck.json`, own keys only, result must be a list of points (`kern/rules.test.ts`) |
 | A missing value, open point or broken rule file passes as kept | the result is unclear, also while a point file cannot be read; broken files are reported (`kern/rules.test.ts`, `server/rules.test.ts`) |
@@ -70,9 +76,9 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Rules with long lines or large houses freeze the page | limited number of places per side (`kern/rules.test.ts`) |
 | The state in `projekt.json` leads to a file outside `regelsaetze/` | only names of files found there (`server/rules.test.ts`) |
 | Text from project files runs as code in the page | shown only as text or drawn on a canvas, only numbers reach the shader, CSP `script-src 'self'` (`web/safety.test.ts`, no browser test) |
-| Valid file with extreme sizes freezes the view | limits for coordinates, sizes and number of steps (`kern/validate.test.ts`) |
+| Valid file with extreme sizes freezes the view | limits for coordinates, sizes, number of steps and parts of the surroundings, also in total for fences and images (`kern/validate.test.ts`, `kern/surroundings.test.ts`) |
 | Private data or machine details in older commits of a branch | local git hooks; check the whole branch history before pushing, not only the final diff |
-| More data than needed reaches the browser | unknown fields are refused (house) or dropped (project, plot) |
+| More data than needed reaches the browser | unknown fields are refused (house, surroundings) or dropped (project, plot); notes and image paths are removed |
 
 ## Accepted risks
 

@@ -64,6 +64,10 @@ Von außen ist es umgekehrt. `abstand` wächst in Richtung `von` → `bis`.
 
 Außenwände liegen mit ihrer Achse eine halbe Wandstärke innerhalb des Umrisses.
 
+## Umgebung
+
+Das Aussehen von Boden, Straße, Zäunen, Nachbarhäusern, Bäumen und Ferne steht in `umgebung.json`, für alle Varianten gemeinsam. Bilder liegen im Projekt, nie im Ordner des Programms. Höhen und Grundrisse der Nachbarn stehen in `grundstueck.json` und bleiben dort. Geschätztes in `hinweis` als geschätzt kennzeichnen.
+
 ## Nicht tun
 
 - `vollgeschoss` nicht selbst festlegen, sondern nachfragen.
