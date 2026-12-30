@@ -72,6 +72,7 @@ describe('stair with a landing', () => {
   it.each<[string, Change, RegExp]>([
     ['a wall on the landing', (h) => h.geschosse[0].waende.push({ id: 'quer', von: [4.5, 0.3], bis: [4.5, 7.7], staerke: 0.1 }), /„quer“.*„treppe“/],
     ['a wall across the second flight', (h) => h.geschosse[0].waende.push({ id: 'quer', von: [3, 0.3], bis: [3, 5.2], staerke: 0.1 }), /„quer“.*„treppe“/],
+    ['a last flight at an angle', (h) => (h.geschosse[0].treppen[0].podeste[0].bis = [2.2, 4.4]), /„treppe“.*letzte Lauf.*schräg/],
     ['a wall behind the top', (h) => h.geschosse[1].waende.push({ id: 'eng', von: [1.7, 0.3], bis: [1.7, 7.7], staerke: 0.1 }), /„treppe“ oben.*0,25 m/],
   ])('mentions %s', (_, change, message) => expect(hints(world(turned, change)).join('\n')).toMatch(message))
   it('has nothing to say about a wall between the flights', () => {

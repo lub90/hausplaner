@@ -43,6 +43,8 @@ export const texts = {
   outlineWithoutWall: (storey: string, a: number[], b: number[]) =>
     `${storey}: Die Außenkante von (${a.join('; ')}) bis (${b.join('; ')}) ist teilweise ohne Wand.`,
   wallInStair: (wall: string, stair: string) => `Wand „${wall}“ steht in der Treppe „${stair}“.`,
+  slantedStair: (stair: string) =>
+    `Treppe „${stair}“: Der letzte Lauf liegt schräg zum ersten, der Boden oben schließt dann nicht an.`,
   tightStair: (stair: string, end: 'unten' | 'oben', free: number) =>
     `Treppe „${stair}“ ${end}: nur ${format(free)} m bis zur Wand.`,
   roomInWall: (room: string, wall: string) => `Raum „${room}“ ragt in die Wand „${wall}“.`,

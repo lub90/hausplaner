@@ -27,7 +27,7 @@ describe('railings', () => {
     const found = lines()
     expect(found).toHaveLength(3)
     expect(found).toContainEqual([2, 6.5, 2, 5.5])
-    // 0.6 m below the top is 0.1 m before the last tread but two: 6 - 4 * (0.6 / 3) + half a tread.
+    // 0.6 m below the top is 0.1 m before the last tread but two: 6 - 4 * (0.6 / 3) - half a tread.
     const ends = found.filter(([, y0, , y1]) => y0 === y1).map(([x0, , x1]) => Math.max(x0!, x1!))
     expect(ends).toEqual([5.1, 5.1])
     expect(found.some(([x0, , x1]) => x0 === 6 && x1 === 6)).toBe(false)
@@ -70,6 +70,13 @@ describe('a last flight that ends inside the rectangle', () => {
     expect(go(1.4, 6)).toBeCloseTo(100)
     // No railing across the arrival.
     expect(railings(w.house!).some((r) => Math.abs(r.from[0] - end) < 0.01 && Math.abs(r.to[0] - end) < 0.01)).toBe(false)
+  })
+  it('leaves a clean corner in the hole', () => {
+    const [hole] = slabs(world((h) => (turned(h), (h.geschosse[0].treppen[0].podeste[0].bis = [3, 4.9]))).house!)[1]!.holes
+    expect(hole).toHaveLength(6)
+    for (const p of [[3, 4.4], [5, 4.4], [5, 6.5], [2, 6.5], [2, 5.4], [3, 5.4]]) {
+      expect(hole).toContainEqual(p.map((v) => expect.closeTo(v)))
+    }
   })
   it('works in the middle and across', () => {
     const across = (h: any) => {

@@ -66,6 +66,9 @@ function stairHints(house: House): string[] {
       if (crossing.length) return crossing
 
       const [first, last] = [parts[0]!, parts.at(-1)!]
+      const [a, b] = [first, last].map((f) => Math.atan2(f.bis[1] - f.von[1], f.bis[0] - f.von[0])) as [number, number]
+      // Same limit as for the hole in the slab.
+      const slanted = Math.max(Math.abs(Math.cos(a - b)), Math.abs(Math.sin(a - b))) < 0.999
       const free = (level: Storey, from: Vec2, to: Vec2) => {
         const length = distance(from, to)
         for (let d = 1e-6; d < LANDING; d += 0.01) {
@@ -77,6 +80,7 @@ function stairHints(house: House): string[] {
       const below = free(storey, first.bis, first.von)
       const above = free(upper, last.von, last.bis)
       return [
+        ...(slanted ? [texts.slantedStair(stair.id)] : []),
         ...(below < LANDING - 0.01 ? [texts.tightStair(stair.id, 'unten', below)] : []),
         ...(above < LANDING - 0.01 ? [texts.tightStair(stair.id, 'oben', above)] : []),
       ]
