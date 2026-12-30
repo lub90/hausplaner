@@ -100,7 +100,7 @@ export class States {
     const size = await this.#git('cat-file', ['-s', file]).catch(() => {
       throw new UserError(texts.stateWithoutVariant(variant))
     })
-    if (Number(size) > MAX_BYTES) throw new UserError(texts.tooLarge)
+    if (Number(size) > MAX_BYTES) throw new UserError(texts.tooLarge(MAX_BYTES))
     const house = parseHouse(await this.#git('cat-file', ['blob', file]))
     if (!house.ok) throw new UserError(texts.stateInvalid(house.errors[0]!))
     return house.value

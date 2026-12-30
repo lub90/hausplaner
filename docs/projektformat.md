@@ -1,6 +1,6 @@
 # Projektformat
 
-Version 1. `projekt.json`, `grundstueck.json`, `haus.json` und `umgebung.json` prüft das Programm (`kern/schema.ts`, `kern/validate.ts`), Regeln, Punkte und Gespräche folgen. Maße in Metern, Winkel in Grad.
+Version 1. `projekt.json`, `grundstueck.json`, `haus.json` und `umgebung.json` prüft das Programm (`kern/schema.ts`, `kern/validate.ts`), ebenso Punkte und Gespräche (`kern/notes.ts`). Regeln folgen. Maße in Metern, Winkel in Grad. Alle Dateien sind in UTF-8 gespeichert.
 
 ```
 mein-projekt/
@@ -81,5 +81,16 @@ Das Ergebnis ist `unklar`, wenn ein Wert fehlt oder ein verknüpfter Punkt noch 
 
 ## Punkte und Gespräche
 
-Markdown mit Kopfdaten (YAML). Punkt: `id`, `titel`, `status` (offen, wartet, geklaert, verworfen), `mit`, `prioritaet`, `regeln`, `varianten`, `ort`, `angelegt`.
-Gespräch: `datum`, `mit`, `teilnehmer`, `variante`, `stand`, `punkte`.
+Markdown mit Kopfdaten (YAML) zwischen zwei Zeilen `---`. Beispiele: `beispiele/musterhaus/punkte/`, `beispiele/musterhaus/gespraeche/`. Der Text darunter erscheint unverändert als Text. Alle Werte gelten als Text, `001` bleibt also `001`. Listen: `[a, b]`. Andere Felder sind erlaubt und bleiben beim Bearbeiten erhalten. Verweise (`&`, `*`) sind nicht erlaubt.
+
+Punkt:
+
+- Pflicht: `id` (im Projekt eindeutig), `titel`, `status` (offen, wartet, geklaert, verworfen), `mit` (Ansprechpartner, einer oder eine Liste), `prioritaet` (hoch, mittel, niedrig), `angelegt` (JJJJ-MM-TT)
+- Optional: `regeln`, `varianten` (Listen von ids und Ordnernamen) und `ort`, eines davon:
+  - `{ bauteil: tuer-wohnen }`: ein Bauteil, Raum oder Geschoss der gezeigten Variante
+  - `{ geschoss: eg, punkt: [3.5, 2] }`: ein Punkt in Hauskoordinaten
+  - `{ punkt: [12, 8] }`: ein Punkt auf dem Grundstück
+
+Gespräch: Pflicht sind `datum` (JJJJ-MM-TT) und `mit`, optional `teilnehmer` (Liste), `variante`, `stand` (Name eines Standes), `punkte` (Liste von ids).
+
+Die Seite legt Punkte an und ändert sie. Gespräche schreibt Claude Code. Verweise auf Varianten, Punkte oder Orte, die es nicht gibt, meldet `npm run pruefen` als Hinweis. Eine Datei darf höchstens 256 KB groß sein, Kopfdaten höchstens 64 KB.

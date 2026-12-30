@@ -9,10 +9,12 @@ import { texts } from './texts.ts'
 try {
   const store = new ProjectStore(readArgs(process.argv.slice(2)).project)
   await store.reload()
-  const { plot, variants, problems, warnings } = store.state
+  const { plot, variants, points, talks, problems, warnings, hints: links } = store.state
 
   for (const { file, messages } of problems) for (const m of messages) console.log(texts.bad(file, m))
   for (const warning of warnings) console.log(texts.warning(warning))
+  if (points.length || talks.length) console.log(texts.notes(points.length, talks.length))
+  for (const link of links) console.log(texts.hint(link))
   if (!variants.length) console.log(texts.noVariants)
   for (const { id, house } of variants) {
     if (!house) continue

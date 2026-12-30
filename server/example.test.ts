@@ -3,19 +3,24 @@ import { expect, it } from 'vitest'
 import { hints } from '../kern/hints.ts'
 import { houseToWorld } from '../kern/house.ts'
 import type { Vec2 } from '../kern/plane.ts'
+import { visit } from '../kern/visit.ts'
 import { createWorld, startPose } from '../kern/walk.ts'
 import { ProjectStore } from './load.ts'
 
 it('lets a visitor walk through the example house', async () => {
   const store = new ProjectStore(join(import.meta.dirname, '..', 'beispiele', 'musterhaus'))
   await store.reload()
-  const { plot, surroundings, variants, problems, warnings } = store.state
+  const { plot, surroundings, variants, points, problems, warnings, hints: links } = store.state
   expect({ problems, warnings }).toEqual({ problems: [], warnings: [] })
+  expect(links).toEqual([])
   expect(surroundings).not.toBeNull()
 
   const house = variants[0]!.house!
   const world = createWorld(plot!, house)
   expect(hints(world)).toEqual([])
+  expect(points).toHaveLength(3)
+  expect(store.state.talks).toHaveLength(1)
+  for (const { id, ort } of points) expect(ort && visit(world, ort), `place of point ${id}`).not.toBeNull()
   let at = world.settle(startPose(world))
   const walkTo = (local: Vec2) => {
     const [x, y] = houseToWorld(house.lage, local)

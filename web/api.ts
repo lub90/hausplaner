@@ -1,4 +1,5 @@
 import type { House } from '../kern/schema.ts'
+import type { PointInput } from '../server/points.ts'
 import type { RestoreResult, SavedState, SaveResult } from '../server/states.ts'
 import { texts } from './texts.ts'
 
@@ -21,5 +22,7 @@ export const api = {
   states: (variante: string) => call<{ states: SavedState[]; unsaved: boolean }>(`/api/staende?${query({ variante })}`),
   house: (variante: string, stand: string) => call<House>(`/api/haus?${query({ variante, stand })}`),
   save: (variante: string, name: string) => call<SaveResult>('/api/staende/speichern', { variante, ...(name && { name }) }),
+  savePoint: (datei: string | null, fassung: string | null, punkt: PointInput) =>
+    call<{ file: string; id: string }>('/api/punkte/speichern', { datei, fassung, punkt }),
   restore: (variante: string, stand: string) => call<RestoreResult>('/api/staende/wiederherstellen', { variante, stand }),
 }

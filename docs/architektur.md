@@ -43,6 +43,10 @@ Beim Speichern nimmt das Programm nur die Dateien der betroffenen Variante in de
 - Ein alter Stand zeigt das alte Haus auf dem heutigen Grundstück.
 - `server/git.ts` kennt eine feste Liste von git-Befehlen, `server/states.ts` baut darauf Speichern, Liste, Ansehen und Wiederherstellen. Seite und `npm run stand` nutzen dasselbe.
 
+## Punkte und Gespräche
+
+Die Dateien bleiben der einzige Speicher, Seite und Claude Code ändern dieselben. `kern/notes.ts` liest sie und ändert beim Speichern nur, was anders ist: Kommentare und fremde Felder bleiben (Paket `yaml`). `server/points.ts` schreibt nur bekannte oder neue Dateien in `punkte/` und vergleicht vorher einen Fingerabdruck, damit keine fremde Änderung verloren geht. `kern/visit.ts` sucht zu einem Ort einen freien Standplatz mit Blick darauf. Die Liste für den Termin ist eine Druckansicht des Browsers.
+
 ## Schutz der Projektdaten
 
 - Der Server hört nur auf `127.0.0.1`. Er gibt nur die Oberfläche, das geprüfte Modell und die Bilder aus, die `umgebung.json` nennt, nie andere Dateien des Projekts. Schreiben kann nur die eigene Seite, fremde Webseiten werden abgewiesen.

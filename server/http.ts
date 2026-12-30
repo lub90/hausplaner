@@ -37,7 +37,7 @@ export interface AppServer {
 
 /** The built page, the validated model, a stream of change notices and the few requests of `createRoutes`. */
 export function createAppServer(store: ProjectStore, pageDir: string, states: States): AppServer {
-  const routes = createRoutes(states)
+  const routes = createRoutes(store, states)
   const listeners = new Set<ServerResponse>()
 
   const server = createServer(async (request, response) => {
@@ -70,7 +70,7 @@ export function createAppServer(store: ProjectStore, pageDir: string, states: St
     if (request.method === 'POST' && Object.hasOwn(routes.write, path)) {
       const refused = refuseWrite(request)
       if (refused) return fail(refused, 'Refused')
-      return answer(async () => routes.write[path]!(await readBody(request)))
+      return answer(async () => routes.write[path]!(await readBody(request, path)))
     }
     if (request.method !== 'GET') return fail(405, 'Method not allowed')
 

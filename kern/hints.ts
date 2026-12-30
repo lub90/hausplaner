@@ -1,6 +1,6 @@
-import { houseToWorld, stairRuns, wallShapes } from './house.ts'
+import { houseToWorld, isPassage, stairRuns, wallShapes } from './house.ts'
 import { along, contains, distance, strip, type Vec2 } from './plane.ts'
-import type { House, Opening, Storey, Wall } from './schema.ts'
+import type { House, Storey, Wall } from './schema.ts'
 import { texts } from './texts.ts'
 import type { World } from './walk.ts'
 
@@ -17,8 +17,6 @@ const samples = (a: Vec2, b: Vec2): Vec2[] => {
   const parts = Math.max(1, Math.ceil(distance(a, b) / SAMPLE))
   return Array.from({ length: parts }, (_, i) => along(a, b, (i + 0.5) / parts))
 }
-
-const isPassage = (o: Opening) => o.art !== 'fenster' && o.bruestung === 0
 
 /** Whether p lies in the solid part of the wall, at least `depth` below its surface. */
 function inWall(storey: Storey, wall: Wall, p: Vec2, depth = 0): boolean {

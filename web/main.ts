@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import { placeName } from '../kern/place.ts'
 import { bounds } from '../kern/plane.ts'
-import { createWorld, startPose, type Position, type World } from '../kern/walk.ts'
+import { createWorld, startPose, type Pose, type Position, type World } from '../kern/walk.ts'
+import type { Location } from '../kern/notes.ts'
+import { placeHere, visit } from '../kern/visit.ts'
 import type { Plot } from '../kern/schema.ts'
 import type { AppState } from '../server/load.ts'
 import { comparePanel } from './compare.ts'
@@ -9,6 +11,7 @@ import { Controls, stride } from './controls.ts'
 import { button, byId } from './dom.ts'
 import { Looks, TextureStore } from './looks.ts'
 import { Panels } from './panels.ts'
+import { pointsPanel, talksPanel } from './points.ts'
 import { buildScene, disposeScene, toView, type Drawing } from './scene.ts'
 import { statesPanel, type ViewedState } from './states.ts'
 import { texts } from './texts.ts'
@@ -86,7 +89,10 @@ function placeSun(w: World) {
 
 function goToEntrance() {
   if (!world) return
-  const pose = startPose(world)
+  stand(startPose(world))
+}
+
+function stand(pose: Pose) {
   at = stood = pose
   eyes = pose.feet + EYES
   controls.heading = pose.heading
@@ -179,10 +185,23 @@ function view(old: ViewedState | null) {
 
 const panels = new Panels()
 panels.add(statesPanel(() => chosen, () => viewed, view))
+const places = {
+  state: () => state,
+  variant: () => chosen,
+  here: () => (world && at ? placeHere(world, at) : null),
+  visit(place: Location) {
+    const pose = world && visit(world, place)
+    if (pose) stand(pose)
+    return Boolean(pose)
+  },
+  reload: load,
+}
 panels.add(comparePanel({ state: () => state, variant: () => chosen, view, viewed: () => viewed }))
+panels.add(pointsPanel(places))
+panels.add(talksPanel(places))
 
 let loading: Promise<void> = Promise.resolve()
-function load() {
+function load(): Promise<void> {
   // One after another, so an older answer never replaces a newer one.
   loading = loading.then(async () => {
     try {
@@ -198,6 +217,7 @@ function load() {
     show()
     panels.refresh()
   })
+  return loading
 }
 
 let before = performance.now()
@@ -233,7 +253,7 @@ if (renderer) {
   setUp(renderer)
   // Sends a message on connecting and after every change.
   const events = new EventSource('/api/ereignisse')
-  events.onmessage = load
+  events.onmessage = () => void load()
   events.onerror = () => {
     connected = false
     showNotes()

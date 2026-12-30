@@ -1,4 +1,4 @@
-type Child = Node | string | null | false
+type Child = Node | string | null | undefined | false
 
 /** Creates an element. Text always stays text. */
 export function el<K extends keyof HTMLElementTagNameMap>(
@@ -8,7 +8,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 ): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag)
   Object.assign(element, properties)
-  element.append(...children.filter((c): c is Node | string => c !== null && c !== false))
+  element.append(...children.filter((c): c is Node | string => c !== null && c !== undefined && c !== false))
   return element
 }
 

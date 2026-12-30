@@ -18,6 +18,9 @@ export function worldToHouse(lage: House['lage'], [x, y]: Vec2): Vec2 {
   return [dx * c + dy * s, -dx * s + dy * c]
 }
 
+/** Whether one can walk through. */
+export const isPassage = (o: Opening) => o.art !== 'fenster' && o.bruestung === 0
+
 export const storeyAbove = (house: House, storey: Storey): Storey | undefined =>
   house.geschosse[house.geschosse.indexOf(storey) + 1]
 

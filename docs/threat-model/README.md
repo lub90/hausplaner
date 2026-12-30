@@ -5,7 +5,7 @@ variants with git.
 
 ## Assets
 
-- Project data: plot, neighbours, designs, notes, raw files
+- Project data: plot, neighbours, designs, open points, conversations, raw files
 - The project's history: saved states must neither get lost nor mix with other changes
 - Files outside the project folder
 - This public repository: must never contain real project data
@@ -28,13 +28,14 @@ variants with git.
 1. The server listens on 127.0.0.1 only.
 2. Requests with a foreign Host header are refused; no CORS header is sent.
 3. Only the POST addresses in `server/requests.ts` write. They demand an `Origin` equal to this server and a JSON body
-   of at most 64 KB. Everything else is GET and changes nothing.
+   of at most 64 KB (1 MB for a point). Everything else is GET and changes nothing.
 4. References in project files never lead outside the project, also through links.
-5. Raw project files are not served, only known fields of validated files. The one exception: JPEG, PNG and
-   WebP images that the last valid `umgebung.json` names. They are requested by id, never by path, and are
+5. Raw project files are not served, only known fields of validated files; of points and conversations also their text.
+   The one exception: JPEG, PNG and WebP images that the last valid `umgebung.json` names. They are requested by id, never by path, and are
    sent unchanged, including any metadata in them.
 6. The program never pushes, sets up no remote and rewrites no history: `server/git.ts` runs a fixed list of commands.
-7. A commit by the program holds only the files of one variant, and only in the project's own repository.
+7. Besides restoring a variant, the page changes only Markdown files of points that really lie in `punkte/`: links are refused.
+8. A commit by the program holds only the files of one variant, and only in the project's own repository.
 
 ## Attack scenarios
 
@@ -48,6 +49,11 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Name, variant or state smuggles in git options or other paths | known variants only, full hashes only, checked names, literal paths after `--` (`server/states-*.test.ts`) |
 | Restoring destroys unsaved work | backup commit first, status checked again right before replacing; files git ignores stop the restore (`server/states-restore.test.ts`) |
 | A comparison or view passes off a stale, invalid or different design as the chosen one | `current` marks whether a house equals its file (`server/server.test.ts`); old states are validated when read; an invalid side gives a message instead of a comparison; the note names the side on screen (page: no test) |
+| Page or foreign request writes other files through the point editor | only loaded points or a new name made by the server; the folder must lie in the project, links are refused (`server/points.test.ts`) |
+| Edit in the page overwrites a newer file | fingerprint of the file is compared, written aside and swapped (`server/points.test.ts`) |
+| Editing a point damages parts of the file the page does not show | only changed fields are replaced in the text, comments and unknown fields stay (`kern/notes.test.ts`); files that are not UTF-8 are refused (`server/points.test.ts`) |
+| Saving leaves a point file that cannot be read again | the new content is read back and compared before it is written (`kern/notes.test.ts`) |
+| YAML head builds objects, expands aliases or blocks the server | text values only, no aliases, no special types, head of at most 64 KB, count limits (`kern/notes.test.ts`) |
 | Saving sweeps in other changes, or commits into a repository around the project | commit of one folder only; own repository required (`server/states-save.test.ts`, `server/states-command.test.ts`) |
 | A state is reported as saved but does not hold the house (ignored file, repository inside the variant) | refused before saving (`server/states-guards.test.ts`) |
 | Restoring stops halfway and leaves a mixture of old and new files | return to the backup commit, which the message names (`server/states-restore.test.ts`) |
@@ -60,9 +66,9 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Image file carries script | no SVG, nosniff, CSP |
 | Photo carries place and time of the shot | images only reach the local browser; `docs/projektformat.md` asks to remove people, number plates and metadata first (no technical check) |
 | Small image with huge dimensions freezes the browser | limit for width and height, read from the header; a JPEG with unusual blocks before its size is refused |
-| Broken or very large file | schema, last valid state, 5 MB limit; images 10 MB, a bad image is reported and the rest is shown |
+| Broken or very large file | schema, last valid state, 5 MB limit (points and conversations 256 KB); images 10 MB, a bad image is reported and the rest is shown |
 | Confidential project pushed by mistake | warning when git would run no `pre-push` hook (missing, or not executable outside Windows) |
-| Text from project files runs as code in the page | shown only as text or drawn on a canvas, only numbers reach the shader, CSP `script-src 'self'` (no test) |
+| Text from project files runs as code in the page | shown only as text or drawn on a canvas, only numbers reach the shader, CSP `script-src 'self'` (`web/safety.test.ts`, no browser test) |
 | Valid file with extreme sizes freezes the view | limits for coordinates, sizes, number of steps and parts of the surroundings, also in total for fences and images (`kern/validate.test.ts`, `kern/surroundings.test.ts`) |
 | Private data or machine details in older commits of a branch | local git hooks; check the whole branch history before pushing, not only the final diff |
 | More data than needed reaches the browser | unknown fields are refused (house, surroundings) or dropped (project, plot); notes and image paths are removed |
@@ -73,5 +79,7 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
   writing requests while the server runs. No login, because such programs can usually read and change the files anyway.
 - `server/project-author`: whoever can write project files can disturb the display or the server. The files
   come from the user or from Claude Code on their behalf.
+- `server/point-write-race`: a program that changes a point file in the instant between the fingerprint
+  check and the swap loses its change. Node has no portable way to compare and swap a file in one step.
 - `server/project-git-config`: hooks and filters set up in a project's `.git` folder run with the user's rights when
   states are listed or saved. Only open project folders from people you trust.
