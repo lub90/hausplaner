@@ -132,6 +132,18 @@ describe('writing a point', () => {
       expect(result).toEqual({ ok: true, value: p })
     }
   })
+  it('never writes a file that cannot be read again', () => {
+    const regeln = Array.from({ length: 100 }, (_, i) => `${i}`.padEnd(500, 'ä'))
+    const [long, varianten] = [regeln, regeln]
+    expect(() => editPoint(null, { ...point(), regeln: long, varianten })).toThrow(/nicht wieder lesbar/)
+    const odd = `---\n--- # Notiz\n{ ${HEAD.replaceAll('\n', ', ')} }\n---\nText`
+    expect(() => editPoint(odd, { ...point(), regeln: ['r'], status: 'wartet' })).toThrow(/nicht wieder lesbar/)
+  })
+  it('limits the names of places', () => {
+    expect(errors(file(`${HEAD}\nort: { bauteil: ${'x'.repeat(500)} }`))).toEqual([])
+    expect(errors(file(`${HEAD}\nort: { bauteil: ${'x'.repeat(501)} }`)).join()).toMatch(/^ort/)
+    expect(errors(file(`${HEAD}\nort: { geschoss: ${'x'.repeat(501)}, punkt: [1, 2] }`)).join()).toMatch(/^ort/)
+  })
   it('replaces the place completely', () => {
     const text = editPoint(null, { ...point(), ort: { geschoss: 'eg', punkt: [1, 2] } })
     expect(parsePoint(editPoint(text, { ...point(), ort: { bauteil: 'tuer' } }))).toMatchObject({ value: { ort: { bauteil: 'tuer' } } })
