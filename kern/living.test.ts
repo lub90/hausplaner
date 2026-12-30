@@ -178,12 +178,16 @@ describe('storey and house', () => {
     expect(areas(terrace({ wohnflaeche: false })).terraces[0]).toMatchObject({ area: expect.closeTo(16, 6), living: 0 })
   })
   it('does not mind which way round outlines are given', () => {
-    const turned = (h: any) => {
+    const small = (h: any) => {
       terrace()(h)
+      h.geschosse[0].raeume = [room('a', [[0.3, 0.3], [5.3, 0.3], [5.3, 7.7], [0.3, 7.7]])]
+    }
+    const turned = (h: any) => {
+      small(h)
       for (const part of [...h.geschosse, ...h.geschosse.flatMap((g: any) => g.raeume), ...h.aussen.terrassen]) part.umriss = part.umriss.toReversed()
     }
-    expect(areas(turned)).toEqual(areas(terrace()))
-    expect(areas(turned).living).toBeCloseTo(129.6587, 3)
+    expect(areas(turned)).toEqual(areas(small))
+    expect(areas(turned)).toMatchObject({ living: expect.closeTo(97.0987, 3), storeys: [{ notes: [expect.stringMatching(/32,56 m²/)] }, { notes: [] }] })
   })
   it('is unclear for terraces that overlap each other or the house, not for one above another', () => {
     const second = (change: object) => (h: any) => {
@@ -212,6 +216,10 @@ describe('storey and house', () => {
     }
     expect(areas(onTop('flachdach')).reasons).toEqual([])
     expect(areas(onTop('satteldach')).living).toBeNull()
+    // Below a flat roof it lies in the storey.
+    expect(areas((h) => { onTop('flachdach')(h); h.aussen.terrassen[0].hoehe_ok = 3 }).living).toBeNull()
+    // Lower than the whole house: the ground floor counts, also where nothing stands on it.
+    expect(areas((h) => { setBack(h); h.aussen.terrassen[0].hoehe_ok = -1 }).living).toBeNull()
   })
   it('unites the outlines of all storeys in the footprint', () => {
     // Ground floor 10 × 8 m; the attic is moved by 2 m along x: 12 × 8 m.
