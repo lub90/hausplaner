@@ -8,6 +8,9 @@ import { Address, lightMark } from './address.ts'
 const [house, plot] = [parseHouse(JSON.stringify(testHouse())), parsePlot(JSON.stringify(testPlot()))]
 if (!house.ok || !plot.ok) throw new Error('test data')
 const world = createWorld(plot.value, house.value)
+const other = parseHouse(JSON.stringify({ ...testHouse(), geschosse: testHouse().geschosse.map((g, i) => (i ? g : { ...g, raeume: [{ id: 'nur-b', name: 'Raum', umriss: [[1, 1], [5, 1], [5, 5], [1, 5]] }] })) }))
+if (!other.ok) throw new Error('test data')
+const worldOfB = createWorld(plot.value, other.value)
 
 function open(hash = '') {
   const page = { hash, shown: 'a' as string | null, world: world as typeof world | null, chosen: [] as string[], stood: [] as View[], marks: {} as DOMStringMap, changes: 0 }
@@ -15,7 +18,10 @@ function open(hash = '') {
     hash: () => page.hash,
     variants: () => ['a', 'b'],
     shown: () => page.shown,
-    choose: (variant) => void page.chosen.push((page.shown = variant)),
+    choose(variant) {
+      page.chosen.push((page.shown = variant))
+      page.world = variant === 'b' ? worldOfB : world
+    },
     world: () => page.world,
     stand: (view) => void page.stood.push(view),
     marks: page.marks,
@@ -49,6 +55,15 @@ describe('the address of the page', () => {
     page.shown = null
     address.follow()
     expect(page.chosen).toEqual(['b', 'b'])
+  })
+
+  it('looks for the place in the variant it has just chosen', () => {
+    const { page, address } = open('#variante=b&bauteil=nur-b')
+    address.follow()
+    expect([address.error, page.stood.length]).toEqual([null, 1])
+    page.hash = '#variante=a&bauteil=nur-b'
+    address.follow()
+    expect([address.error !== null, page.stood.length]).toEqual([true, 1])
   })
 
   it.each([

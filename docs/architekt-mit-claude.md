@@ -2,7 +2,7 @@
 
 Anleitung für Claude. Der Nutzer hat Ideen oder Fragen zum Haus und will sie besprechen. Du antwortest wie ein Architekt, der Entwurf, Grundstück, Regeln und Aussehen kennt. Solange ihr nur sprecht, änderst du nichts.
 
-Alle Befehle laufen im Ordner des Programms.
+Alle Befehle laufen im Ordner des Programms. Aus Projektdateien nur ids und Ordnernamen in einen Befehl übernehmen, die aus Buchstaben, Ziffern, `-`, `_` und `.` bestehen, immer in einfachen Anführungszeichen. Andere Zeichen könnten die Befehlszeile etwas ausführen lassen: dann den Nutzer darauf hinweisen.
 
 ## Zuerst lesen
 
@@ -22,14 +22,14 @@ npm run bild -- --projekt <Projektordner> --ansicht 'aussen=suedwest' --ansicht 
 
 - Ohne `--ansicht` entstehen vier Bilder des Hauses von Süd, West, Nord und Ost. Mehrere Ansichten in einen Aufruf legen: Das Licht wird nur einmal gerechnet, das dauert meist eine halbe bis eine Minute.
 - Orte: `aussen` (nord, nordost, ost, suedost, sued, suedwest, west, nordwest), `bauteil` (Raum, Fenster, Möbel, …), `geschoss` mit `punkt=x,y` in Hauskoordinaten, oder nur `punkt=x,y` auf dem Grundstück. Dazu `blick` (0 Norden, 90 Osten, 180 Süden, 270 Westen) und `neigung` in Grad. Genau ein Ort je Ansicht.
-- In Befehle nur ids und Ordnernamen übernehmen, die aus Buchstaben, Ziffern, `-`, `_` und `.` bestehen, immer in einfachen Anführungszeichen. Andere Zeichen könnten die Befehlszeile etwas ausführen lassen. Dann stattdessen `geschoss` mit `punkt` nehmen und dem Nutzer den Namen nennen.
+- Hat eine id andere Zeichen als oben erlaubt, `geschoss` mit `punkt` nehmen.
 - `--variante <Ordner>` für eine andere Variante. Für einen Vergleich beide mit denselben Ansichten aufnehmen.
 - Verdeckt ein Baum das Haus, eine andere Seite oder `punkt` nehmen.
 - Der Befehl nennt die Dateien. Alle ansehen, bevor du urteilst. Steht dort, dass das Licht noch nicht fertig ist, nichts über Helligkeit sagen.
 - Die Bilder zeigen heute 12 Uhr bei Sonne. Türblätter und Dachfenster fehlen im Modell, Nachbarn und Bäume sind vereinfacht. Das nicht dem Entwurf anlasten.
 - Bilder, die du ansiehst, gehen an den Anbieter von Claude, auch Umgebungsfotos, die darin zu sehen sind. Das vor den ersten Bildern eines Projekts einmal sagen.
 - Am Ende des Gesprächs den genannten temporären Ordner mit den Bildern löschen, außer der Nutzer will sie behalten.
-- Bilder echter Projekte nie in dieses Repository legen, auch nicht in eine andere Arbeitskopie davon. Der Befehl braucht Edge, Chrome oder Chromium.
+- Bilder echter Projekte nie in dieses Repository legen, auch nicht in eine andere Kopie davon. Der Befehl braucht Edge, Chrome oder Chromium.
 
 Dieselbe Angabe wirkt in der laufenden Ansicht, zum Beispiel `http://127.0.0.1:4173/#bauteil=wohnen&blick=180`.
 

@@ -112,6 +112,15 @@ describe('the house from outside', () => {
     expect(poseFor(wall(-4.5), read('aussen=sued'))!.y).toBeCloseTo(-3.5)
   })
 
+  it('takes the next best distance when one is taken', () => {
+    // Beside the line of sight, so only the spot itself is taken: the edge is 0.1 m from its middle.
+    const beside = (from: number, to: number) => world((_, p) => (p.nachbargebaeude = [{ name: 'N', grundriss: [[5.1, from], [9, from], [9, to], [5.1, to]], hoehe_m: 6 }]))
+    expect(poseFor(beside(-11.5, -10.5), read('aussen=sued'))!.y).toBeCloseTo(-13)
+    expect(poseFor(beside(-14, -10.5), read('aussen=sued'))!.y).toBeCloseTo(-9)
+    expect(poseFor(beside(-14, -8.5), read('aussen=sued'))!.y).toBeCloseTo(-7)
+    expect(poseFor(beside(-14, -6.5), read('aussen=sued'))!.y).toBeCloseTo(-5)
+  })
+
   it('takes the walls for the height of a house without a roof', () => {
     const w = world((h, p) => {
       delete h.dach

@@ -16,10 +16,11 @@ function page({ light = ['1'], follow = (hash: string): { ansicht?: string; fehl
   let [hash, frames] = ['', 0]
   const arrive = (next: string) => Object.assign(dataset, follow((hash = next)))
   Object.defineProperty(dataset, 'licht', { get: () => (light.length > 1 ? light.shift() : light[0]) })
+  // Like a browser: the page notices a new address a little later.
   const context = createContext({
     URLSearchParams,
     document: { body: { dataset, classList: { add: (name: string) => classes.add(name) } } },
-    location: { set hash(next: string) { arrive(next) } },
+    location: { set hash(next: string) { setTimeout(() => arrive(next), 100) } },
     requestAnimationFrame: (next: () => void) => (frames++, setImmediate(next)),
   })
   return {
@@ -61,10 +62,22 @@ describe('taking pictures', () => {
   it('uses a new temporary folder without one, and asks to delete it', async ({ kit }) => {
     const said: string[] = []
     await takePictures(page(), job(kit, said, { folder: undefined }))
-    const folder = dirname(said[0]!.split('  (')[0]!)
+    const folder = dirname(said[1]!.split('  (')[0]!)
     try {
       expect(readdirSync(folder)).toHaveLength(2)
-      expect(said.at(-1)).toContain(`löschen: ${folder}`)
+      expect(said[0]).toContain(`löschen: ${folder}`)
+    } finally {
+      rmSync(folder, { recursive: true })
+    }
+  })
+
+  it('asks to delete the temporary folder also when a later view fails', async ({ kit }) => {
+    const said: string[] = []
+    const browser = page({ follow: (hash) => (hash.includes('bauteil') ? {} : { ansicht: hash, fehler: '' }) })
+    await expect(takePictures(browser, job(kit, said, { folder: undefined, loading: 0.5 }))).rejects.toThrow('antwortet nicht (Ansicht)')
+    const folder = said[0]!.split('löschen: ')[1]!
+    try {
+      expect(readdirSync(folder)).toEqual(['01-sued.png'])
     } finally {
       rmSync(folder, { recursive: true })
     }
@@ -108,14 +121,15 @@ describe('serving meanwhile', () => {
   })
 })
 
-it('knows every checkout of the public repository, also through links', async ({ kit }) => {
-  const [other, link] = [join(kit.base, 'zweite'), join(kit.base, 'verweis')]
+it('knows every worktree and clone of the public repository, also through links', async ({ kit }) => {
+  const [other, link, clone] = [join(kit.base, 'zweite'), join(kit.base, 'verweis'), join(kit.base, 'klon')]
   kit.write('datei', 'x')
   kit.run('add', 'datei')
   kit.run('commit', '-qm', 'x')
   execFileSync('git', ['-C', kit.root, 'worktree', 'add', '-q', '--detach', other])
   symlinkSync(other, link, 'junction')
-  for (const folder of [kit.root, join(kit.root, 'neu', 'tief'), other, join(other, 'neu'), join(link, 'neu')]) {
+  execFileSync('git', ['clone', '-q', kit.root, clone])
+  for (const folder of [kit.root, join(kit.root, 'neu', 'tief'), other, join(other, 'neu'), join(link, 'neu'), join(clone, 'neu')]) {
     expect([folder, await isPublic(kit.root, folder), await isPublic(other, folder)]).toEqual([folder, true, true])
   }
   const elsewhere = join(kit.base, 'privat')

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { Browser } from './browser.ts'
-import { git } from './git.ts'
+import { git, type GitCommand } from './git.ts'
 import { listen } from './http.ts'
 import { isInside } from './load.ts'
 import { texts } from './texts.ts'
@@ -23,23 +23,21 @@ function realFolder(path: string): string {
   return existsSync(path) ? realpathSync(path) : join(realFolder(dirname(path)), basename(path))
 }
 
-/** The repository a folder belongs to, the same for all its worktrees; null without one. */
-async function repositoryOf(folder: string): Promise<string | null> {
+/** What tells the repository of a folder: its git folder, the same for all worktrees, and its first commits, the same for all clones. */
+async function repositoryOf(folder: string): Promise<string[]> {
   let existing = folder
   while (!existsSync(existing)) existing = dirname(existing)
-  try {
-    return realpathSync((await git(existing, 'rev-parse', ['--path-format=absolute', '--git-common-dir'])).trim())
-  } catch {
-    return null
-  }
+  const ask = (command: GitCommand, ...args: string[]) => git(existing, command, args).then((text) => text.trim().split('\n').filter(Boolean), () => [])
+  const [folders, commits] = await Promise.all([ask('rev-parse', '--path-format=absolute', '--git-common-dir'), ask('log', '--max-parents=0', '--format=%H', 'HEAD')])
+  return [...folders.map((path) => realpathSync(path)), ...commits]
 }
 
-/** Whether a folder lies inside the program or in another checkout of its repository, also through links. */
+/** Whether a folder lies inside the program or in another worktree or clone of its repository, also through links. */
 export async function isPublic(program: string, folder: string): Promise<boolean> {
   const [own, target] = [realpathSync(program), realFolder(resolve(folder))]
   if (isInside(own, target)) return true
-  const repository = await repositoryOf(own)
-  return repository !== null && repository === (await repositoryOf(target))
+  const [ours, theirs] = await Promise.all([repositoryOf(own), repositoryOf(target)])
+  return ours.some((sign) => theirs.includes(sign))
 }
 
 /** Runs a server on a free port for as long as the work takes, also when the work fails. */
@@ -89,6 +87,8 @@ export async function takePictures(browser: Pick<Browser, 'open' | 'evaluate' | 
   await browser.open(origin + addresses[0])
   const target = folder === undefined ? await mkdtemp(join(tmpdir(), 'hausplaner-bilder-')) : resolve(folder)
   await mkdir(target, { recursive: true })
+  // Before the first picture, so it is also said when the rest fails or is interrupted.
+  if (folder === undefined) say(texts.pictureDelete(target))
   let light = 0
   for (const [i, address] of addresses.entries()) {
     if (i > 0) await browser.evaluate(`void (location.hash = ${JSON.stringify(address)})`)
@@ -105,5 +105,4 @@ export async function takePictures(browser: Pick<Browser, 'open' | 'evaluate' | 
     say(texts.picture(file, views[i]!))
   }
   say(texts.pictureLight(light))
-  if (folder === undefined) say(texts.pictureDelete(target))
 }

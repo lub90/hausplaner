@@ -155,13 +155,15 @@ export class Browser {
     this.#forget()
   }
 
-  /** The same at once, for a program that is about to end. */
-  abandon() {
+  /** The same at once, for a program that is about to end. Returns the profile if it could not be removed. */
+  abandon(): string | null {
     this.#process.kill()
     try {
       this.#forget()
+      return null
     } catch {
-      // Still held by the ending browser; nothing more can be done here.
+      // Still held by the ending browser.
+      return this.#profile
     }
   }
 

@@ -51,10 +51,11 @@ async function main() {
   const { server } = createAppServer(store, join(PROGRAM, 'dist'), new States(store))
   await whileServing(server, async (origin) => {
     const browser = new Browser(program)
-    // Interrupted with Ctrl+C: leave no browser and no profile behind.
-    for (const [signal, status] of [['SIGINT', 130], ['SIGTERM', 143]] as const) {
+    // Interrupted with Ctrl+C or by closing the window: leave no browser and no profile behind.
+    for (const [signal, status] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]] as const) {
       process.once(signal, () => {
-        browser.abandon()
+        const left = browser.abandon()
+        if (left) printError(texts.browserLeft(left))
         process.exit(status)
       })
     }

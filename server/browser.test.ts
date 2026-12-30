@@ -121,7 +121,7 @@ describe('ending', () => {
   it('can be abandoned at once', async () => {
     const browser = pretend('() => {}')
     await browser.open('x')
-    browser.abandon()
+    expect(browser.abandon()).toBeNull()
     expect(existsSync(profile().folder)).toBe(false)
     await expect(browser.evaluate('x')).rejects.toThrow('unerwartet beendet')
   })
