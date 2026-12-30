@@ -3,7 +3,7 @@ import { houseToWorld, worldToHouse } from './house.ts'
 import { contains, distance, type Vec2 } from './plane.ts'
 import { testHouse, testPlot } from './testhouse.ts'
 import { parseHouse, parsePlot } from './validate.ts'
-import { placeHere, visit } from './visit.ts'
+import { hasPlace, placeHere, visit } from './visit.ts'
 import { createWorld } from './walk.ts'
 
 function build(change: (house: any) => void = () => {}) {
@@ -37,6 +37,16 @@ describe('visiting a place', () => {
     expect(pose.feet).toBeCloseTo(floor, 1)
     expect(distance([pose.x, pose.y], target)).toBeLessThan(3)
     if (distance([pose.x, pose.y], target) > 0.01) expect(offBy(pose, target)).toBeLessThan(0.01)
+  })
+
+  it('looks at furniture from the front', () => {
+    const sofa = { id: 'sofa', name: 'Sofa', art: 'sofa', ort: [6, 4], breite: 2, tiefe: 0.9, hoehe: 0.8, drehung: 90 }
+    const furnished = build((h) => (h.geschosse[0].moebel = [sofa]))
+    const pose = visit(furnished, { bauteil: 'sofa' })!
+    // Turned by 90°, the back faces -x.
+    expect(worldToHouse(lage, [pose.x, pose.y])).toEqual([expect.closeTo(7.5, 1), expect.closeTo(4, 6)])
+    expect(offBy(pose, houseToWorld(lage, [6, 4]))).toBeLessThan(0.01)
+    expect(hasPlace(furnished.house!, { bauteil: 'sofa' })).toBe(true)
   })
 
   it('looks at windows and walls from inside', () => {

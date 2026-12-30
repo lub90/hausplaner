@@ -186,7 +186,7 @@ Punkt:
 
 - Pflicht: `id` (im Projekt eindeutig), `titel`, `status` (offen, wartet, geklaert, verworfen), `mit` (Ansprechpartner, einer oder eine Liste), `prioritaet` (hoch, mittel, niedrig), `angelegt` (JJJJ-MM-TT)
 - Optional: `regeln`, `varianten` (Listen von ids und Ordnernamen) und `ort`, eines davon:
-  - `{ bauteil: tuer-wohnen }`: ein Bauteil, Raum oder Geschoss der gezeigten Variante
+  - `{ bauteil: tuer-wohnen }`: ein Bauteil, Möbel, Raum oder Geschoss der gezeigten Variante
   - `{ geschoss: eg, punkt: [3.5, 2] }`: ein Punkt in Hauskoordinaten
   - `{ punkt: [12, 8] }`: ein Punkt auf dem Grundstück
 

@@ -55,6 +55,9 @@ function find(house: House, id: string): Target | 'house' | null {
     }
     const room = storey.raeume.find((r) => r.id === id)
     if (room) return { floor: storey.hoehe_ok, within: room.umriss, point: inside(room.umriss) }
+    const item = storey.moebel.find((m) => m.id === id)
+    // From the front, which is opposite its back.
+    if (item) return { ...at, point: item.ort, solid: true, normal: item.drehung - 90 }
     const stair = storey.treppen.find((t) => t.id === id)
     if (stair) return { ...at, point: along(stair.von, stair.bis, 0.5), solid: true }
   }
