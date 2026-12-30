@@ -22,6 +22,10 @@ export interface RoomArea {
   floor: number
   /** Null: unclear. */
   living: number | null
+  /** Floor under less than 2 m clear height; null: unknown. */
+  low: number | null
+  /** Why `low` is unknown, also for rooms that are no living area. */
+  lowReason: string | null
   /** How much of the room counts at full height. */
   share: number
   reason: string | null
@@ -76,12 +80,17 @@ function storeyAreas(house: House, storey: Storey): StoreyAreas {
     const own = near(room.umriss, cuts)
     const within = (where: 'all' | 'none' | Vec2[][]) => (where === 'none' ? 0 : areaWithout([room.umriss], own, where === 'all' ? undefined : where))
     const share = SHARES[room.wohnflaeche]
-    const base = { id: room.id, name: room.name, floor: within('all'), share }
-    if (share === 0) return { ...base, living: 0, reason: null }
-    if (high === null || half === null) return { ...base, living: null, reason: labels.noRoof(room.name) }
+    const floor = within('all')
     // What reaches out of its own storey is reported there.
-    if (ceiling && areaOutside([room.umriss], ceiling) - areaOutside([room.umriss], storey.umriss) > SLIP) return { ...base, living: null, reason: labels.noCeiling(room.name) }
-    return { ...base, living: share * ((within(high) + within(half)) / 2), reason: null }
+    const open = ceiling !== undefined && areaOutside([room.umriss], ceiling) - areaOutside([room.umriss], storey.umriss) > SLIP
+    const base = { id: room.id, name: room.name, floor, share }
+    if (high === null || half === null || open) {
+      const reason = open ? labels.noCeiling(room.name) : labels.noRoof(room.name)
+      return { ...base, low: null, lowReason: reason, living: share === 0 ? 0 : null, reason: share === 0 ? null : reason }
+    }
+    const measured = { ...base, low: floor - within(high), lowReason: null }
+    if (share === 0) return { ...measured, living: 0, reason: null }
+    return { ...measured, living: share * ((within(high) + within(half)) / 2), reason: null }
   })
 
   const outlines = storey.raeume.map((r) => r.umriss)

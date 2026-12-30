@@ -146,6 +146,8 @@ export const texts = {
   areaRules: (share: number) =>
     `Gerechnet nach §§ 3 und 4 Wohnflächenverordnung: ab 2 m lichter Höhe voll, ab 1 m zur Hälfte, Terrassen zu ${(share * 100).toLocaleString('de-DE', { maximumFractionDigits: 2 })} %. Unter dem Dach gilt die Unterkante der Sparren, eine Verkleidung macht die Fläche kleiner. Schornsteine, Pfeiler und Fensternischen kennt das Modell nicht.`,
   areaChanges: 'Flächen',
+  advice: 'Beratung',
+  noAdvice: 'Es gibt kein gültiges Haus zum Bewerten.',
   ruleCheck: 'Regeln',
   outcomes: common.outcomes,
   ruleStatuses: { abgelesen: 'abgelesen, noch nicht bestätigt', bestaetigt: 'bestätigt' },

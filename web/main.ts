@@ -5,6 +5,7 @@ import type { Location } from '../kern/notes.ts'
 import { placeHere, visit } from '../kern/visit.ts'
 import type { Plot } from '../kern/schema.ts'
 import type { AppState } from '../server/load.ts'
+import { advicePanel } from './advice.ts'
 import { comparePanel } from './compare.ts'
 import { Controls, stride } from './controls.ts'
 import { Daylight, type Progress } from './daylight.ts'
@@ -245,6 +246,7 @@ panels.add(floorsPanel(currentHouse))
 panels.add(lights)
 panels.add(plansPanel(() => chosen, () => viewed))
 panels.add(rulesPanel({ state: () => state, world: () => world }))
+panels.add(advicePanel({ house: currentHouse, world: () => world, visit: places.visit }))
 panels.add(pointsPanel(places))
 panels.add(talksPanel(places))
 

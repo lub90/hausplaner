@@ -59,6 +59,10 @@ Formeln stehen fest im Programm (`kern/measures.ts`), Grenzwerte nur in Dateien:
 
 `kern/living.ts` rechnet nach der Wohnflächenverordnung. Unter dem Dach schneidet es die Räume an den Linien mit 1 m und 2 m lichter Höhe, statt Punkte abzutasten. Seite, Vergleich und `npm run pruefen` nutzen dasselbe.
 
+## Beratung
+
+`kern/advice.ts` misst Aufteilung, Tageslicht, Stauraum und Kostentreiber und vergleicht mit festen Faustwerten. Seite und `npm run beraten` nutzen dasselbe, `npm run pruefen` und die Regeln wissen nichts davon. Das Urteil überlässt das Programm Claude Code nach `docs/bewerten-mit-claude.md`. Tageslicht heißt hier Fenstergröße und Entfernung, nicht die Lichtrechnung der Ansicht.
+
 ## Fußböden
 
 `kern/floors.ts` rechnet aus den Schichten die Höhe des Rohfußbodens. In `haus.json` steht nur die fertige Höhe, damit es keine zwei Werte gibt, die sich widersprechen.
