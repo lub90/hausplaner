@@ -288,37 +288,37 @@ describe('check command', () => {
   })
 })
 
+async function serve() {
+  const store = await load()
+  const page = join(base, 'dist')
+  mkdirSync(page)
+  writeFileSync(join(page, 'index.html'), '<title>Seite</title>')
+  writeFileSync(join(base, 'geheim.txt'), 'geheim')
+  const app = createAppServer(store, page)
+  await new Promise<void>((done) => listen(app.server, 0, done))
+  cleanup.push(() => {
+    app.server.closeAllConnections()
+    app.server.close()
+  })
+  return { ...app, store, port: (app.server.address() as AddressInfo).port }
+}
+
+/** node:http, because fetch normalises paths and forbids setting Host. */
+const get = (port: number, path: string, options: { host?: string; method?: string; site?: string } = {}) =>
+  new Promise<{ status: number; body: string; headers: IncomingHttpHeaders }>((done, fail) => {
+    const headers = {
+      Host: options.host ?? `127.0.0.1:${port}`,
+      ...(options.site && { 'Sec-Fetch-Site': options.site }),
+    }
+    request({ host: '127.0.0.1', port, path, method: options.method ?? 'GET', headers }, (response) => {
+      let body = ''
+      response.on('data', (part) => (body += part)).on('end', () => done({ status: response.statusCode!, body, headers: response.headers }))
+    })
+      .on('error', fail)
+      .end()
+  })
+
 describe('server', () => {
-  async function serve() {
-    const store = await load()
-    const page = join(base, 'dist')
-    mkdirSync(page)
-    writeFileSync(join(page, 'index.html'), '<title>Seite</title>')
-    writeFileSync(join(base, 'geheim.txt'), 'geheim')
-    const app = createAppServer(store, page)
-    await new Promise<void>((done) => listen(app.server, 0, done))
-    cleanup.push(() => {
-      app.server.closeAllConnections()
-      app.server.close()
-    })
-    return { ...app, store, port: (app.server.address() as AddressInfo).port }
-  }
-
-  /** node:http, because fetch normalises paths and forbids setting Host. */
-  const get = (port: number, path: string, options: { host?: string; method?: string; site?: string } = {}) =>
-    new Promise<{ status: number; body: string; headers: IncomingHttpHeaders }>((done, fail) => {
-      const headers = {
-        Host: options.host ?? `127.0.0.1:${port}`,
-        ...(options.site && { 'Sec-Fetch-Site': options.site }),
-      }
-      request({ host: '127.0.0.1', port, path, method: options.method ?? 'GET', headers }, (response) => {
-        let body = ''
-        response.on('data', (part) => (body += part)).on('end', () => done({ status: response.statusCode!, body, headers: response.headers }))
-      })
-        .on('error', fail)
-        .end()
-    })
-
   it('serves the page and the model', async () => {
     const { port } = await serve()
     expect((await get(port, '/')).body).toContain('Seite')
@@ -391,6 +391,132 @@ describe('server', () => {
       name = JSON.parse((await get(port, '/api/stand')).body).variants[0].house.name
     }
     await reader.cancel()
+  })
+})
+
+describe('surroundings', () => {
+  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
+  const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8])
+  const WEBP = Buffer.from('RIFF\x04\x00\x00\x00WEBPVP8 ', 'latin1')
+  const ID = 'wiese ä/../1'
+  const textures = (...list: [string, string][]) => ({
+    format: 1, texturen: list.map(([id, bild]) => ({ id, bild, breite: 1, hoehe: 1, hinweis: 'vertraulich' })), boden: { textur: list[0]![0] },
+  })
+  const image = (file: string, data: Buffer | string) => writeFileSync(join(root, file), data)
+
+  beforeEach(() => {
+    write('projekt.json', project({ umgebung: 'umgebung.json' }))
+    write('umgebung.json', textures([ID, 'bild.dat']))
+    image('bild.dat', PNG)
+  })
+
+  it.each([['image/png', PNG], ['image/jpeg', JPEG], ['image/webp', WEBP]])('serves %s by its content', async (type, data) => {
+    image('bild.dat', data)
+    const { port, store } = await serve()
+    expect(store.state.problems).toEqual([])
+    const { status, headers, body } = await get(port, store.state.images[ID]!)
+    expect([status, headers['content-type'], body.length > 0]).toEqual([200, type, true])
+    expect(headers['x-content-type-options']).toBe('nosniff')
+    expect((await get(port, store.state.images[ID]!, { site: 'cross-site' })).status).toBe(403)
+  })
+
+  it('also serves the images of the sky', async () => {
+    write('umgebung.json', {
+      format: 1, himmel: { oben: '#000000', unten: '#ffffff', bilder: [{ id: 'tal', bild: 'bild.dat', richtung: 0, breite: 90, horizont: 0.5 }] },
+    })
+    const { port, store } = await serve()
+    expect((await get(port, store.state.images['tal']!)).status).toBe(200)
+  })
+
+  it('tells the browser neither paths nor notes', async () => {
+    const { port } = await serve()
+    const { body } = await get(port, '/api/stand')
+    expect(JSON.parse(body).surroundings.texturen[0].id).toBe(ID)
+    expect(body).not.toMatch(/bild\.dat|vertraulich/)
+  })
+
+  it.each(['/api/bild', '/api/bild?id=fehlt', '/api/bild?id=bild.dat', '/api/bild?id=../projekt.json', '/api/bild?id=%zz', '/api/bild?id=__proto__', '/api/bild/bild.dat'])(
+    'does not serve %s',
+    async (path) => {
+      const { port } = await serve()
+      expect([400, 404]).toContain((await get(port, path)).status)
+    },
+  )
+
+  it.each<[string, () => void, RegExp]>([
+    ['a missing file', () => rmSync(join(root, 'bild.dat')), /fehlt/],
+    ['a file that is no image', () => image('bild.dat', '<svg onload="x"/>'), /JPEG, PNG oder WebP/],
+    ['a very large file', () => image('bild.dat', Buffer.concat([PNG, Buffer.alloc(10 * 1024 * 1024)])), /zu groß/],
+    ['a path outside', () => {
+      writeFileSync(join(base, 'fremd.png'), PNG)
+      write('umgebung.json', textures([ID, '../fremd.png']))
+    }, /aus dem Projektordner hinaus/],
+    ['a link outside', () => {
+      mkdirSync(join(base, 'fremd'))
+      writeFileSync(join(base, 'fremd', 'bild.png'), PNG)
+      symlinkSync(join(base, 'fremd'), join(root, 'link'), 'junction')
+      write('umgebung.json', textures([ID, 'link/bild.png']))
+    }, /aus dem Projektordner hinaus/],
+    ['a folder', () => write('umgebung.json', textures([ID, 'varianten'])), /nicht lesbar|JPEG/],
+  ])('names %s and shows the rest', async (_, spoil, message) => {
+    spoil()
+    const { state } = await load()
+    expect(state.surroundings!.texturen).toHaveLength(1)
+    expect(state.images).toEqual({})
+    expect(state.problems).toEqual([
+      { file: 'umgebung.json', messages: [expect.stringMatching(message)], kept: false },
+    ])
+    expect(state.problems[0]!.messages[0]).toContain(ID)
+  })
+
+  it('checks the file again when it is asked for', async () => {
+    const { port, store } = await serve()
+    image('bild.dat', 'geheim')
+    const { status, body } = await get(port, store.state.images[ID]!)
+    expect([status, body.includes('geheim')]).toEqual([404, false])
+    rmSync(join(root, 'bild.dat'))
+    expect((await get(port, store.state.images[ID]!)).status).toBe(404)
+    mkdirSync(join(root, 'ordner'))
+    image('ordner/bild.png', PNG)
+    write('umgebung.json', textures([ID, 'ordner/bild.png']))
+    await store.reload()
+    expect((await get(port, store.state.images[ID]!)).status).toBe(200)
+    mkdirSync(join(base, 'fremd'))
+    writeFileSync(join(base, 'fremd', 'bild.png'), PNG)
+    rmSync(join(root, 'ordner'), { recursive: true })
+    symlinkSync(join(base, 'fremd'), join(root, 'ordner'), 'junction')
+    expect((await get(port, store.state.images[ID]!)).status).toBe(404)
+  })
+
+  it('gives only a changed image a new address', async () => {
+    write('umgebung.json', textures([ID, 'bild.dat'], ['b', 'b.png']))
+    image('b.png', PNG)
+    const store = await load()
+    const before = store.state.images
+    image('bild.dat', Buffer.concat([PNG, PNG]))
+    await store.reload()
+    expect(store.state.images[ID]).not.toBe(before[ID])
+    expect(store.state.images['b']).toBe(before['b'])
+  })
+
+  it('keeps the last valid description, and forgets it when the project no longer names one', async () => {
+    const store = await load()
+    write('umgebung.json', '{')
+    await store.reload()
+    expect(store.state.surroundings!.texturen).toHaveLength(1)
+    expect(Object.keys(store.state.images)).toEqual([ID])
+    expect(store.state.problems).toMatchObject([{ file: 'umgebung.json', kept: true }])
+    write('projekt.json', project())
+    await store.reload()
+    expect(store.state).toMatchObject({ surroundings: null, images: {}, problems: [] })
+    expect(await store.image(ID)).toBeNull()
+  })
+
+  it('names unknown neighbours but shows everything else', async () => {
+    write('umgebung.json', { format: 1, gebaeude: [{ name: 'Fremd' }] })
+    const { state } = await load()
+    expect(state.surroundings).not.toBeNull()
+    expect(state.problems).toEqual([{ file: 'umgebung.json', messages: [expect.stringMatching(/„Fremd“/)], kept: false }])
   })
 })
 

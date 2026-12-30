@@ -35,7 +35,7 @@ where is described in the private project.
 
 ## Server
 
-- `GET /api/bild/<id>` serves only images that the last valid `umgebung.json` names, by id, never by path.
+- `GET /api/bild?id=<id>` serves only images that the last valid `umgebung.json` names, by id, never by path.
 - JPEG, PNG and WebP, recognised by content, not by name; at most 10 MB; no SVG.
 - The path is checked against the project folder on loading and again on every request.
 - The browser gets ids and addresses, never paths.

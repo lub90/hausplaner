@@ -1,7 +1,16 @@
 import { z } from 'zod'
 import { wallHeight } from './house.ts'
 import { along, bounds, distance, isRectangle, signedArea, type Vec2 } from './plane.ts'
-import { houseSchema, plotSchema, projectSchema, type House, type Plot, type Project } from './schema.ts'
+import {
+  houseSchema,
+  plotSchema,
+  projectSchema,
+  surroundingsSchema,
+  type House,
+  type Plot,
+  type Project,
+  type Surroundings,
+} from './schema.ts'
 import { createTerrain } from './terrain.ts'
 import { texts } from './texts.ts'
 
@@ -35,6 +44,7 @@ function parse<T>(schema: z.ZodType<T>, text: string, check: (value: T) => strin
 
 export const parseProject = (text: string): Result<Project> => parse(projectSchema, text, () => [])
 export const parsePlot = (text: string): Result<Plot> => parse(plotSchema, text, checkPlot)
+export const parseSurroundings = (text: string): Result<Surroundings> => parse(surroundingsSchema, text, checkSurroundings)
 export const parseHouse = (text: string): Result<House> => parse(houseSchema, text, checkHouse)
 
 const hasArea = (polygon: Vec2[]) => Math.abs(signedArea(polygon)) > EPS
@@ -43,6 +53,21 @@ function checkPlot(plot: Plot): string[] {
   const errors = plot.nachbargebaeude.filter((b) => !hasArea(b.grundriss)).map((b) => texts.noArea(b.name))
   if (!hasArea(plot.grundstueck.grenze)) errors.push(texts.noArea('grenze'))
   if (!createTerrain(plot.gelaende_hoehenpunkte)) errors.push(texts.terrainInLine)
+  return errors
+}
+
+function checkSurroundings(s: Surroundings): string[] {
+  const ids = [...s.texturen, ...s.flaechen, ...s.zaeune, ...s.baeume, ...(s.himmel?.bilder ?? [])].map((part) => part.id)
+  const errors = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))].map(texts.duplicateId)
+  const looks = [s.boden, ...s.flaechen, ...s.zaeune, ...s.gebaeude.flatMap((b) => [b, ...b.seiten, ...(b.dach ? [b.dach] : [])])]
+  const known = new Set(s.texturen.map((t) => t.id))
+  for (const name of new Set(looks.map((l) => l.textur))) {
+    if (name !== undefined && !known.has(name)) errors.push(texts.unknownTexture(name))
+  }
+  for (const area of s.flaechen) if (!hasArea(area.umriss)) errors.push(texts.noArea(area.id))
+  for (const fence of s.zaeune) {
+    if (fence.verlauf.every((p) => distance(p, fence.verlauf[0]!) < EPS)) errors.push(texts.fenceWithoutLength(fence.id))
+  }
   return errors
 }
 

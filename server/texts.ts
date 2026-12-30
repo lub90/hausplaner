@@ -9,6 +9,9 @@ export const texts = {
   missingFile: 'Die Datei fehlt.',
   unreadable: (detail: string) => `Die Datei ist nicht lesbar: ${detail}`,
   tooLarge: 'Die Datei ist zu groß (mehr als 5 MB).',
+  imageTooLarge: 'Das Bild ist zu groß (mehr als 10 MB).',
+  noImage: 'Die Datei ist kein Bild im Format JPEG, PNG oder WebP.',
+  image: (id: string, message: string) => `Bild zu „${id}“: ${message}`,
   outside: 'Der Verweis führt aus dem Projektordner hinaus.',
   activeVariantMissing: (name: string) => `aktive_variante: Die Variante „${name}“ gibt es nicht.`,
   noPushLock:
