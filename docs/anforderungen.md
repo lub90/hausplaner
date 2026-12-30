@@ -3,6 +3,7 @@
 ## Funktionen
 
 - **Begehen:** Ich-Perspektive mit W, A, S, D und Maus, innen, außen und auf dem Grundstück. Vor allem für den Computer.
+- **Haus:** Dachgauben, Treppen mit Podest, Garage und Carport zum Durchgehen, Untergeschoss. Unter dem Dach Linien für 1 m und 2 m lichte Höhe.
 - **Umgebung:** Boden, Wege, Zäune, Nachbarhäuser, Bäume und Hintergrund mit Bildern und Farben aus dem Projekt.
 - **Live ändern:** Ändert sich eine Projektdatei, aktualisiert sich die Ansicht sofort. Der Standort bleibt erhalten. Bei einer fehlerhaften Datei bleibt der letzte gültige Stand sichtbar, mit Fehlermeldung.
 - **Sprache:** Änderungen diktieren, Claude passt die Dateien der Variante an und fragt bei Unklarheiten nach.

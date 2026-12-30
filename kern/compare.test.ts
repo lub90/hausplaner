@@ -301,3 +301,53 @@ describe('comparison', () => {
     })
   })
 })
+
+describe('dormers, landings and outbuildings', () => {
+  const base = (change: (h: any) => void = () => {}) => build((h) => {
+    Object.assign(h.geschosse[0].treppen[0], {
+      von: [2, 6], bis: [4, 6], steigungen: 8, podeste: [{ umriss: [[4, 4.5], [5, 4.5], [5, 6.5], [4, 6.5]], von: [4, 5], bis: [2, 5], steigungen: 8 }],
+    })
+    h.dach.gauben = [{ id: 'gaube', seite: 'klein', abstand: 3, breite: 4, zurueck: 0.5, hoehe: 2.3, wandstaerke: 0.2 }]
+    h.dach.aufbauten = [{ id: 'kamin', art: 'schornstein', seite: 'gross', abstand: 5, breite: 0.5, zurueck: 2, laenge: 0.5, hoehe: 1 }]
+    h.aussen.nebengebaeude = [{
+      id: 'garage', name: 'Garage', umriss: [[12, 0], [15, 0], [15, 6], [12, 6]], hoehe_ok: 0, hoehe: 2.5, dachstaerke: 0.2,
+      waende: [{ id: 'garage-w', von: [12.1, 0], bis: [12.1, 6], staerke: 0.2 }],
+      oeffnungen: [{ id: 'seitentuer', wand: 'garage-w', art: 'tuer', abstand: 1, breite: 0.9, hoehe: 2 }],
+      stuetzen: [{ id: 'pfosten', ort: [14.9, 0.1] }],
+    }]
+    change(h)
+  })
+  const [stair, dormer, chimney, garage] = [
+    (h: any) => h.geschosse[0].treppen[0], (h: any) => h.dach.gauben[0], (h: any) => h.dach.aufbauten[0], (h: any) => h.aussen.nebengebaeude[0],
+  ]
+  it('finds nothing between equal ones', () => expect(compareHouses(base(), base())).toEqual([]))
+  it.each<[string, (h: any) => void, string, string, 'moved' | 'changed', [string, string, string][]]>([
+    ['a larger landing', (h) => (stair(h).podeste[0].umriss = [[4, 4.5], [5.2, 4.5], [5.2, 6.5], [4, 6.5]]), 'Treppe', 'treppe', 'moved',
+      [['Podeste', '(4,00; 4,50) bis (5,00; 6,50), Lauf (4,00; 5,00) bis (2,00; 5,00)', '(4,00; 4,50) bis (5,20; 6,50), Lauf (4,00; 5,00) bis (2,00; 5,00)']]],
+    ['one more step after the landing', (h) => (stair(h).podeste[0].steigungen = 9), 'Treppe', 'treppe', 'changed', [['Steigungen', '8 + 8', '8 + 9']]],
+    ['a longer flight after the landing', (h) => (stair(h).podeste[0].bis = [1.5, 5]), 'Treppe', 'treppe', 'changed', [
+      ['Länge', '4,00 m', '4,50 m'], ['Oben', '(2,00; 5,00)', '(1,50; 5,00)'],
+      ['Podeste', '(4,00; 4,50) bis (5,00; 6,50), Lauf (4,00; 5,00) bis (2,00; 5,00)', '(4,00; 4,50) bis (5,00; 6,50), Lauf (4,00; 5,00) bis (1,50; 5,00)'],
+    ]],
+    ['a dormer moved', (h) => (dormer(h).abstand = 2), 'Gaube', 'gaube', 'moved', [['Abstand', '3,00 m', '2,00 m']]],
+    ['a dormer on the other side', (h) => (dormer(h).seite = 'gross', h.dach.aufbauten[0].seite = 'klein'), 'Gaube', 'gaube', 'moved', [['Dachseite', 'klein', 'groß']]],
+    ['a higher dormer', (h) => (dormer(h).hoehe = 2.4), 'Gaube', 'gaube', 'changed', [['Lichte Höhe', '2,30 m', '2,40 m']]],
+    ['a chimney moved', (h) => (chimney(h).abstand = 6), 'Dachaufbau', 'kamin', 'moved', [['Abstand', '5,00 m', '6,00 m']]],
+    ['a higher chimney', (h) => (chimney(h).hoehe = 1.2), 'Dachaufbau', 'kamin', 'changed', [['Höhe', '1,00 m', '1,20 m']]],
+    ['another overhang at one gable', (h) => (h.dach.ueberstand_giebel = [0.5, 0]), 'Dach', 'dach', 'changed', [['Überstand an den Giebeln', '0,50 m / 0,50 m', '0,50 m / 0,00 m']]],
+    ['a window with two wings', (h) => (h.geschosse[0].oeffnungen[1].fluegel = 2), 'Fenster', 'fenster', 'changed', [['Flügel', '1', '2']]],
+    ['a railing', (h) => (h.geschosse[0].oeffnungen[1].gelaender = true), 'Fenster', 'fenster', 'changed', [['Geländer', 'nein', 'ja']]],
+    ['a longer garage', (h) => (garage(h).umriss = [[12, 0], [15, 0], [15, 7], [12, 7]]), 'Nebengebäude', 'garage', 'changed',
+      [['Fläche des Umrisses', '18,00 m²', '21,00 m²'], ['Außenmaße x × y', '3,00 × 6,00 m', '3,00 × 7,00 m']]],
+    ['a thicker roof of the garage', (h) => (garage(h).dachstaerke = 0.3), 'Nebengebäude', 'garage', 'changed', [['Dachstärke', '0,20 m', '0,30 m']]],
+    ['a wider door of the garage', (h) => (garage(h).oeffnungen[0].breite = 1), 'Tür', 'seitentuer', 'changed', [['Breite', '0,90 m', '1,00 m'], ['Mitte', '(12,10; 1,45)', '(12,10; 1,50)']]],
+    ['a post moved', (h) => (garage(h).stuetzen[0].ort = [14.5, 0.1]), 'Stütze', 'pfosten', 'moved', [['Mitte', '(14,90; 0,10)', '(14,50; 0,10)']]],
+  ])('reports %s', (_, change, kind, id, how, fields) => {
+    const found = compareHouses(base(), base(change)).filter((d) => d.id === id || !_.includes('other side'))
+    expect(found).toMatchObject([{ kind, id, change: how, fields: fields.map(([label, before, after]) => ({ label, before, after })) }])
+    expect(found[0]!.fields).toHaveLength(fields.length)
+  })
+  it('names removed parts', () => {
+    expect(compareHouses(base(), base((h) => Object.assign(h.dach, { gauben: [], aufbauten: [] }))).map((d) => [d.id, d.change])).toEqual([['gaube', 'removed'], ['kamin', 'removed']])
+  })
+})

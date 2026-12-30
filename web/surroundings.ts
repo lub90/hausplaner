@@ -16,14 +16,14 @@ function solid(geometry: THREE.BufferGeometry, material: THREE.Material) {
 
 /** Something in the open with too many small faces for a light of its own: it gets the light of a wall in the open.
  *  `blocks`: the shape that keeps light from others, false for none. */
-function open(geometry: THREE.BufferGeometry, material: THREE.Material, blocks: THREE.BufferGeometry | false = geometry) {
+export function open(geometry: THREE.BufferGeometry, material: THREE.Material, blocks: THREE.BufferGeometry | false = geometry) {
   const result = solid(geometry, material)
   Object.assign(result.userData, { open: true, blocks })
   return result
 }
 
 /** Quads from four corners each, with the place in the image in metres. */
-function quads(parts: Quad[], size: [number, number]) {
+export function quads(parts: Quad[], size: [number, number]) {
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(parts.flatMap((p) => p.corners.flatMap((c) => toView(c).toArray())), 3))
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(parts.flatMap((p) => p.uv.flatMap(([u, v]) => [u / size[0], v / size[1]])), 2))

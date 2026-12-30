@@ -183,6 +183,7 @@ function drawOpening(sheet: Sheet, place: Place, outline: Vec2[], o: PlanOpening
 }
 
 function drawStair(sheet: Sheet, place: Place, s: PlanStair) {
+  if (s.landing) sheet.line([...s.landing, s.landing[0]!].map(place), s.covered ? 0.13 : undefined, s.covered ? [1, 0.8] : undefined)
   if (s.covered) return sheet.line([...s.outline, s.outline[0]!].map(place), 0.13, [1, 0.8])
   sheet.line([...s.outline, s.outline[0]!].map(place))
   for (const tread of s.treads) sheet.line(tread.map(place))
@@ -220,13 +221,14 @@ function drawRoom(sheet: Sheet, place: Place, room: PlanRoom, scale: Scale) {
   })
 }
 
-/** Beside its line, where no wall, stair or other text is. */
-function drawClearHeight(sheet: Sheet, place: Place, plan: FloorPlan, { height, line }: FloorPlan['heights'][number]) {
+/** Beside its line, where no wall, stair or other text is. Without such a place only if it has to be. */
+function drawClearHeight(sheet: Sheet, place: Place, plan: Omit<FloorPlan, 'heights'>, { height, line }: FloorPlan['heights'][number], needed: boolean): boolean {
   const [a, b] = line.map(place) as [Vec2, Vec2]
   const turn = textTurn(a, b)
   const text = labels.clearHeight(height)
   const walls = [...plan.walls, ...plan.lowWalls].map((ring) => ring.map(place))
-  const stairs = plan.stairs.map((s) => s.outline.map(place))
+  const stairs = plan.stairs.flatMap((s) => [s.outline, ...(s.landing ? [s.landing] : [])]).map((ring) => ring.map(place))
+  const margin = sheet.textWidth(text, 5) / 2 / distance(a, b)
   const at = (t: number): Vec2 => {
     const [x, y] = along(a, b, t)
     return turn === 0 ? [x, y - 1.3] : [x - 1.3, y]
@@ -239,9 +241,23 @@ function drawClearHeight(sheet: Sheet, place: Place, plan: FloorPlan, { height, 
     return sheet.isFree(area) && !stairs.some((stair) => overlap(area, stair)) && !steps.some((t) => [along(p, q, t), along(s, r, t)].some(inWall))
   }
   const places = Array.from({ length: 39 }, (_, i) => 0.12 + i * 0.02)
-  const t = places.find((n) => free(sheet.textArea(text, at(n), 5, turn))) ?? places[0]!
+  const found = places.find((n) => n >= margin && n <= 1 - margin && free(sheet.textArea(text, at(n), 5, turn)))
+  if (found === undefined && !needed) return false
+  const t = found ?? places[0]!
   sheet.take(sheet.textArea(text, at(t), 5, turn))
   sheet.text(text, at(t), 5, { turn })
+  return true
+}
+
+/** Around dormers there are many short lines. Each height is named at least once, even without a free place. */
+function drawClearHeights(sheet: Sheet, place: Place, { heights, ...plan }: FloorPlan) {
+  const lines = heights.toSorted((a, b) => distance(...b.line) - distance(...a.line))
+  const named = new Set(lines.filter((clear) => drawClearHeight(sheet, place, plan, clear, false)).map((clear) => clear.height))
+  for (const clear of lines) {
+    if (named.has(clear.height)) continue
+    drawClearHeight(sheet, place, plan, clear, true)
+    named.add(clear.height)
+  }
 }
 
 function drawDimension(sheet: Sheet, place: Place, { box }: FloorPlan, { side, row, points }: Dimension) {
@@ -356,7 +372,7 @@ export function floorPlanPdf(house: House, info: PlanInfo, scale: Scale): Promis
     sheet.area(plan.walls.map((ring) => ring.map(place)), WALL)
     for (const room of plan.rooms) drawRoom(sheet, place, room, scale)
     for (const dimension of plan.dimensions) drawDimension(sheet, place, plan, dimension)
-    for (const clear of plan.heights) drawClearHeight(sheet, place, plan, clear)
+    drawClearHeights(sheet, place, plan)
     for (const opening of plan.openings) drawOpening(sheet, place, plan.outline, opening, scale)
     drawBlock(sheet, plan, areas[i]!, info, scale)
   })

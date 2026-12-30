@@ -60,6 +60,9 @@ Von außen ist es umgekehrt. `abstand` wächst in Richtung `von` → `bis`.
 | Öffnung versetzen | `abstand`, gemessen ab `von` der Wand |
 | Geschosshöhe ändern | `hoehe_ok` des Geschosses darüber und aller weiteren. Steigungshöhe der Treppen prüfen, etwa 17 bis 19 cm |
 | Treppe versetzen | `von`, `bis`. Oben und unten mindestens 0,8 m bis zur Wand lassen, in beiden Geschossen auf Wände achten |
+| Treppe mit Podest versetzen | Auch `umriss`, `von` und `bis` aller `podeste`. Darunter liegende Treppen im selben Treppenhaus mitnehmen |
+| Gaube versetzen | `abstand` der Gaube, ihre Fenster wandern mit. Innenwände, die an ihren Seiten oder ihrer Front enden, und `umriss` der Räume anpassen |
+| Garage oder Carport versetzen | `umriss`, `waende`, `stuetzen`. `hoehe_ok` so wählen, dass die Stufe zum Gelände und zur Haustür höchstens 0,6 m hat, sonst kommt man nicht hindurch |
 | Fußboden ändern | `schichten` von oben nach unten, Decke oder Bodenplatte mit `rohbau: true`. `hoehe_ok` bleibt die fertige Höhe. Wird der Aufbau dicker, entweder die Rohdecke tiefer planen (`deckenstaerke` größer, der Raum darunter wird niedriger) oder nachfragen. Gilt für alle Räume mit diesem Aufbau |
 | Material ändern | Farbe oder Muster in `materialien` ändern, dann gilt es überall. Nur an einer Stelle: neues Material anlegen und dort eintragen. Welche Seite einer Wand gemeint ist: `material_links` und `material_rechts` von `von` nach `bis` gesehen |
 | Möbel stellen | Eintrag in `moebel` des Geschosses. `ort` ist die Mitte: an einer Wand also Wandoberfläche plus halbe `tiefe`. Echte Maße nehmen, sonst übliche annehmen und nennen. Vor Türen 0,6 m frei lassen |
@@ -75,6 +78,8 @@ Fragt der Nutzer, was an einem Entwurf auffällt oder besser ginge: [bewerten-mi
 ## Umgebung
 
 Das Aussehen von Boden, Straße, Zäunen, Nachbarhäusern, Bäumen und Ferne steht in `umgebung.json`, für alle Varianten gemeinsam. Bilder liegen im Projekt, nie im Ordner des Programms. Höhen und Grundrisse der Nachbarn stehen in `grundstueck.json` und bleiben dort. Geschätztes in `hinweis` als geschätzt kennzeichnen.
+
+Soll ein Nachbarhaus genau aussehen, bekommt es ein `modell` im Format von `haus.json`. Abgegrabene Gärten und Stützwände sind `gelaende_stufen` in `grundstueck.json`: Das ist der Bestand, kein Mittel, um einen Entwurf passend zu machen.
 
 ## Nicht tun
 

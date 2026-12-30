@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Vec2 } from './plane.ts'
-import { fenceParts, gable as anyGable, runAlong, misfits } from './surroundings.ts'
-import { testPlot } from './testhouse.ts'
-import { parsePlot, parseSurroundings } from './validate.ts'
+import { fenceParts, gable as anyGable, misplaced, runAlong, misfits } from './surroundings.ts'
+import { testHouse, testPlot } from './testhouse.ts'
+import { parseHouse, parseModel, parsePlot, parseSurroundings } from './validate.ts'
 
 /** For outlines that surely have a roof. */
 const gable = (...args: Parameters<typeof anyGable>) => anyGable(...args)!
@@ -209,4 +209,99 @@ describe('fence', () => {
   })
   it('gets longer pieces when it is long', () =>
     expect(fenceParts({ ...fence, verlauf: [[0, 0], [1000, 0]] }, slope)).toHaveLength(200))
+})
+
+describe('models of neighbours', () => {
+  const footprint: Vec2[] = [[100, 0], [110, 0], [110, 8], [100, 8]]
+  const at = (bezugspunkt: Vec2, drehung = 0) => {
+    const result = parseHouse(JSON.stringify({ ...testHouse(), lage: { bezugspunkt, drehung, ok_eg_nn: 100 } }))
+    if (!result.ok) throw new Error(result.errors.join())
+    return result.value
+  }
+  it('stands on its footprint, within a metre', () => {
+    expect(misplaced(at([100, 0]), footprint)).toBe(false)
+    expect(misplaced(at([100.9, 0]), footprint)).toBe(false)
+    expect(misplaced(at([110, 8], 180), footprint)).toBe(false)
+  })
+  it('is noticed when it stands elsewhere', () => {
+    expect(misplaced(at([101.1, 0]), footprint)).toBe(true)
+    expect(misplaced(at([100, 0], 180), footprint)).toBe(true)
+  })
+  it('may be smaller than its footprint', () => {
+    expect(misplaced(at([110, 10]), [[100, 0], [140, 0], [140, 40], [100, 40]])).toBe(false)
+  })
+  it('is noticed when only an upper storey sticks out', () => {
+    const house = at([100, 0])
+    house.geschosse[1]!.umriss = [[0, 0], [12, 0], [12, 8], [0, 8]]
+    expect(misplaced(house, footprint)).toBe(true)
+  })
+  it('leaves out what nobody sees from outside', () => {
+    const raw = testHouse()
+    Object.assign(raw.geschosse[0]!, { raeume: [{ id: 'r', name: 'Schlafzimmer', umriss: footprint, bodenaufbau: 'b' }] })
+    raw.bodenaufbauten = [{ id: 'b', name: 'Parkett', schichten: [{ material: 'Eiche', dicke: 0.02 }] }]
+    const result = parseModel(JSON.stringify(raw))
+    expect(result.ok).toBe(true)
+    expect(JSON.stringify(result)).not.toMatch(/Schlafzimmer|Parkett|Eiche/)
+  })
+  it('has at most 1000 parts to draw', () => {
+    const line = { von: [1, 1] as [number, number], bis: [2, 1] as [number, number] }
+    // 8 walls, 2 openings, 2 storeys, 16 steps.
+    const with_ = (change: (h: ReturnType<typeof testHouse>) => void) => {
+      const raw = testHouse()
+      change(raw)
+      return JSON.stringify(raw)
+    }
+    const many = (count: number) => Array.from({ length: count }, (_, i) => i)
+    const walls = (count: number, rest = 0) => with_((h) => {
+      h.geschosse[0]!.waende!.push(...many(count).map((i) => ({ id: `w${i}`, ...line, staerke: 0.1 })))
+      h.aussen = { terrassen: many(rest).map((i) => ({ id: `t${i}`, name: 'T', umriss: footprint, hoehe_ok: 0 })), treppen: [], nebengebaeude: [] }
+    })
+    expect(parseModel(walls(150, 1000 - 28 - 150)).ok).toBe(true)
+    expect(parseModel(walls(151, 1000 - 28 - 150))).toMatchObject({ ok: false, errors: [expect.stringMatching(/1000/)] })
+    expect(parseHouse(walls(150, 1000)).ok).toBe(true)
+
+    const outside = (change: object) => with_((h) => (h.aussen = { terrassen: [], treppen: [], nebengebaeude: [], ...change }))
+    // Five garages with a post and 180 walls each, and one more.
+    const garages = (count: number) => outside({ nebengebaeude: [...many(5).map(() => 180), count].map((walls, g) => ({
+      id: `g${g}`, name: 'G', umriss: footprint, hoehe_ok: 0, hoehe: 2, waende: many(walls).map((i) => ({ id: `w${g}-${i}`, ...line, staerke: 0.1 })),
+      stuetzen: [{ id: `s${g}`, ort: [0, 0] }],
+    })) })
+    expect(parseModel(garages(1000 - 28 - 5 * 182 - 2)).ok).toBe(true)
+    expect(parseModel(garages(1000 - 28 - 5 * 182 - 1)).ok).toBe(false)
+    // Each flight after a landing counts as well: 28 + 4 × 200 + 72 + 100.
+    const flights = (first: number) => with_((h) => {
+      const landing = { umriss: footprint, ...line, steigungen: 100 }
+      const stair = { ...h.geschosse[0]!.treppen![0]!, steigungen: 100 }
+      h.geschosse[0]!.treppen!.push(...many(4).map((i) => ({ ...stair, id: `x${i}`, podeste: [landing] })), { ...stair, id: 'last', steigungen: first, podeste: [landing] })
+    })
+    expect(parseModel(flights(72)).ok).toBe(true)
+    expect(parseModel(flights(73)).ok).toBe(false)
+    const stairs = (count: number) => outside({ treppen: many(count).map((i) => ({ id: `t${i}`, ...line, breite: 1, steigungen: 54, hoehe_von: 0, hoehe_bis: 1 })) })
+    expect(parseModel(stairs(18)).ok).toBe(true) // 28 + 18 × 54
+    expect(parseModel(stairs(19)).ok).toBe(false)
+    const terraces = (count: number) => outside({ terrassen: many(count).map((i) => ({ id: `t${i}`, name: 'T', umriss: footprint, hoehe_ok: 0 })) })
+    expect(parseModel(terraces(1000 - 28)).ok).toBe(true)
+    expect(parseModel(terraces(1000 - 27)).ok).toBe(false)
+  })
+  const model = (change: object = {}) => ({ name: 'Nachbar', modell: 'haus.json', ...change })
+  it('takes looks for its parts', () =>
+    expect(parse((s) => (s.gebaeude = [model({ sockel: { textur: 'wiese' }, gauben: { farbe: '#ffffff' }, rahmen: '#111111', tueren: '#222222' })])).ok).toBe(true))
+  it.each<[string, (s: any) => void, RegExp]>([
+    ['unknown texture on a plinth', (s) => (s.gebaeude = [model({ sockel: { textur: 'x' } })]), /Textur „x“/],
+    ['unknown texture on a dormer', (s) => (s.gebaeude = [model({ gauben: { textur: 'x' } })]), /Textur „x“/],
+    ['unknown texture on a step', (s) => (s.stufen = [{ id: 'a', textur: 'x' }]), /Textur „x“/],
+    ['more than 20 models', (s) => (s.gebaeude = Array.from({ length: 21 }, (_, i) => model({ name: `N${i}` }))), /höchstens 20/],
+    ['the same building twice', (s) => (s.gebaeude = [model(), model()]), /„Nachbar“.*mehrfach/],
+    ['the same step twice', (s) => (s.stufen = [{ id: 'a' }, { id: 'a' }]), /„a“.*mehrfach/],
+  ])('refuses %s', (_, change, message) => {
+    const result = parse(change)
+    expect(result.ok ? '' : result.errors.join('\n')).toMatch(message)
+  })
+  it('accepts 20 models', () => expect(parse((s) => (s.gebaeude = Array.from({ length: 20 }, (_, i) => model({ name: `N${i}` })))).ok).toBe(true))
+  it('names a look for a step that does not exist', () => {
+    const surroundings = parse((s) => (s.stufen = [{ id: 'grube' }, { id: 'fehlt' }]))
+    const plot = parsePlot(JSON.stringify({ ...testPlot(), gelaende_stufen: [{ id: 'grube', umriss: [[0, 0, 1], [1, 0, 1], [1, 1, 1]] }] }))
+    if (!surroundings.ok || !plot.ok) throw new Error('invalid')
+    expect(misfits(surroundings.value, plot.value)).toEqual([expect.stringMatching(/„fehlt“/)])
+  })
 })

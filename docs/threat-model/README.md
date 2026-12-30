@@ -62,7 +62,7 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Git settings in a project folder start a program | `core.fsmonitor` is switched off (`server/states-guards.test.ts`); filters run when states are listed or saved, hooks when they are saved: only open project folders from people you trust |
 | Access from the network | binding to 127.0.0.1 |
 | Path traversal to files outside the page | normalised path must stay in `dist/` |
-| Project reference leaves the folder | realpath check on loading, for images again on every request |
+| Project reference (also a model of a neighbour) leaves the folder | realpath check on loading, for images again on every request |
 | Image route used to read other files | lookup by id among the named images, type recognised by content, regular files only |
 | Image file carries script | no SVG, nosniff, CSP |
 | Photo carries place and time of the shot | images only reach the local browser; `docs/projektformat.md` asks to remove people, number plates and metadata first (no technical check) |
@@ -86,7 +86,8 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Valid file with an almost flat roof stops the area calculation, or a failing panel stops live updates | cutting lines stay within fixed limits (`kern/living.test.ts`); errors of a panel are caught (page: no test) |
 | The state in `projekt.json` leads to a file outside `regelsaetze/` | only names of files found there (`server/rules.test.ts`) |
 | Text from project files runs as code in the page | shown only as text or drawn on a canvas, only numbers reach the shader, CSP `script-src 'self'` (`web/safety.test.ts`, no browser test) |
-| Valid file with extreme sizes freezes the view | limits for coordinates, sizes, number of steps, layers and parts of the surroundings, also in total for fences and images (`kern/validate.test.ts`, `kern/surroundings.test.ts`) |
+| Valid file with extreme sizes freezes the view | limits for coordinates, sizes, number of storeys, openings, steps of each stair, layers, dormers, roof parts, landings, outbuildings with their walls, neighbour models and terrain steps and parts of the surroundings, in total for fences, images, corners and edges of terrain steps, parts of a neighbour model (`kern/validate.test.ts`, `kern/surroundings.test.ts`, `kern/steps.test.ts`, `kern/rooftop.test.ts`); stairs, terraces and floor build-ups are limited by the size of the file only, and many steps under many areas can still be slow |
+| Valid file with an unusual combination of parts stops the view | references between parts are checked on loading; an error while drawing is shown as a message (no test) |
 | Private data or machine details in older commits of a branch | local git hooks; check the whole branch history before pushing, not only the final diff |
 | The project's place (`standort`) leaves the computer | sun and light are calculated in the page and its workers; CSP `connect-src 'self'` allows no other server, also for the workers (`server/server.test.ts`) |
 | The exact place of a confidential project reaches the browser | rounded to one decimal before it is sent (`server/server.test.ts`) |
@@ -94,7 +95,7 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Valid house with very many materials, rooms or pieces of furniture freezes checking, comparison or view | at most 200 materials, and in each storey 200 rooms and 500 pieces of furniture (`kern/materials.test.ts`); patterns are drawn only for surfaces that show them, in one fixed size whatever the measures say (`web/materials.test.ts`); textures are only named, `umgebung.json` limits their files |
 | Valid house with very many openings and detailed outlines blocks the advice, in the page or in the command | an opening is compared only with rooms near it (`kern/advice.test.ts`); what is left is covered by `server/project-author` |
 | A wrong light is taken for the real one | "Vorschau" or a percentage until it is finished, a message when it fails; a missing place or height is named, never assumed; an impossible date is not taken over (`web/light.test.ts`) |
-| More data than needed reaches the browser | unknown fields are refused (house, surroundings) or dropped (project, plot); notes and image paths are removed |
+| More data than needed reaches the browser | unknown fields are refused (house, surroundings) or dropped (project, plot); notes, rooms, materials and furniture of neighbour models and paths of images and models are removed from the model; a problem message names the affected file |
 
 ## Accepted risks
 
