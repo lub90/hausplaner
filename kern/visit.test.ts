@@ -59,7 +59,7 @@ describe('visiting a place', () => {
   })
 
   /** Two rooms with a wall between them, and a small one. */
-  const split = (drehung = 30) => build((h) => {
+  const split = (drehung = 30, more: (house: any) => void = () => {}) => build((h) => {
     h.lage.drehung = drehung
     h.geschosse[0].treppen = []
     h.geschosse[1].oeffnungen = []
@@ -69,7 +69,12 @@ describe('visiting a place', () => {
       { id: 'links', name: 'L', umriss: [[0.3, 0.3], [4.9, 0.3], [4.9, 7.7], [0.3, 7.7]] },
       { id: 'rechts', name: 'R', umriss: [[5.1, 0.3], [9.7, 0.3], [9.7, 7.7], [5.1, 7.7]] },
     ]
+    more(h)
   })
+  const local = (w: ReturnType<typeof build>, location: Parameters<typeof visit>[1]): Vec2 => {
+    const pose = visit(w, location)!
+    return worldToHouse(w.house!.lage, [pose.x, pose.y])
+  }
   it('never stands behind a wall that hides the place', () => {
     for (const drehung of [0, 30, 90, 180, 200, 270]) {
       const w = split(drehung)
@@ -83,6 +88,38 @@ describe('visiting a place', () => {
         expect(x({ geschoss: 'eg', punkt: [5.15, y] })).toBeGreaterThan(5.1)
       }
     }
+  })
+  it('looks for walls in between also where no rooms are drawn', () => {
+    const w = split(30, (h) => (h.geschosse[0].raeume = []))
+    for (const y of [0.35, 2, 7.65]) {
+      expect(local(w, { geschoss: 'eg', punkt: [4.85, y] })[0]).toBeLessThan(4.9)
+      expect(local(w, { geschoss: 'eg', punkt: [5.15, y] })[0]).toBeGreaterThan(5.1)
+    }
+  })
+  it('minds only the walls of the same floor', () => {
+    // Seen from [6.35, 2] upstairs, the wall on the ground floor is in between.
+    const point: Vec2 = [4.85, 2]
+    const w = split(30, (h) => h.geschosse[1].waende.push({ id: 'oben', von: [4.85, 1], bis: [4.85, 3], staerke: 0.1 }))
+    expect(local(w, { geschoss: 'dg', punkt: point })[0]).toBeCloseTo(6.35)
+  })
+  it('sees through a door, but stays in the room of the place', () => {
+    const door = (h: any) => h.geschosse[0].oeffnungen.push({ id: 'offen', wand: 'mitte', art: 'durchgang', abstand: 1, breite: 2, hoehe: 2 })
+    // A closet-like corner: the only free spots look through the passage.
+    const w = split(30, (h) => {
+      door(h)
+      h.geschosse[0].raeume = [{ id: 'nische', name: 'N', umriss: [[5.1, 2.2], [5.25, 2.2], [5.25, 2.4], [5.1, 2.4]] }]
+      h.geschosse[0].waende.push({ id: 'hinten', von: [5.3, 0.3], bis: [5.3, 7.7], staerke: 0.1 })
+    })
+    expect(local(w, { bauteil: 'nische' })[0]).toBeLessThan(5)
+    // Without a room the first direction leads through the passage.
+    const at: Parameters<typeof visit>[1] = { geschoss: 'eg', punkt: [4.88, 1.32] }
+    expect(local(split(30, (h) => (door(h), (h.geschosse[0].raeume = []))), at)[0]).toBeGreaterThan(5)
+    expect(local(split(30, door), at)[0]).toBeLessThan(4.9)
+  })
+  it('leaves a room without a free spot rather than giving up', () => {
+    const w = split(30, (h) => (h.geschosse[0].raeume = [{ id: 'schlitz', name: 'S', umriss: [[0.3, 2], [0.45, 2], [0.45, 3], [0.3, 3]] }]))
+    const [x] = local(w, { geschoss: 'eg', punkt: [0.4, 2.5] })
+    expect(x > 0.45 && x < 4.9).toBe(true)
   })
   it('stays inside the house for a point close to the outer wall', () => {
     const pose = visit(world, { geschoss: 'eg', punkt: [5, 0.32] })!
@@ -102,6 +139,8 @@ describe('visiting a place', () => {
     const w = build((h) => (h.geschosse[1].raeume = [{ id: 'winkel', name: 'W', umriss: corner }]))
     const pose = visit(w, { bauteil: 'winkel' })!
     expect(contains(corner, worldToHouse(lage, [pose.x, pose.y]))).toBe(true)
+    // On the place itself, not beside a middle that lies outside the room.
+    expect(pose.heading).toBe(0)
   })
   it('looks into a room without a free spot from beside it', () => {
     const w = build((h) => (h.geschosse[1].raeume = [{ id: 'schacht', name: 'S', umriss: [[0.3, 3], [0.45, 3], [0.45, 5], [0.3, 5]] }]))

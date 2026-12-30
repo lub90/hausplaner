@@ -112,6 +112,15 @@ describe('writing a point', () => {
     expect(editPoint(own, { ...read.value, titel: 'Neu', ort: null })).toBe(own.replace('titel: >\n  Ein\n  Titel', 'titel: Neu').replace('ort: { bauteil: dach }\n', ''))
     expect(editPoint(changed, { ...read.value, status: 'wartet', mit: ['amt'], regeln: [] })).toContain('regeln: # später\n')
   })
+  it('makes mixed line ends the same, and drops comments inside a list that changes', () => {
+    const mixed = old.replace('\n', '\r\n')
+    expect(editPoint(mixed, { ...data, status: 'wartet' })).toBe(old.replace('offen', 'wartet').replaceAll('\n', '\r\n'))
+    const list = old.replace('mit: architekt', 'mit:\n  - architekt # Büro A\n  - amt')
+    const read = parsePoint(list)
+    if (!read.ok) throw new Error(read.errors.join())
+    expect(editPoint(list, { ...read.value, mit: ['amt'] })).toBe(old.replace('mit: architekt', 'mit: amt'))
+    expect(editPoint(list, { ...read.value, status: 'wartet' })).toBe(list.replace('offen', 'wartet'))
+  })
   it('changes a head written as one line of braces', () => {
     const own = `---\n{ ${HEAD.replaceAll('\n', ', ')} }\n---\nText`
     expect(parsePoint(editPoint(own, { ...point(), status: 'wartet', regeln: ['r1'] }))).toEqual({ ok: true, value: { ...point(), status: 'wartet', regeln: ['r1'] } })

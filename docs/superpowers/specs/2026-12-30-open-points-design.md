@@ -30,7 +30,8 @@ fields when a single value changes. `js-yaml` would lose them.
   wall that hides it. Walls and openings are seen nearly straight on. A place missing in the variant shown gives a message.
 - Links to variants or points that do not exist are hints in `npm run pruefen`, not errors. So is a place that none of the
   linked variants (without links: none at all) has.
-- Editing replaces only the changed fields in the text of the file; every other character stays.
+- Editing replaces only the changed fields in the text of the file; every other character stays, except comments inside a
+  list that changes and mixed line ends, which become the same.
 - A new point gets the next number and today's date. Saving compares a fingerprint of the file: when it changed since it
   was loaded, nothing is written and there is a message.
 - Print view: open and waiting points of one contact, by priority, then number.

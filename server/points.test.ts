@@ -123,12 +123,14 @@ describe('saving', () => {
   it('creates a point with the next number and today as date', async () => {
     write('punkte/007-x.md', point('007'))
     const { store, writer } = await open()
+    const today = () => new Date().toLocaleDateString('sv-SE')
+    const days = [today()]
     const { file, id } = await writer.save(null, null, input({ titel: 'Höhe: Kniestock & Öffnung?' }))
     expect([file, id]).toEqual(['punkte/008-hoehe-kniestock-oeffnung.md', '008'])
     await store.reload()
-    const now = new Date()
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-    expect(store.state.points[1]).toMatchObject({ id: '008', titel: 'Höhe: Kniestock & Öffnung?', angelegt: today, text: 'Frage', mit: ['statiker'] })
+    // The day may change in between.
+    days.push(today())
+    expect(store.state.points[1]).toMatchObject({ id: '008', titel: 'Höhe: Kniestock & Öffnung?', angelegt: expect.toBeOneOf(days), text: 'Frage', mit: ['statiker'] })
   })
 
   it('starts with 001 and creates the folder', async () => {
@@ -158,6 +160,18 @@ describe('saving', () => {
     await expect(writer.save('punkte/001.md', store.state.points[0]!.revision, input())).rejects.toThrow(/Verknüpfung/)
     expect(readdirSync(join(root, 'varianten/a/p'))).toEqual(['001.md'])
     expect(read('varianten/a/p/001.md')).toBe(point('001'))
+  })
+
+  it('does not write to a point file that is a link', async ({ skip }) => {
+    write('varianten/a/fremd.md', point('001'))
+    try {
+      symlinkSync(join(root, 'varianten/a/fremd.md'), join(root, 'punkte/001.md'), 'file')
+    } catch {
+      skip('this system does not allow links to files')
+    }
+    const { writer, store } = await open()
+    await expect(writer.save('punkte/001.md', store.state.points[0]!.revision, input())).rejects.toThrow(/Verknüpfung/)
+    expect(read('varianten/a/fremd.md')).toBe(point('001'))
   })
 
   it('keeps the old file and leaves nothing behind when writing fails', async () => {
