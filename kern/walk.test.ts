@@ -200,3 +200,8 @@ describe('name of the place', () => {
   })
   it('is empty without a house', () => expect(placeName(world(undefined, false), { x: 2, y: 2, feet: 100 })).toBeNull())
 })
+
+it('puts the label of a neighbour on the edge that faces the plot', () => {
+  // The plot's middle is (5, 5); the neighbour starts at x = 20.
+  expect(world().neighbours[0]!.front).toEqual([20, expect.closeTo(5)])
+})

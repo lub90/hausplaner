@@ -37,6 +37,20 @@ export const distanceToSegment = (a: Vec2, b: Vec2, p: Vec2) => distance(along(a
 export const distanceToOutline = (polygon: Vec2[], p: Vec2) =>
   Math.min(...polygon.map((a, i) => distanceToSegment(a, polygon[(i + 1) % polygon.length]!, p)))
 
+export function closestOnOutline(polygon: Vec2[], p: Vec2): Vec2 {
+  const points = polygon.map((a, i) => {
+    const b = polygon[(i + 1) % polygon.length]!
+    return along(a, b, closestParameter(a, b, p))
+  })
+  return points.reduce((best, point) => (distance(point, p) < distance(best, p) ? point : best))
+}
+
+/** Middle of the corners. */
+export const middle = (polygon: Vec2[]): Vec2 => [
+  polygon.reduce((sum, p) => sum + p[0], 0) / polygon.length,
+  polygon.reduce((sum, p) => sum + p[1], 0) / polygon.length,
+]
+
 /** Rectangle around the segment a→b. */
 export function strip(a: Vec2, b: Vec2, width: number): Vec2[] {
   const length = distance(a, b)

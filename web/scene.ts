@@ -163,8 +163,8 @@ function neighbours(world: World) {
     group.add(block(n.outline, n.base - 0.3, n.top, unknown ? materials.unknown : materials.neighbour))
     const note = { known: '', estimated: ` (${texts.estimated})`, unknown: ` (${texts.unknown})` }[n.certainty]
     const sprite = label(n.name + note)
-    const box = bounds(n.outline)
-    sprite.position.copy(toView([(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2, n.top + 0.6]))
+    // Above the front edge: over the middle the building itself would hide it.
+    sprite.position.copy(toView([...n.front, n.top + 0.5]))
     group.add(sprite)
   }
   return group

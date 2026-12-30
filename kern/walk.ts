@@ -1,5 +1,5 @@
 import { houseToWorld, slabs, stairRuns, wallShapes, worldToHouse, type StairRun } from './house.ts'
-import { along, closestParameter, contains, distance, distanceToOutline, strip, type Vec2 } from './plane.ts'
+import { along, closestOnOutline, closestParameter, contains, distance, distanceToOutline, middle, strip, type Vec2 } from './plane.ts'
 import type { House, Plot } from './schema.ts'
 import { createTerrain, type Terrain } from './terrain.ts'
 
@@ -26,6 +26,8 @@ export interface Pose extends Position {
 export interface Neighbour {
   name: string
   outline: Vec2[]
+  /** Place on the outline closest to the middle of the plot. */
+  front: Vec2
   base: number
   top: number
   certainty: 'known' | 'estimated' | 'unknown'
@@ -72,6 +74,7 @@ export function createWorld(plot: Plot, house: House | null): World {
     return {
       name: b.name,
       outline: b.grundriss,
+      front: closestOnOutline(b.grundriss, middle(plot.grundstueck.grenze)),
       base: Math.min(...ground),
       top: Math.max(...ground) + (b.hoehe_m ?? UNKNOWN_HEIGHT),
       certainty: b.hoehe_m === null ? 'unknown' : b.hoehe_geschaetzt ? 'estimated' : 'known',
@@ -192,17 +195,17 @@ export function startPose(world: World): Pose {
       for (const door of storey.oeffnungen.filter((o) => o.art === 'tuer')) {
         const wall = storey.waende.find((w) => w.id === door.wand)!
         const length = distance(wall.von, wall.bis)
-        const middle = along(wall.von, wall.bis, (door.abstand + door.breite / 2) / length)
+        const centre = along(wall.von, wall.bis, (door.abstand + door.breite / 2) / length)
         const normal: Vec2 = [(wall.bis[1] - wall.von[1]) / length, (wall.von[0] - wall.bis[0]) / length]
         const outward = ([1, -1] as const).find(
-          (side) => !contains(storey.umriss, [middle[0] + normal[0] * side * wall.staerke, middle[1] + normal[1] * side * wall.staerke]),
+          (side) => !contains(storey.umriss, [centre[0] + normal[0] * side * wall.staerke, centre[1] + normal[1] * side * wall.staerke]),
         )
         if (!outward) continue
-        const target = houseToWorld(house.lage, middle)
+        const target = houseToWorld(house.lage, centre)
         for (let away = 7; away >= 1; away -= 0.5) {
           const [x, y] = houseToWorld(house.lage, [
-            middle[0] + normal[0] * outward * away,
-            middle[1] + normal[1] * outward * away,
+            centre[0] + normal[0] * outward * away,
+            centre[1] + normal[1] * outward * away,
           ])
           const at = world.settle({ x, y, feet: terrain([x, y]) })
           if (world.blocked(at)) continue
@@ -211,8 +214,6 @@ export function startPose(world: World): Pose {
       }
     }
   }
-  const border = plot.grundstueck.grenze
-  const x = border.reduce((sum, p) => sum + p[0], 0) / border.length
-  const y = border.reduce((sum, p) => sum + p[1], 0) / border.length
+  const [x, y] = middle(plot.grundstueck.grenze)
   return { ...world.settle({ x, y, feet: terrain([x, y]) }), heading: 0 }
 }
