@@ -20,8 +20,16 @@ it('loads an address once per kind of repeat', async () => {
   const store = new TextureStore()
   const first = await store.get('/a', 'all')
   expect(await store.get('/a', 'all')).toBe(first)
-  expect((await store.get('/a', 'sideways')).wrapT).toBe(THREE.ClampToEdgeWrapping)
+  await store.get('/a', 'sideways')
   expect(load).toHaveBeenCalledTimes(2)
+})
+
+it.each([
+  ['all', THREE.RepeatWrapping, THREE.RepeatWrapping],
+  ['sideways', THREE.RepeatWrapping, THREE.ClampToEdgeWrapping],
+  ['none', THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping],
+] as const)('repeats an image: %s, and keeps it over redraws', async (repeat, wrapS, wrapT) => {
+  expect(await new TextureStore().get('/a', repeat)).toMatchObject({ wrapS, wrapT, userData: { kept: true } })
 })
 
 it('tries a failed image again', async () => {

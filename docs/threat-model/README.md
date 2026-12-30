@@ -28,7 +28,8 @@ Local tool: reads one confidential house project and shows it in the browser on 
 3. The HTTP interface is read-only (GET).
 4. References in project files never lead outside the project, also through links.
 5. Raw project files are not served, only known fields of validated files. The one exception: JPEG, PNG and
-   WebP images that the last valid `umgebung.json` names. They are requested by id, never by path.
+   WebP images that the last valid `umgebung.json` names. They are requested by id, never by path, and are
+   sent unchanged, including any metadata in them.
 6. The program never pushes and sets up no remote.
 
 ## Attack scenarios
@@ -44,6 +45,7 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Project reference leaves the folder | realpath check on loading, for images again on every request |
 | Image route used to read other files | lookup by id among the named images, type recognised by content, regular files only |
 | Image file carries script | no SVG, nosniff, CSP |
+| Photo carries place and time of the shot | images only reach the local browser; `docs/projektformat.md` asks to remove people, number plates and metadata first (no technical check) |
 | Small image with huge dimensions freezes the browser | limit for width and height, read from the header; a JPEG with unusual blocks before its size is refused |
 | Broken or very large file | schema, last valid state, 5 MB limit; images 10 MB, a bad image is reported and the rest is shown |
 | Confidential project pushed by mistake | warning when git would run no `pre-push` hook (missing, or not executable outside Windows) |

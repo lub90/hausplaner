@@ -418,10 +418,10 @@ describe('surroundings', () => {
     size.writeUInt16BE(width, 7)
     return Buffer.concat([Buffer.from([0xff, 0xd8]), before, size])
   }
-  /** FF 01 has no length. Read as one, it leads past the real size to a false one. */
-  const deceiving = () => {
+  /** This marker has no length. Read as one, it leads past the real size to a false one. */
+  const deceiving = (marker: number) => {
     const before = Buffer.alloc(2 + 0xfffe)
-    before.set([0xff, 0x01])
+    before.set([0xff, marker])
     before.set(jpeg(9000, 9000).subarray(2), 2)
     before.writeUInt16BE(0xfffe, 2)
     return jpeg(10, 10, before)
@@ -457,7 +457,7 @@ describe('surroundings', () => {
   it.each([
     ['image/png', PNG], ['image/jpeg', jpeg(8192, 8192)], ['image/webp', webp('VP8 ', 8192, 1)],
     ['image/webp', webp('VP8L', 8192, 1)], ['image/webp', webp('VP8X', 8192, 1)],
-    ['image/jpeg', jpeg(8192, 1, block(0xe1, 65_000))], ['image/jpeg', jpeg(8192, 1, block(0xc4, 20), 0xc0)],
+    ['image/jpeg', jpeg(8192, 1, block(0xe1, 65_000))], ['image/jpeg', jpeg(8192, 1, Buffer.concat([0xc4, 0xc8, 0xcc].map((marker) => block(marker, 20))), 0xc0)],
     ['image/jpeg', jpeg(8192, 1, Buffer.from([0xff, 0xff]), 0xcf)],
     ['image/png', Buffer.concat([PNG, Buffer.alloc(10 * 1024 * 1024 - PNG.length, 7)])],
   ])('serves %s by its content', async (type, data) => {
@@ -508,8 +508,12 @@ describe('surroundings', () => {
     ['a very large file', () => image('bild.dat', Buffer.concat([PNG, Buffer.alloc(10 * 1024 * 1024)])), /zu groß/],
     ['a picture with too many pixels', () => image('bild.dat', png(8193, 1)), /8192 Pixel/],
     ['a high JPEG', () => image('bild.dat', jpeg(1, 8193)), /8192 Pixel/],
-    ['a JPEG with a table before its size', () => image('bild.dat', jpeg(8193, 1, block(0xc4, 20))), /8192 Pixel/],
-    ['a JPEG that hides its real size', () => image('bild.dat', deceiving()), /JPEG, PNG oder WebP/],
+    ...[0xc4, 0xc8, 0xcc].map((marker): [string, () => void, RegExp] => [
+      `a wide JPEG with block ${marker.toString(16)} before its size`, () => image('bild.dat', jpeg(8193, 1, block(marker, 20))), /8192 Pixel/,
+    ]),
+    ...[0x01, 0xd0, 0xd7, 0xda].map((marker): [string, () => void, RegExp] => [
+      `a JPEG that hides its real size behind ${marker.toString(16)}`, () => image('bild.dat', deceiving(marker)), /JPEG, PNG oder WebP/,
+    ]),
     ['a JPEG with an impossible block', () => image('bild.dat', jpeg(10, 10, Buffer.from([0xff, 0xe1, 0, 0]))), /JPEG, PNG oder WebP/],
     ['a JPEG with its size too far back', () => image('bild.dat', jpeg(10, 10, Buffer.concat(Array(5).fill(block(0xe2, 60_000))))), /JPEG, PNG oder WebP/],
     ['a wide WebP', () => image('bild.dat', webp('VP8 ', 8193, 1)), /8192 Pixel/],
@@ -540,12 +544,16 @@ describe('surroundings', () => {
   })
 
   it('shows only as many large images as the browser can hold', async () => {
-    // 64 million pixels each, 200 million altogether.
-    image('bild.dat', png(8000, 8000))
-    write('umgebung.json', textures(['a', 'bild.dat'], ['b', 'bild.dat'], ['c', 'bild.dat'], ['d', 'bild.dat']))
+    // Five times 40 million pixels are exactly the limit.
+    image('bild.dat', png(8000, 5000))
+    image('klein.png', png(1, 1))
+    const sky = (...ids: string[]) => ({
+      oben: '#000000', unten: '#ffffff', bilder: ids.map((id) => ({ id, bild: id === 'zu viel' ? 'klein.png' : 'bild.dat', richtung: 0, breite: 90, horizont: 0.5 })),
+    })
+    write('umgebung.json', { ...textures(['a', 'bild.dat'], ['b', 'bild.dat'], ['c', 'bild.dat'], ['d', 'bild.dat']), himmel: sky('e', 'zu viel') })
     const { state } = await load()
-    expect(Object.keys(state.images)).toEqual(['a', 'b', 'c'])
-    expect(state.problems).toEqual([{ file: 'umgebung.json', messages: [expect.stringMatching(/„d“.*zusammen/)], kept: false }])
+    expect(Object.keys(state.images)).toEqual(['a', 'b', 'c', 'd', 'e'])
+    expect(state.problems).toEqual([{ file: 'umgebung.json', messages: [expect.stringMatching(/„zu viel“.*zusammen/)], kept: false }])
   })
 
   it.skipIf(process.platform === 'win32')('refuses a pipe without waiting for it', async () => {

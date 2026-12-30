@@ -69,6 +69,11 @@ describe('format', () => {
     expect(parse((s) => set(s, most)).ok).toBe(true)
     expect(parse((s) => set(s, tooMuch)).ok).toBe(false)
   })
+  it('limits the length of all fences together', () => {
+    const fences = (each: number) => ['a', 'b'].map((id) => ({ id, verlauf: [[0, 0], [1000, 0], [0, 0], [each - 2000, 0]], hoehe: 1 }))
+    expect(parse((s) => (s.zaeune = fences(2500))).ok).toBe(true)
+    expect(parse((s) => (s.zaeune = fences(2700))).ok).toBe(false)
+  })
   it('names neighbours and edges the plot does not have', () => {
     const plot = parsePlot(JSON.stringify(testPlot()))
     if (!plot.ok) throw new Error('plot')
@@ -181,9 +186,20 @@ describe('fence', () => {
   })
   it('has two sides, a top and two ends when it is thick', () => {
     const parts = fenceParts({ verlauf: [[0, 0], [0.4, 0]], hoehe: 1, staerke: 0.2 }, () => 100)
-    expect(parts).toHaveLength(5)
-    const points = parts.flatMap((p) => p.corners)
-    const range = (axis: number) => [Math.min(...points.map((p) => p[axis]!)), Math.max(...points.map((p) => p[axis]!))]
-    expect([range(0), range(1), range(2)]).toEqual([[0, 0.4], [-0.1, 0.1], [100, 101]])
+    const close = (points: number[][]) => points.map((p) => p.map((n) => expect.closeTo(n)))
+    expect(parts.map((p) => p.corners)).toEqual([
+      close([[0, 0.1, 100], [0.4, 0.1, 100], [0.4, 0.1, 101], [0, 0.1, 101]]),
+      close([[0, -0.1, 100], [0.4, -0.1, 100], [0.4, -0.1, 101], [0, -0.1, 101]]),
+      close([[0, -0.1, 101], [0.4, -0.1, 101], [0.4, 0.1, 101], [0, 0.1, 101]]),
+      close([[0, -0.1, 100], [0, 0.1, 100], [0, 0.1, 101], [0, -0.1, 101]]),
+      close([[0.4, -0.1, 100], [0.4, 0.1, 100], [0.4, 0.1, 101], [0.4, -0.1, 101]]),
+    ])
+    expect(parts[2]!.uv).toEqual([[0, 0], [0.4, 0], [0.4, 0.2], [0, 0.2]])
   })
+  it('stays finite when a corner comes twice', () => {
+    const parts = fenceParts({ ...fence, staerke: 0.2 }, slope)
+    expect(parts.flatMap((p) => [...p.corners.flat(), ...p.uv.flat()]).every(Number.isFinite)).toBe(true)
+  })
+  it('gets longer pieces when it is long', () =>
+    expect(fenceParts({ ...fence, verlauf: [[0, 0], [1000, 0]] }, slope)).toHaveLength(200))
 })

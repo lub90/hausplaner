@@ -10,7 +10,7 @@ import { readImage, type ImageFile } from './images.ts'
 import { texts } from './texts.ts'
 
 const MAX_BYTES = 5 * 1024 * 1024
-/** All images are in the memory of the browser at once, with four bytes for each pixel. */
+/** All images are in the memory of the browser at once, with four bytes for each pixel; one shown in two ways even twice. */
 const MAX_PIXELS_TOGETHER = 200_000_000
 const PROJECT_FILE = 'projekt.json'
 
