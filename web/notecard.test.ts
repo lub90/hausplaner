@@ -18,7 +18,9 @@ function setUp(answer: () => Promise<{ id: string }> = async () => ({ id: '005' 
   const app = { save, reload: vi.fn(async () => {}), variant: () => 'a' as string | null, edit: vi.fn(), move: vi.fn(), closed: vi.fn() }
   const box = new TestElement('aside')
   box.hidden = true
-  return { app, box, card: new NoteCard(box as unknown as HTMLElement, app) }
+  /** Whether nothing in the card can be used; the card itself must keep catching clicks. */
+  const locked = () => !box.inert && box.children.length > 0 && box.children.every((part) => (part as TestElement).inert)
+  return { app, box, locked, card: new NoteCard(box as unknown as HTMLElement, app) }
 }
 const place = { geschoss: 'eg', punkt: [1, 2] as [number, number], hoehe: 1.5 }
 
@@ -77,6 +79,40 @@ describe('writing a note', () => {
     await Promise.all([button.click(), button.click()])
     expect(app.save).toHaveBeenCalledOnce()
   })
+  it('cannot be closed or changed while it is being saved', async () => {
+    let answer = (_: { id: string }) => {}
+    const { app, box, card, locked } = setUp(() => new Promise((resolve) => (answer = resolve)))
+    card.write(place, '')
+    box.all('textarea')[0]!.value = 'wichtig'
+    const saving = box.button('Speichern').click()
+    expect([locked(), card.busy]).toEqual([true, true])
+    card.close()
+    card.refresh([])
+    card.remind()
+    expect([box.hidden, box.all('textarea')[0]!.value]).toEqual([false, 'wichtig'])
+    expect(box.textContent).not.toContain('Bitte zuerst')
+    // An error while fetching the project again must still be seen.
+    app.reload.mockImplementation(async () => void expect(box.hidden).toBe(false))
+    answer({ id: '005' })
+    await saving
+    expect(app.reload).toHaveBeenCalledOnce()
+    expect([box.hidden, locked(), card.busy]).toEqual([true, false, false])
+    expect(app.closed).toHaveBeenCalledOnce()
+  })
+  it('can be used again after saving failed', async () => {
+    let fail = (_: Error) => {}
+    const { box, card, locked } = setUp(() => new Promise((_, reject) => (fail = reject)))
+    card.write(place, '')
+    box.all('textarea')[0]!.value = 'wichtig'
+    const saving = box.button('Speichern').click()
+    card.close()
+    fail(new Error('Kein Platz'))
+    await saving
+    expect([box.hidden, locked(), box.all('textarea')[0]!.value]).toEqual([false, false, 'wichtig'])
+    expect(box.textContent).toContain('Kein Platz')
+    box.button('Abbrechen').click()
+    expect(box.hidden).toBe(true)
+  })
   it('asks before it drops a text for another note', () => {
     const { card, box } = setUp()
     expect(card.busy).toBe(false)
@@ -118,6 +154,17 @@ describe('an opened note', () => {
     card.open(stored)
     await box.button('Erledigt').click()
     expect(box.hidden).toBe(false)
+    expect(box.textContent).toContain('Inzwischen geändert')
+  })
+  it('stays as it is while it is being saved, whatever the project says meanwhile', async () => {
+    let fail = (_: Error) => {}
+    const { box, card } = setUp(() => new Promise((_, reject) => (fail = reject)))
+    card.open(stored)
+    const saving = box.button('Erledigt').click()
+    card.refresh([{ ...stored, titel: 'Neuer Titel' }])
+    expect(box.textContent).not.toContain('Neuer Titel')
+    fail(new Error('Inzwischen geändert'))
+    await saving
     expect(box.textContent).toContain('Inzwischen geändert')
   })
   it('uses the newest file, and closes when that is gone', async () => {

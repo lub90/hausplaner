@@ -5,10 +5,10 @@ import {
 } from 'lucide'
 import * as THREE from 'three'
 import { placeName } from '../kern/place.ts'
-import { createWorld, startPose, type Pose, type Position, type World } from '../kern/walk.ts'
+import { createWorld, startPose, type Position, type World } from '../kern/walk.ts'
 import type { Location } from '../kern/notes.ts'
 import { partOf, pinned, spotOf } from '../kern/pins.ts'
-import { placeHere, visit } from '../kern/visit.ts'
+import { placeHere, visit, type Visit } from '../kern/visit.ts'
 import type { Plot } from '../kern/schema.ts'
 import type { AppState, StoredPoint } from '../server/load.ts'
 import { Address, lightMark } from './address.ts'
@@ -20,9 +20,10 @@ import { Controls, stride } from './controls.ts'
 import { Daylight, type Progress } from './daylight.ts'
 import { button, byId, el } from './dom.ts'
 import { Looks, TextureStore } from './looks.ts'
+import { Modes } from './modes.ts'
 import { NoteCard } from './notecard.ts'
 import { Panels } from './panels.ts'
-import { PinTool, pinKey } from './pinning.ts'
+import { PinTool } from './pinning.ts'
 import { Pins, type Target } from './pins.ts'
 import { pointsPanel, talksPanel } from './points.ts'
 import { areasPanel } from './areas.ts'
@@ -124,11 +125,10 @@ function goToEntrance() {
   stand(startPose(world))
 }
 
-function stand(pose: Pose) {
+function stand(pose: Visit) {
   at = stood = pose
   eyes = world ? eyeHeight(pose.feet, world.ceiling(pose)) : pose.feet
-  controls.heading = pose.heading
-  controls.pitch = 0
+  controls.face(pose)
 }
 
 const address = new Address({
@@ -139,7 +139,6 @@ const address = new Address({
   world: () => world,
   stand(view) {
     stand(view)
-    controls.pitch = view.pitch
     if (plan.shown) showPlan(false)
   },
   marks: document.body.dataset,
@@ -171,7 +170,7 @@ function show() {
   variantList.disabled = ids.length < 2
   drawingError = null
   showNotes()
-  if (viewed) pinTool.stop()
+  modes.check()
   if (!state.plot) return plan.update()
   try {
     draw(state.plot)
@@ -228,10 +227,8 @@ function showMeasures() {
   clearEntry.show(texts.removeMeasures(measuring.count), Trash2)
 }
 
-/** While measuring, the pointer stays free and a click sets a point. */
+/** Use `modes.measure`, which ends pinning. */
 function measure(on: boolean) {
-  if (on && document.pointerLockElement) document.exitPointerLock()
-  if (on) pinTool.stop()
   measuring.switch(on)
   canvas.classList.toggle('measuring', on)
   measureEntry.press(on, true)
@@ -293,7 +290,7 @@ const heightsEntry = menus.move.entry(texts.heightLines, AlignVerticalSpaceAroun
 })
 heightsEntry.press(heightsOn)
 const measureEntry = menus.tools.entry(texts.measure, Ruler, () => {
-  measure(!measuring.active)
+  modes.measure(!measuring.active)
   canvas.focus()
 })
 measureEntry.press(false, true)
@@ -327,14 +324,26 @@ const card = new NoteCard(byId('note'), {
     panels.show(points)
     points.edit(point)
   },
-  move: pin,
+  move: (point) => modes.pin(point),
   closed: () => canvas.focus(),
 })
 
-/** The elements of an old state may no longer exist. */
 const canPin = () => !viewed && Boolean(world)
+const release = () => document.pointerLockElement && document.exitPointerLock()
+const modes = new Modes({
+  measuring, pinTool, pins, card, describe, measure, release,
+  possible: canPin,
+  shift: () => controls.run,
+  toView() {
+    if (plan.shown) showPlan(false)
+    release()
+    showPins(true)
+    canvas.focus()
+  },
+})
+controls.tap = (x, y) => modes.tap(x, y)
 
-const pinEntry = menus.notes.entry(texts.pinNote, StickyNote, () => (pinTool.active ? pinTool.stop() : pin(null)))
+const pinEntry = menus.notes.entry(texts.pinNote, StickyNote, () => modes.togglePin())
 pinEntry.press(false, true)
 const pinsEntry = menus.notes.entry(texts.notesShown, Eye, () => {
   showPins(!pins.visible)
@@ -354,49 +363,16 @@ function showPins(on: boolean) {
   showCross()
 }
 
-/** Chooses the place of a note, a new one or `point`. */
-function pin(point: StoredPoint | null) {
-  if (!canPin()) return
-  if (card.busy) return card.remind()
-  card.close()
-  if (plan.shown) showPlan(false)
-  if (document.pointerLockElement) document.exitPointerLock()
-  if (measuring.active) measure(false)
-  showPins(true)
-  pinTool.start(point)
-  canvas.focus()
-}
-
-controls.tap = (x, y) => {
-  if (measuring.active) {
-    measuring.tap(x, y)
-    return true
-  }
-  if (pinTool.active) {
-    const chosenPlace = pinTool.tap(x, y, controls.run)
-    if (chosenPlace?.moving) void card.change(chosenPlace.moving, { ort: chosenPlace.target.ort })
-    else if (chosenPlace) card.write(chosenPlace.target.ort, describe(chosenPlace.target))
-    return true
-  }
-  const point = pins.at(x, y)
-  if (!point) return false
-  if (document.pointerLockElement) document.exitPointerLock()
-  if (card.busy) card.remind()
-  else card.open(point)
-  return true
-}
-
 function showCross() {
   byId('cross').hidden = document.pointerLockElement !== canvas || !pins.visible
 }
 
 /** Switches between walking and the floor plan. The viewer stays where they are. */
 function showPlan(on: boolean) {
-  if (measuring.active) measure(false)
+  modes.leave()
   if (on) plan.open()
   else plan.close()
-  if (on && document.pointerLockElement) document.exitPointerLock()
-  if (on) pinTool.stop()
+  if (on) release()
   showHeightsEntry()
   if (on) planEntry.show(texts.view3d, Box)
   else planEntry.show(texts.plan2d, MapIcon)
@@ -415,15 +391,12 @@ const places = {
   here: () => (world && at ? placeHere(world, at) : null),
   visit(place: Location) {
     const pose = world && visit(world, place)
-    if (pose) {
-      stand(pose)
-      controls.pitch = pose.pitch ?? 0
-    }
+    if (pose) stand(pose)
     if (pose && plan.shown) showPlan(false)
     return Boolean(pose)
   },
   reload: load,
-  pin,
+  pin: (point: StoredPoint) => modes.pin(point),
   has: (place: Location) => !world || spotOf(world, place) !== null,
 }
 panels.add(comparePanel({ state: () => state, variant: () => chosen, view, viewed: () => viewed }), menus.design, Columns2)
@@ -496,15 +469,9 @@ canvas.addEventListener('wheel', (event) => pinTool.active && pinTool.wheel(even
 document.addEventListener('pointerlockchange', showCross)
 addEventListener('keydown', (event) => {
   if (plan.shown) return
-  const pinning = pinKey(event, pinTool.active)
-  if (pinning === 'stop' || (pinning === 'toggle' && pinTool.active)) return pinTool.stop()
-  if (pinning === 'toggle') {
-    // The letter would end up in the card.
-    event.preventDefault()
-    return pin(null)
-  }
+  if (modes.key(event)) return
   const key = keyFor(event, measuring.active)
-  if (key === 'toggle') measure(!measuring.active)
+  if (key === 'toggle') modes.measure(!measuring.active)
   if (key === 'cancel') measuring.cancel()
   if (key === 'last') measuring.removeLast()
 })

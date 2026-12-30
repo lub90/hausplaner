@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AppState, StoredPoint } from '../server/load.ts'
+import { api } from './api.ts'
 import { pointsPanel } from './points.ts'
 import { TestElement, testDocument } from './testdom.ts'
 
@@ -13,7 +14,10 @@ beforeEach(() => {
     }
   })
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 const point = (id: string, change: Partial<StoredPoint> = {}): StoredPoint => ({
   id, titel: `Titel ${id}`, status: 'offen', mit: ['ich'], prioritaet: 'mittel', regeln: [], varianten: [], ort: { bauteil: 'weg' }, angelegt: '2026-01-01', text: '',
@@ -41,6 +45,22 @@ it('offers to pin a point, unless its file is faulty', () => {
   entry('1').button('Im 3D anheften').click()
   expect(app.pin.mock.calls).toEqual([[expect.objectContaining({ id: '1' })]])
   expect(entry('2').button('Im 3D anheften').disabled).toBe(true)
+})
+it('keeps the exact spot of a note when something else is changed', async () => {
+  const save = vi.spyOn(api, 'savePoint').mockResolvedValue({ id: '1', file: 'punkte/1.md' })
+  const ort = { bauteil: 'eg-s', stelle: [1, 0.15, 0.3] as [number, number, number] }
+  const { panel, body } = setUp([])
+  panel.edit(point('1', { ort }))
+  expect(body.textContent).toContain('mit genauer Stelle')
+  const form = body.all('form')[0] as unknown as { onsubmit(event: unknown): Promise<void> }
+  body.all('input').find((i) => i.value === 'Titel 1')!.value = 'Neuer Titel'
+  await form.onsubmit({ preventDefault() {} })
+  expect(save.mock.calls).toEqual([['punkte/1.md', 'r', expect.objectContaining({ titel: 'Neuer Titel', ort })]])
+})
+it('tells how high a note hangs in the air', () => {
+  const { panel, body } = setUp([])
+  panel.edit(point('1', { ort: { geschoss: 'eg', punkt: [1, 2], hoehe: 1.5 } }))
+  expect(body.textContent).toMatch(/eg \(1(,0+)?; 2(,0+)?\), 1,50? m hoch/)
 })
 it('keeps a form that is open when another note asks for it', () => {
   const [one, two] = [point('1'), point('2')]

@@ -81,14 +81,39 @@ describe('what lies under the pointer', () => {
   })
   it('is the ground, but not where the house was dug in', () => {
     const { hit, inView } = setUp((h) => {
-      h.geschosse.unshift({ id: 'ug', name: 'Keller', hoehe_ok: -2.8, deckenstaerke: 0.3, umriss: h.geschosse[0].umriss, waende: [] })
+      h.geschosse.unshift({ id: 'ug', name: 'Keller', hoehe_ok: -2.8, deckenstaerke: 0.3, umriss: h.geschosse[0].umriss, waende: [], treppen: [{ id: 'kellertreppe', von: [8, 3.3], bis: [4, 3.3], breite: 1, steigungen: 16, nach: 'eg' }] })
     })
     const ground = hit([-5, 3, 1.6], [-6, 3, -0.3])!
     expect(ground.part).toBeNull()
     expect(ground.point.distanceTo(inView([-6, 3, -0.3]))).toBeLessThan(0.02)
-    // Through the ground there would be something at 0.3 m below the ground floor.
-    expect(hit([5, 4, -1], [5, 4, -2.8])!.part).toBe('ug')
-    expect(hit([5, 4, -1], [5.5, 4, -0.4])!.part).toBe('eg')
+    // Down the stairs one passes the height of the ground outside.
+    const down = hit([7, 3.3, 1.6], [7, 3.3, -2.8])!
+    expect(down.part).toBe('kellertreppe')
+    expect(down.point.y).toBeLessThan(98.5)
+  })
+  it('is the storey for its ceiling even below a room, for its railing and its plinth', () => {
+    const { hit } = setUp((h) => {
+      h.geschosse[0].deckenstaerke = 0.1
+      h.geschosse[1].raeume = [{ id: 'bad', name: 'Bad', umriss: [[0.3, 0.3], [9.7, 0.3], [9.7, 4], [0.3, 4]] }]
+    })
+    expect(hit(eye, [4, 2.5, 2.7])!.part).toBe('dg')
+    expect(hit([3, 3, 4.5], [3, 5.5, 3.88])!.part).toBe('dg')
+    expect(hit([-3, 3, -0.2], [0, 3, -0.2])!.part).toBe('eg')
+  })
+  it('is never a fence with gaps or something that only marks a place', () => {
+    const { world, built, inView } = setUp()
+    const blind = (material: THREE.Material) => {
+      const sheet = new THREE.Mesh(new THREE.BoxGeometry(6, 6, 6), material)
+      sheet.position.copy(inView(eye))
+      return sheet
+    }
+    const [fence, mark] = [blind(new THREE.MeshBasicMaterial({ alphaTest: 0.5 })), blind(new THREE.MeshBasicMaterial())]
+    mark.userData.unlit = true
+    built.group.add(fence, mark)
+    const aim = new Aim(world, built)
+    const [from, to] = [inView(eye), inView([0.3, 3, 1.6])]
+    expect(aim.hit(new THREE.Ray(from, to.clone().sub(from).normalize()))!.part).toBe('eg-w')
+    expect(aim.sees(from, to)).toBe(true)
   })
   it('names no part of a neighbour, whose ids may be the same', () => {
     const { aim } = setUp()

@@ -56,6 +56,7 @@ Zettel in 3D sind dieselben Punkte mit einem Ort:
 - `kern/pins.ts` rechnet zwischen einer Stelle in der Welt und `stelle` am Bauteil um. Gespeichert werden Maße vom Bauteil aus, nie Weltkoordinaten, damit ein Zettel mitwandert.
 - `web/scene.ts` merkt sich an jedem gezeichneten Teil die `id` des Bauteils (`userData.part`). `web/aim.ts` findet damit das Bauteil unter dem Mauszeiger und prüft, ob eine Fläche einen Zettel verdeckt. Offene Türen zählen beim Zeigen als Fläche, beim Verdecken nicht. Den Boden rechnet es, weil ihn erst der Shader ausschneidet; er verdeckt keine Zettel.
 - `web/pins.ts` zeichnet die Icons außerhalb der Szene des Lichts, sie ändern also keine Helligkeit. Bilder von `npm run bild` zeigen sie nicht.
+- `web/modes.ts` entscheidet, was ein Klick in der Ansicht tut: messen, anheften oder einen Zettel öffnen, immer nur eins davon.
 - `web/pinning.ts` wählt die Stelle, `web/notecard.ts` ist die Karte zum Schreiben und Lesen. Gespeichert wird auf demselben Weg wie im Fenster „Punkte“.
 
 ## Regeln

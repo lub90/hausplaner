@@ -6,6 +6,7 @@ export class TestElement {
   className = ''
   hidden = false
   disabled = false
+  inert = false
   value = ''
   checked = false
   onchange: (() => unknown) | null = null

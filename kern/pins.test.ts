@@ -52,6 +52,9 @@ describe('a spot on an element', () => {
       ['dg', [5, 3, 2.6], [5, 3, -0.4]],
       ['pfosten', [14.8, 0.2, 1.8], [0, 0, 2]],
       ['gaube', [3.5, 0.5, 4], [0.5, 0, 1]],
+      ['terrasse', [1, -2, 1], [1, 1, 1.1]],
+      ['carport', [12, 1, 1], [1, 1, 1.2]],
+      ['dach', [5, 1, 5], [5, 1, 2]],
     ]
     for (const [part, place, stelle] of spots) expect(pinTo(w, part, at(w, place)), part).toEqual({ bauteil: part, stelle: stelle.map((v) => expect.closeTo(v, 3)) })
   })
@@ -65,6 +68,11 @@ describe('a spot on an element', () => {
     ['a wall that is moved', 'eg-s', [2.15, 0.3, 1.4], (h) => h.geschosse[0].waende[0].von[1] = h.geschosse[0].waende[0].bis[1] = 1.15, [2.15, 1.3, 1.4]],
     ['a window that is moved and raised', 'fenster', [7.65, 0.15, 1], (h) => Object.assign(h.geschosse[0].oeffnungen[1], { abstand: 6, bruestung: 0.3 }), [6.65, 0.15, 1.3]],
     ['furniture that is turned', 'sofa', [1.5, 2, 0.8], (h) => h.geschosse[0].moebel[0].drehung = 0, [2, 2.5, 0.8]],
+    ['a terrace that is moved and raised', 'terrasse', [1, -2, 1], (h) => Object.assign(h.aussen.terrassen[0], { umriss: [[1, -3], [5, -3], [5, 0], [1, 0]], hoehe_ok: 0 }), [2, -2, 1.1]],
+    ['a carport that is moved and lowered', 'carport', [12, 1, 1], (h) => Object.assign(h.aussen.nebengebaeude[0], { umriss: [[12, 0], [16, 0], [16, 5], [12, 5]], hoehe_ok: -0.3 }), [13, 1, 0.9]],
+    ['a roof that is raised', 'dach', [5, 1, 5], (h) => h.geschosse[1].hoehe_ok = 3.2, [5, 1, 5.2]],
+    ['a part that moves along the roof', 'solar', [4, 6, 6], (h) => h.dach.aufbauten[0].abstand = 3, [5, 6, 6]],
+    ['a part that moves up the roof', 'solar', [4, 6, 6], (h) => h.dach.aufbauten[0].zurueck = 1.5, [4, 5.5, 6 + 0.5 * Math.tan(Math.PI / 6)]],
     ['a storey that is raised', 'dg', [5, 3, 2.6], (h) => h.geschosse[1].hoehe_ok = 3.2, [5, 3, 2.8]],
   ]
   it.each(moved)('goes along with %s', (_, part, before, change, after) => {
@@ -125,6 +133,21 @@ describe('points without an exact spot', () => {
   it.each(usual)('hang where they can be seen: %j', (ort, place) => {
     const w = world()
     expect(spotOf(w, ort)).toEqual(near(at(w, place)))
+  })
+  it('hang inside whichever way the wall was drawn, and on its face below a low roof', () => {
+    const w = world((h) => (h.geschosse[0].waende[0] = { id: 'eg-s', von: [9.85, 0.15], bis: [0.15, 0.15], staerke: 0.3 }))
+    expect(spotOf(w, { bauteil: 'eg-s' })).toEqual(near(at(w, [5, 0.3, 1.5])))
+    // In its middle the wall is 1 m + 0.15 m · tan 30° high; the note hangs at 70 % of that.
+    expect(spotOf(w, { bauteil: 'dg-n' })).toEqual(near(at(w, [5, 7.7, 3 + 0.7 * (1 + 0.15 * Math.tan(Math.PI / 6))])))
+  })
+  it('hang just above stairs', () => {
+    const w = world()
+    // Half way up 3 m, and 0.3 m at two steps; at most one step more.
+    const above = (id: string, middle: number) => spotOf(w, { bauteil: id })![2] - 100 - middle
+    for (const [id, middle] of [['treppe', 1.5], ['stufen', -0.15]] as const) {
+      expect(above(id, middle), id).toBeGreaterThanOrEqual(0.29)
+      expect(above(id, middle), id).toBeLessThan(0.5)
+    }
   })
   it('have a place for every kind of part', () => {
     const w = world()

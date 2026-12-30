@@ -23,11 +23,12 @@ it('shows the element under the pointer until it is stopped', () => {
   tool.start(null)
   expect([tool.active, box.hidden, changed.mock.calls.length]).toEqual([true, false, 1])
   tool.frame('blick 1', false)
+  expect(pins.target).toHaveBeenLastCalledWith(10, 20, null)
   expect(pins.preview).toHaveBeenLastCalledWith(target)
   expect(box.textContent).toContain('Wand eg-s')
   tool.stop()
   expect(pins.preview).toHaveBeenLastCalledWith(null)
-  expect([tool.active, box.hidden]).toEqual([false, true])
+  expect([tool.active, box.hidden, changed.mock.calls.length]).toEqual([false, true, 2])
 })
 it('looks again only when something has moved', () => {
   const { tool, pins } = setUp()
@@ -60,11 +61,25 @@ it('hangs notes in the air with the button or the shift key, as far away as the 
   tool.tap(...at, false)
   expect(air()).toBe(0.5)
 })
+it('starts on surfaces again after a note in the air', () => {
+  const { tool, pins, box } = setUp()
+  const pressed = () => box.button('In die Luft').attributes.get('aria-pressed')
+  tool.start(null)
+  expect(pressed()).toBe('false')
+  box.button('In die Luft').click()
+  expect(pressed()).toBe('true')
+  tool.stop()
+  tool.start(null)
+  tool.tap(...at, false)
+  expect(pins.target).toHaveBeenLastCalledWith(10, 20, null)
+  expect(pressed()).toBe('false')
+})
 it('ends with the click that pins, and says which note was moved', () => {
-  const { tool } = setUp()
+  const { tool, pins } = setUp()
   const note = { id: '1' } as never
   tool.start(note)
   expect(tool.tap(...at, false)).toEqual({ target, moving: note })
+  expect(pins.target).toHaveBeenLastCalledWith(10, 20, null)
   expect(tool.active).toBe(false)
 })
 it('goes on when there is nothing under the pointer', () => {
@@ -86,5 +101,6 @@ it('stops with its button', () => {
 it('listens to its keys, but not in fields', () => {
   const key = (name: string, more = {}) => ({ key: name, ctrlKey: false, metaKey: false, altKey: false, repeat: false, target: null, ...more })
   expect([pinKey(key('z'), false), pinKey(key('Z'), true), pinKey(key('Escape'), true), pinKey(key('Escape'), false), pinKey(key('a'), true)]).toEqual(['toggle', 'toggle', 'stop', null, null])
+  for (const held of ['altKey', 'metaKey']) expect(pinKey(key('z', { [held]: true }), false), held).toBeNull()
   expect([pinKey(key('z', { ctrlKey: true }), false), pinKey(key('z', { repeat: true }), false), pinKey(key('z', { target: { closest: () => ({}) } }), false)]).toEqual([null, null, null])
 })

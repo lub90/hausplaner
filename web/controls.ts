@@ -44,6 +44,11 @@ export class Controls {
   /** Takes a click at a place in the window; true: it does not catch the mouse. While that is caught, the place is the middle. */
   tap: ((x: number, y: number) => boolean) | null = null
 
+  /** Looks straight ahead unless the pose says otherwise. */
+  face({ heading, pitch = 0 }: { heading: number; pitch?: number }) {
+    Object.assign(this, { heading, pitch })
+  }
+
   constructor(canvas: HTMLCanvasElement) {
     const release = () => {
       this.pressed.clear()

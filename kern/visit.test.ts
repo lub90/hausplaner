@@ -255,6 +255,28 @@ describe('exact spots', () => {
     expect(pose.feet).toBeCloseTo(99.7, 2)
     expect(pose.pitch).toBeGreaterThan(50)
   })
+  it('stands in the room of the note, not next door', () => {
+    const w = turned((h) => (h.geschosse[0].raeume = [
+      { id: 'kammer', name: 'Kammer', umriss: [[0.3, 0.3], [1.5, 0.3], [1.5, 7.7], [0.3, 7.7]] },
+      { id: 'saal', name: 'Saal', umriss: [[1.5, 0.3], [6.4, 0.3], [6.4, 7.7], [1.5, 7.7]] },
+    ]))
+    const pose = visit(w, { geschoss: 'eg', punkt: [1.4, 2], hoehe: 1.5 })!
+    expect(worldToHouse(w.house!.lage, [pose.x, pose.y])[0]).toBeLessThan(1.5)
+  })
+  it('stands on the terrace for a note above it', () => {
+    const w = turned((h) => (h.aussen = { terrassen: [{ id: 'terrasse', name: 'Terrasse', umriss: [[0, -4], [4, -4], [4, 0], [0, 0]], hoehe_ok: 0.8 }] }))
+    expect(visit(w, { bauteil: 'terrasse', stelle: [2, 2, 1.5] })!.feet).toBeCloseTo(100.8, 2)
+  })
+  it('never looks up steeper than the mouse can', () => {
+    expect(visit(turned(), { punkt: [-15, -15], hoehe: 60 })!.pitch).toBe(85)
+  })
+  it('sees dormers and parts on the roof from the entrance', () => {
+    const w = turned((h) => {
+      h.dach.gauben = [{ id: 'gaube', seite: 'klein', abstand: 3, breite: 2, zurueck: 0.5, hoehe: 2.3 }]
+      h.dach.aufbauten = [{ id: 'solar', art: 'solar', seite: 'gross', abstand: 2, breite: 3, zurueck: 1, laenge: 2 }]
+    })
+    for (const bauteil of ['gaube', 'solar']) expect(visit(w, { bauteil, stelle: [0.5, 0, 0.5] }), bauteil).toMatchObject(startPose(w))
+  })
   it('shows a note on top of the roof from the entrance, and none on a missing part', () => {
     const w = turned()
     expect(visit(w, { bauteil: 'dach', stelle: [5, 4, 9] })).toMatchObject(startPose(w))

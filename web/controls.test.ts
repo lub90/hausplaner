@@ -36,6 +36,16 @@ it('never tips over', () => {
   expect(turn({ heading: 0, pitch: -80 }, 0, 1000, true).pitch).toBe(-85)
 })
 
+it('looks where a pose says, and straight ahead without a pitch', () => {
+  vi.stubGlobal('addEventListener', () => {})
+  const controls = new Controls({ addEventListener() {} } as unknown as HTMLCanvasElement)
+  controls.face({ heading: 120, pitch: 35 })
+  expect([controls.heading, controls.pitch]).toEqual([120, 35])
+  controls.face({ heading: 10 })
+  expect([controls.heading, controls.pitch]).toEqual([10, 0])
+  vi.unstubAllGlobals()
+})
+
 describe('a click into the view', () => {
   function setUp(locked: boolean) {
     const listeners = new Map<string, (event: unknown) => unknown>()

@@ -23,7 +23,6 @@ export class NoteCard {
   readonly #box: HTMLElement
   readonly #app: App
   readonly #message = el('p', { className: 'message' })
-  #buttons: HTMLButtonElement[] = []
   #writing: HTMLTextAreaElement | null = null
   #point: StoredPoint | null = null
   #saving = false
@@ -89,8 +88,9 @@ export class NoteCard {
     else if (JSON.stringify(now) !== JSON.stringify(this.#point)) this.open(now)
   }
 
+  /** Not while saving: the text and an error message would be lost. */
   close() {
-    if (this.#box.hidden) return
+    if (this.#box.hidden || this.#saving) return
     this.#box.hidden = true
     this.#box.replaceChildren()
     this.#writing = this.#point = null
@@ -99,25 +99,27 @@ export class NoteCard {
 
   async #save(point: StoredPoint | null, input: PointInput) {
     if (this.#saving) return
-    this.#saving = true
+    const working = (on: boolean) => {
+      this.#saving = on
+      // The card itself stays usable, or clicks on it would reach the view behind it.
+      for (const part of this.#box.children) (part as HTMLElement).inert = on
+    }
+    working(true)
     this.#say(texts.working)
-    const open = this.#buttons.filter((b) => !b.disabled)
-    for (const b of open) b.disabled = true
     try {
       await this.#app.save(point?.file ?? null, point?.revision ?? null, input)
       await this.#app.reload()
+      working(false)
       this.close()
     } catch (error) {
+      working(false)
       this.#say((error as Error).message, true)
-    } finally {
-      this.#saving = false
-      for (const b of open) b.disabled = false
+      this.#writing?.focus()
     }
   }
 
   #show(title: string, body: (HTMLElement | false)[], buttons: HTMLButtonElement[]) {
     this.#writing = this.#point = null
-    this.#buttons = buttons
     this.#say('')
     const close = button('×', () => this.close(), { title: texts.close, className: 'close' })
     this.#box.replaceChildren(
