@@ -262,6 +262,38 @@ describe('drawing', () => {
     expect(collisions(page, /./)).toEqual([])
     for (const height of [1, 2]) expect(page.texts.filter((t) => t === `lichte Höhe ${height} m`).length).toBeGreaterThanOrEqual(2)
   })
+  it('names each height once where no place is free', async () => {
+    const page = (await draw(100, (h) => {
+      h.dach.kniestock = 0
+      // 0.7 m between the walls are less than the text needs.
+      for (let x = 1; x < 10; x++) h.geschosse[1].waende.push({ id: `w${x}`, von: [x, 0.3], bis: [x, 7.7], staerke: 0.3 })
+    })).pages[1]!
+    for (const height of [1, 2]) expect(page.texts.filter((t) => t === `lichte Höhe ${height} m`)).toHaveLength(1)
+  })
+  it('writes no name past the end of a short line', async () => {
+    const page = (await draw(100, (h) => {
+      const dormer = { seite: 'klein', breite: 1.6, zurueck: 0.5, hoehe: 2.2, wandstaerke: 0.2 }
+      Object.assign(h.dach, { kniestock: 0, neigung: 40, gauben: [{ ...dormer, id: 'g1', abstand: 1 }, { ...dormer, id: 'g2', abstand: 6 }] })
+    })).pages[1]!
+    const lines = linesOf(page, true).flatMap((p) => p.rings).map((ring) => box([ring]))
+    const labels = page.places.filter((p) => /^lichte Höhe/.test(p.text))
+    // The fronts of the dormers are 12 mm long, the text 14 mm.
+    expect(lines.filter((l) => Math.abs(l.right - l.left - 12) < 0.01)).not.toHaveLength(0)
+    expect(labels.length).toBeGreaterThanOrEqual(6)
+    // Turned texts start at the bottom and run up along the sides.
+    const above = (l: (typeof lines)[number], { x, y, width }: (typeof labels)[number]) => l.bottom - l.top < 0.01 && Math.abs(l.top - 0.7 - y) < 0.3 && x > l.left - 0.1 && x + width < l.right + 0.1
+    const beside = (l: (typeof lines)[number], { x, y, width }: (typeof labels)[number]) => l.right - l.left < 0.01 && Math.abs(l.left - 0.7 - x) < 0.3 && y < l.bottom + 0.1 && y - width > l.top - 0.1
+    for (const label of labels) expect(lines.some((l) => above(l, label) || beside(l, label)), JSON.stringify(label)).toBe(true)
+  })
+  it('draws a landing and keeps the name of a height off it', async () => {
+    const landing = [[0.5, 5.3], [3, 5.3], [3, 7.3], [0.5, 7.3]]
+    const [ground, attic] = (await draw(100, (h) => Object.assign(h.geschosse[0].treppen[0], { von: [5, 6.8], bis: [3, 6.8], steigungen: 8, podeste: [{ umriss: landing, von: [3, 5.8], bis: [5, 5.8], steigungen: 8 }] }))).pages as [ReadPage, ReadPage]
+    for (const page of [ground, attic]) {
+      landing.forEach(([x, y], i) => expect(drawn(page, paper(x!, y!), paper(...(landing[(i + 1) % 4] as [number, number])))).toBe(true))
+    }
+    const [upper] = attic.places.filter((p) => p.text === 'lichte Höhe 2 m').sort((a, b) => a.y - b.y)
+    expect(upper!.x).toBeGreaterThan(paper(5, 0)[0])
+  })
   it('leaves walls below the cut white', async () => {
     const page = (await draw(100, (h) => (h.dach.kniestock = 0.5))).pages[1]!
     // 1 m high 0.866 m from the eaves: only the gable walls between are cut.

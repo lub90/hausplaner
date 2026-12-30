@@ -195,6 +195,7 @@ describe('visiting a place', () => {
 it('finds parts of dormers and outbuildings', () => {
   const world = build((h) => {
     h.dach.gauben = [{ id: 'gaube', seite: 'klein', abstand: 3, breite: 4, zurueck: 0.5, hoehe: 2.3, wandstaerke: 0.2 }]
+    h.dach.aufbauten = [{ id: 'kamin', art: 'schornstein', seite: 'gross', abstand: 5, breite: 0.5, zurueck: 2, laenge: 0.5 }]
     h.geschosse[1].oeffnungen.push({ id: 'blick', wand: 'gaube', art: 'fenster', abstand: 1, breite: 2, hoehe: 0.5, bruestung: 1.7 })
     h.aussen.nebengebaeude = [{
       id: 'garage', name: 'Garage', umriss: [[12, 0], [16, 0], [16, 6], [12, 6]], hoehe_ok: -0.2, hoehe: 2.5,
@@ -210,6 +211,9 @@ it('finds parts of dormers and outbuildings', () => {
   near('garage', [14, 3], 99.8)
   near('garage-w', [12.1, 3], 99.8)
   near('pfosten', [15.9, 0.1], 99.8)
-  expect(visit(world, { bauteil: 'gaube' })).not.toBeNull()
+  for (const bauteil of ['gaube', 'kamin']) {
+    expect(hasPlace(world.house!, { bauteil })).toBe(true)
+    expect(visit(world, { bauteil })).not.toBeNull()
+  }
   expect(hasPlace(world.house!, { bauteil: 'gibtsnicht' })).toBe(false)
 })

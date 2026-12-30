@@ -336,3 +336,12 @@ it('counts the clear height inside a dormer', () => {
   // Lower than 2 m it changes nothing.
   expect(upper([{ ...dormer, hoehe: 1.9 }]).living).toBeCloseTo(upper([]).living!)
 })
+
+it.each([[8, 8], [3, 13], [13, 3]])('leaves out both flights and the landing of a stair with %d and %d steps, on both storeys', (first, second) => {
+  // Flights of 2 × 1 m each, landing of 1 × 2 m.
+  const { storeys } = areas((h) => Object.assign(h.geschosse[0].treppen[0], {
+    von: [2, 6], bis: [4, 6], steigungen: first, podeste: [{ umriss: [[4, 4.5], [5, 4.5], [5, 6.5], [4, 6.5]], von: [4, 5], bis: [2, 5], steigungen: second }],
+  }))
+  expect(storeys.map((s) => s.rooms[0]!.floor)).toEqual([expect.closeTo(69.56 - 6), expect.closeTo(69.56 - 6)])
+  expect(storeys[0]!.rooms[0]!.living).toBeCloseTo(69.56 - 6)
+})
