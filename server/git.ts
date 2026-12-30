@@ -34,8 +34,8 @@ function environment() {
 export async function git(root: string, command: GitCommand, args: string[]): Promise<string> {
   if (!COMMANDS.includes(command)) throw new Error(texts.gitCommand(command))
   return new Promise((done, fail) => {
-    // No fsmonitor: listing states must not start a program named in the project's git settings.
-    const all = ['-C', root, '-c', 'i18n.logOutputEncoding=UTF-8', '-c', 'core.quotepath=false', '-c', 'core.fsmonitor=false', command, ...args]
+    // No fsmonitor and no check of signatures: listing states must not start a program named in the project's git settings.
+    const all = ['-C', root, '-c', 'i18n.logOutputEncoding=UTF-8', '-c', 'core.quotepath=false', '-c', 'core.fsmonitor=false', '-c', 'log.showSignature=false', command, ...args]
     const options = { windowsHide: true, maxBuffer: MAX_OUTPUT, timeout: TIMEOUT_MS, env: environment() }
     execFile('git', all, options, (error, stdout, stderr) => {
       if (!error) return done(stdout)

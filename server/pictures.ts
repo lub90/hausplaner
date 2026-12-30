@@ -23,12 +23,12 @@ function realFolder(path: string): string {
   return existsSync(path) ? realpathSync(path) : join(realFolder(dirname(path)), basename(path))
 }
 
-/** What tells the repository of a folder: its git folder, the same for all worktrees, and its first commits, the same for all clones. */
+/** What tells the repository of a folder: its git folder, the same for all worktrees, and its first commits, the same for all clones except shallow ones. */
 async function repositoryOf(folder: string): Promise<string[]> {
   let existing = folder
   while (!existsSync(existing)) existing = dirname(existing)
   const ask = (command: GitCommand, ...args: string[]) => git(existing, command, args).then((text) => text.trim().split('\n').filter(Boolean), () => [])
-  const [folders, commits] = await Promise.all([ask('rev-parse', '--path-format=absolute', '--git-common-dir'), ask('log', '--max-parents=0', '--format=%H', 'HEAD')])
+  const [folders, commits] = await Promise.all([ask('rev-parse', '--path-format=absolute', '--git-common-dir'), ask('log', '--all', '--max-parents=0', '--format=%H')])
   return [...folders.map((path) => realpathSync(path)), ...commits]
 }
 

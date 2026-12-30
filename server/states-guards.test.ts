@@ -1,6 +1,8 @@
-import { existsSync, mkdirSync, renameSync, rmSync, symlinkSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect } from 'vitest'
+import { git } from './git.ts'
 import { house, it } from './testproject.ts'
 
 describe.concurrent('repositories in an unusual state', () => {
@@ -63,6 +65,23 @@ describe.concurrent('repositories in an unusual state', () => {
     // Plain git does start it, so the check above means something.
     kit.run('status')
     expect(existsSync(join(kit.root, 'gestartet'))).toBe(true)
+  })
+
+  it('does not start the program a project names for checking signatures', async ({ kit }) => {
+    kit.run('commit', '-q', '--allow-empty', '-m', 'x')
+    const signed = kit.run('cat-file', 'commit', 'HEAD').replace(/^committer .*$/m, '$&\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n x\n -----END PGP SIGNATURE-----')
+    const commit = execFileSync('git', ['-C', kit.root, 'hash-object', '-t', 'commit', '-w', '--stdin'], { input: `${signed}\n`, encoding: 'utf8' }).trim()
+    kit.run('update-ref', 'HEAD', commit)
+    const [program, mark] = [join(kit.base, 'gpg.sh'), join(kit.base, 'gestartet')]
+    writeFileSync(program, `#!/bin/sh\ntouch '${mark.replaceAll('\\', '/')}'\n`)
+    chmodSync(program, 0o755)
+    kit.run('config', 'gpg.program', program.replaceAll('\\', '/'))
+    kit.run('config', 'log.showSignature', 'true')
+    await git(kit.root, 'log', [])
+    expect(existsSync(mark)).toBe(false)
+    // Plain git does start it, so the check above means something.
+    kit.run('log')
+    expect(existsSync(mark)).toBe(true)
   })
 
   it('refuses a house that is only a link, because git would save the link alone', async ({ kit, skip }) => {

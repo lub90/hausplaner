@@ -121,7 +121,7 @@ describe('serving meanwhile', () => {
   })
 })
 
-it('knows every worktree and clone of the public repository, also through links', async ({ kit }) => {
+it('knows every worktree and full clone of the public repository, also through links', async ({ kit }) => {
   const [other, link, clone] = [join(kit.base, 'zweite'), join(kit.base, 'verweis'), join(kit.base, 'klon')]
   kit.write('datei', 'x')
   kit.run('add', 'datei')
@@ -129,14 +129,24 @@ it('knows every worktree and clone of the public repository, also through links'
   execFileSync('git', ['-C', kit.root, 'worktree', 'add', '-q', '--detach', other])
   symlinkSync(other, link, 'junction')
   execFileSync('git', ['clone', '-q', kit.root, clone])
-  for (const folder of [kit.root, join(kit.root, 'neu', 'tief'), other, join(other, 'neu'), join(link, 'neu'), join(clone, 'neu')]) {
+  const orphan = join(kit.base, 'eigene geschichte')
+  execFileSync('git', ['clone', '-q', kit.root, orphan])
+  execFileSync('git', ['-C', orphan, 'switch', '-q', '--orphan', 'neu'])
+  for (const folder of [orphan, kit.root, join(kit.root, 'neu', 'tief'), other, join(other, 'neu'), join(link, 'neu'), join(clone, 'neu')]) {
     expect([folder, await isPublic(kit.root, folder), await isPublic(other, folder)]).toEqual([folder, true, true])
   }
   const elsewhere = join(kit.base, 'privat')
   mkdirSync(elsewhere)
   kit.initGit(elsewhere)
+  // A project with a history of its own.
+  execFileSync('git', ['-C', elsewhere, 'commit', '-q', '--allow-empty', '-m', 'privat'])
   expect(await isPublic(kit.root, elsewhere)).toBe(false)
   expect(await isPublic(kit.root, join(kit.base, 'frei', 'neu'))).toBe(false)
+  // The git folder alone tells it too, before the first commit.
+  const fresh = join(kit.base, 'frisch')
+  mkdirSync(join(fresh, 'tief'), { recursive: true })
+  kit.initGit(fresh)
+  expect(await isPublic(join(fresh, 'tief'), fresh)).toBe(true)
   // Without git only the folder itself counts.
   expect([await isPublic(join(kit.base), join(kit.base, 'x')), existsSync(join(kit.base, 'x'))]).toEqual([true, false])
 })
