@@ -39,7 +39,7 @@ button, select, input, textarea { font: inherit; padding: 3px 8px; }
 .states li.removed { border-left: 4px solid var(--error); }
 .states li.moved { border-left: 4px solid #8ec5ff; }
 .states li.changed { border-left: 4px solid var(--warning); }
-#panel dl { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; margin: 4px 0 0; }
+#panel dl { display: grid; grid-template-columns: fit-content(60%) minmax(0, 1fr); gap: 0 12px; margin: 4px 0 0; }
 #panel dd { margin: 0; font-variant-numeric: tabular-nums; }
 #panel dt { opacity: 0.75; }
 #panel .row { margin-bottom: 6px; align-items: center; }
