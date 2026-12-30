@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Vec2 } from './plane.ts'
-import { fenceParts, gable as anyGable, runAlong, misfits } from './surroundings.ts'
-import { testPlot } from './testhouse.ts'
-import { parsePlot, parseSurroundings } from './validate.ts'
+import { fenceParts, gable as anyGable, misplaced, runAlong, misfits } from './surroundings.ts'
+import { testHouse, testPlot } from './testhouse.ts'
+import { parseHouse, parsePlot, parseSurroundings } from './validate.ts'
 
 /** For outlines that surely have a roof. */
 const gable = (...args: Parameters<typeof anyGable>) => anyGable(...args)!
@@ -209,4 +209,40 @@ describe('fence', () => {
   })
   it('gets longer pieces when it is long', () =>
     expect(fenceParts({ ...fence, verlauf: [[0, 0], [1000, 0]] }, slope)).toHaveLength(200))
+})
+
+describe('models of neighbours', () => {
+  const footprint: Vec2[] = [[100, 0], [110, 0], [110, 8], [100, 8]]
+  const at = (bezugspunkt: Vec2, drehung = 0) => {
+    const result = parseHouse(JSON.stringify({ ...testHouse(), lage: { bezugspunkt, drehung, ok_eg_nn: 100 } }))
+    if (!result.ok) throw new Error(result.errors.join())
+    return result.value
+  }
+  it('stands on its footprint, within a metre', () => {
+    expect(misplaced(at([100, 0]), footprint)).toBe(false)
+    expect(misplaced(at([100.9, 0]), footprint)).toBe(false)
+    expect(misplaced(at([110, 8], 180), footprint)).toBe(false)
+  })
+  it('is noticed when it stands elsewhere', () => {
+    expect(misplaced(at([101.1, 0]), footprint)).toBe(true)
+    expect(misplaced(at([100, 0], 180), footprint)).toBe(true)
+  })
+  const model = (change: object = {}) => ({ name: 'Nachbar', modell: 'haus.json', ...change })
+  it('takes looks for its parts', () =>
+    expect(parse((s) => (s.gebaeude = [model({ sockel: { textur: 'wiese' }, gauben: { farbe: '#ffffff' }, rahmen: '#111111', tueren: '#222222' })])).ok).toBe(true))
+  it.each<[string, (s: any) => void, RegExp]>([
+    ['unknown texture on a plinth', (s) => (s.gebaeude = [model({ sockel: { textur: 'x' } })]), /Textur „x“/],
+    ['unknown texture on a dormer', (s) => (s.gebaeude = [model({ gauben: { textur: 'x' } })]), /Textur „x“/],
+    ['unknown texture on a step', (s) => (s.stufen = [{ id: 'a', textur: 'x' }]), /Textur „x“/],
+    ['more than 20 models', (s) => (s.gebaeude = Array.from({ length: 21 }, () => model())), /höchstens 20/],
+  ])('refuses %s', (_, change, message) => {
+    const result = parse(change)
+    expect(result.ok ? '' : result.errors.join('\n')).toMatch(message)
+  })
+  it('names a look for a step that does not exist', () => {
+    const surroundings = parse((s) => (s.stufen = [{ id: 'grube' }, { id: 'fehlt' }]))
+    const plot = parsePlot(JSON.stringify({ ...testPlot(), gelaende_stufen: [{ id: 'grube', umriss: [[0, 0, 1], [1, 0, 1], [1, 1, 1]] }] }))
+    if (!surroundings.ok || !plot.ok) throw new Error('invalid')
+    expect(misfits(surroundings.value, plot.value)).toEqual([expect.stringMatching(/„fehlt“/)])
+  })
 })

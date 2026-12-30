@@ -12,7 +12,7 @@ import {
   type Project,
   type Surroundings,
 } from './schema.ts'
-import { dormers, mainUnderside, ridgeHeight } from './roof.ts'
+import { dormers, mainUnderside, ridgeHeight, roofParts } from './roof.ts'
 import { createTerrain } from './terrain.ts'
 import { texts } from './texts.ts'
 
@@ -23,6 +23,7 @@ z.config(z.locales.de())
 const EPS = 0.001
 /** Metres of fence the view can draw without a noticeable wait. */
 const MAX_FENCES = 5000
+const MAX_MODELS = 20
 
 /** Only the place of the mistake: the engine's own message quotes the file's content. */
 function jsonPlace({ message }: Error): string {
@@ -53,17 +54,25 @@ export const parseHouse = (text: string): Result<House> => parse(houseSchema, te
 
 const hasArea = (polygon: Vec2[]) => Math.abs(signedArea(polygon)) > EPS
 
+const duplicates = (ids: string[]) => [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))].map(texts.duplicateId)
+
 function checkPlot(plot: Plot): string[] {
   const errors = plot.nachbargebaeude.filter((b) => !hasArea(b.grundriss)).map((b) => texts.noArea(b.name))
   if (!hasArea(plot.grundstueck.grenze)) errors.push(texts.noArea('grenze'))
   if (!createTerrain(plot.gelaende_hoehenpunkte)) errors.push(texts.terrainInLine)
+  const steps = plot.gelaende_stufen
+  errors.push(...duplicates(steps.map((s) => s.id)))
+  // Its height comes from triangles between the corners.
+  for (const s of steps) if (!hasArea(s.umriss.map(([x, y]) => [x, y])) || !createTerrain(s.umriss)) errors.push(texts.noArea(s.id))
   return errors
 }
 
 function checkSurroundings(s: Surroundings): string[] {
   const ids = [...s.texturen, ...s.flaechen, ...s.zaeune, ...s.baeume, ...(s.himmel?.bilder ?? [])].map((part) => part.id)
-  const errors = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))].map(texts.duplicateId)
-  const looks = [s.boden, ...s.flaechen, ...s.zaeune, ...s.gebaeude.flatMap((b) => [b, ...b.seiten, ...(b.dach ? [b.dach] : [])])]
+  const errors = duplicates(ids)
+  const parts = s.gebaeude.flatMap((b) => [b, ...b.seiten, b.dach, b.sockel, b.gauben]).filter((part) => part !== undefined)
+  const looks = [s.boden, ...s.flaechen, ...s.zaeune, ...s.stufen, ...parts]
+  if (s.gebaeude.filter((b) => b.modell !== undefined).length > MAX_MODELS) errors.push(texts.tooManyModels(MAX_MODELS))
   const known = new Set(s.texturen.map((t) => t.id))
   for (const name of new Set(looks.map((l) => l.textur))) {
     if (name !== undefined && !known.has(name)) errors.push(texts.unknownTexture(name))
@@ -86,9 +95,9 @@ function checkHouse(house: House): string[] {
     ...house.aussen.terrassen,
     ...house.aussen.nebengebaeude.flatMap((b) => [b, ...b.waende, ...b.oeffnungen, ...b.stuetzen]),
     ...house.aussen.treppen,
-    ...(house.dach ? [house.dach, ...house.dach.gauben] : []),
+    ...(house.dach ? [house.dach, ...house.dach.gauben, ...house.dach.aufbauten] : []),
   ].map((part) => part.id)
-  for (const id of new Set(ids.filter((id, i) => ids.indexOf(id) !== i))) errors.push(texts.duplicateId(id))
+  errors.push(...duplicates(ids))
 
   storeys.forEach((storey, i) => {
     const below = storeys[i - 1]
@@ -135,7 +144,8 @@ function checkRoof(house: House): string[] {
   const box = bounds(storey.umriss)
   const [x, y] = [box.maxX - box.minX, box.maxY - box.minY]
   if (roof.form === 'walmdach' && (roof.firstrichtung === 'x' ? x < y - EPS : y < x - EPS)) return [texts.hipRidge]
-  return checkDormers(house, storey.hoehe_ok)
+  if (roof.form !== 'satteldach' && roof.ueberstand_giebel !== undefined) return [texts.gableOverhang]
+  return [...checkDormers(house, storey.hoehe_ok), ...checkRoofParts(house)]
 }
 
 function checkDormers(house: House, floor: number): string[] {
@@ -157,6 +167,29 @@ function checkDormers(house: House, floor: number): string[] {
     for (const other of all.slice(i + 1)) {
       const sameSide = gauben.find((g) => g.id === d.id)!.seite === gauben.find((g) => g.id === other.id)!.seite
       if (sameSide && d.from < other.to - EPS && other.from < d.to - EPS) errors.push(texts.dormersOverlap(d.id, other.id))
+    }
+  })
+  return errors
+}
+
+function checkRoofParts(house: House): string[] {
+  const { form, aufbauten, firstrichtung, ueberstand, gauben } = house.dach!
+  if (!aufbauten.length) return []
+  if (form !== 'satteldach') return [texts.rooftopRoof]
+  // Windows are holes in the roof and need a little of it all around.
+  const RIM = 0.005
+  const errors: string[] = []
+  const box = bounds(house.geschosse.at(-1)!.umriss)
+  const [end, depth] = firstrichtung === 'x' ? [box.maxX, box.maxY - box.minY] : [box.maxY, box.maxX - box.minX]
+  const parts = roofParts(house)
+  const raised = dormers(house).map((d, i) => ({ id: d.id, side: gauben[i]!.seite, from: d.from, to: d.to, low: d.front, high: d.back }))
+  parts.forEach((p, i) => {
+    if (p.to > end + EPS) errors.push(texts.rooftopAside(p.id))
+    if (p.low < RIM - ueberstand) errors.push(texts.rooftopEaves(p.id))
+    if (p.high > depth / 2 - RIM) errors.push(texts.rooftopRidge(p.id))
+    for (const other of [...parts.slice(i + 1), ...raised]) {
+      const apart = p.from >= other.to - EPS || other.from >= p.to - EPS || p.low >= other.high - EPS || other.low >= p.high - EPS
+      if (p.side === other.side && !apart) errors.push(texts.rooftopsOverlap(p.id, other.id))
     }
   })
   return errors

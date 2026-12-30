@@ -42,7 +42,7 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Foreign page embeds, loads or subscribes to the model | CORP, nosniff, CSP `frame-ancestors`, no CORS, `Sec-Fetch-Site` check |
 | Access from the network | binding to 127.0.0.1 |
 | Path traversal to files outside the page | normalised path must stay in `dist/` |
-| Project reference leaves the folder | realpath check on loading, for images again on every request |
+| Project reference (also a model of a neighbour) leaves the folder | realpath check on loading, for images again on every request |
 | Image route used to read other files | lookup by id among the named images, type recognised by content, regular files only |
 | Image file carries script | no SVG, nosniff, CSP |
 | Photo carries place and time of the shot | images only reach the local browser; `docs/projektformat.md` asks to remove people, number plates and metadata first (no technical check) |
@@ -50,10 +50,10 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Broken or very large file | schema, last valid state, 5 MB limit; images 10 MB, a bad image is reported and the rest is shown |
 | Confidential project pushed by mistake | warning when git would run no `pre-push` hook (missing, or not executable outside Windows) |
 | Text from project files runs as code in the page | shown only as text or drawn on a canvas, only numbers reach the shader, CSP `script-src 'self'` (no test) |
-| Valid file with extreme sizes freezes the view | limits for coordinates, sizes, number of steps, dormers, landings and outbuildings and parts of the surroundings, also in total for fences and images (`kern/validate.test.ts`, `kern/surroundings.test.ts`) |
+| Valid file with extreme sizes freezes the view | limits for coordinates, sizes, number of steps, dormers, roof parts, landings, outbuildings, neighbour models and terrain steps and parts of the surroundings, also in total for fences and images (`kern/validate.test.ts`, `kern/surroundings.test.ts`, `kern/steps.test.ts`, `kern/rooftop.test.ts`) |
 | Valid file with an unusual combination of parts stops the view | references between parts are checked on loading; an error while drawing is shown as a message (no test) |
 | Private data or machine details in older commits of a branch | local git hooks; check the whole branch history before pushing, not only the final diff |
-| More data than needed reaches the browser | unknown fields are refused (house, surroundings) or dropped (project, plot); notes and image paths are removed |
+| More data than needed reaches the browser | unknown fields are refused (house, surroundings) or dropped (project, plot); notes and paths of images and models are removed |
 
 ## Accepted risks
 

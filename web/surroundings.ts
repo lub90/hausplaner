@@ -15,7 +15,7 @@ function solid(geometry: THREE.BufferGeometry, material: THREE.Material) {
 }
 
 /** Quads from four corners each, with the place in the image in metres. */
-function quads(parts: Quad[], size: [number, number]) {
+export function quads(parts: Quad[], size: [number, number]) {
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(parts.flatMap((p) => p.corners.flatMap((c) => toView(c).toArray())), 3))
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(parts.flatMap((p) => p.uv.flatMap(([u, v]) => [u / size[0], v / size[1]])), 2))

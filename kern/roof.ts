@@ -1,5 +1,5 @@
 import { along, bounds, contains, type Vec2, type Vec3 } from './plane.ts'
-import type { House } from './schema.ts'
+import type { House, Roof } from './schema.ts'
 
 type HeightAt = (p: Vec2) => number
 
@@ -51,6 +51,48 @@ export interface Dormer {
   at(u: number, v: number): Vec2
 }
 
+/** Point at a place along the ridge direction and a distance from the outer face of one eaves wall. */
+function onSide({ box, ridgeAlongX }: RoofShape, side: 'klein' | 'gross') {
+  const [low, high] = ridgeAlongX ? [box.minY, box.maxY] : [box.minX, box.maxX]
+  return (u: number, v: number): Vec2 => {
+    const across = side === 'klein' ? low + v : high - v
+    return ridgeAlongX ? [u, across] : [across, u]
+  }
+}
+
+export interface RoofPart {
+  id: string
+  kind: Roof['aufbauten'][number]['art']
+  side: 'klein' | 'gross'
+  /** Seen from above. Runs along the lower edge first, then along the upper one. */
+  outline: [Vec2, Vec2, Vec2, Vec2]
+  from: number
+  to: number
+  /** Level distances from the outer face of the eaves wall. */
+  low: number
+  high: number
+  width: number
+  length: number
+  /** Of a chimney above the roof. */
+  height: number
+}
+
+/** Solar panels, roof windows and chimneys. */
+export function roofParts(house: House): RoofPart[] {
+  const s = shape(house)
+  if (!s || house.dach!.form !== 'satteldach') return []
+  const start = s.ridgeAlongX ? s.box.minX : s.box.minY
+  return house.dach!.aufbauten.map((part) => {
+    const at = onSide(s, part.seite)
+    const [from, to, low] = [start + part.abstand, start + part.abstand + part.breite, part.zurueck]
+    const high = low + part.laenge * (part.art === 'schornstein' ? 1 : 1 / Math.hypot(1, s.slope))
+    return {
+      id: part.id, kind: part.art, side: part.seite, from, to, low, high, width: part.breite, length: part.laenge, height: part.hoehe,
+      outline: [at(from, low), at(to, low), at(to, high), at(from, high)],
+    }
+  })
+}
+
 export function dormers(house: House): Dormer[] {
   const s = shape(house)
   if (!s || house.dach!.form !== 'satteldach') return []
@@ -58,11 +100,7 @@ export function dormers(house: House): Dormer[] {
   const floor = s.eaves - house.dach!.kniestock
   return house.dach!.gauben.map((g) => {
     const start = ridgeAlongX ? box.minX : box.minY
-    const [low, high] = ridgeAlongX ? [box.minY, box.maxY] : [box.minX, box.maxX]
-    const at = (u: number, v: number): Vec2 => {
-      const across = g.seite === 'klein' ? low + v : high - v
-      return ridgeAlongX ? [u, across] : [across, u]
-    }
+    const at = onSide(s, g.seite)
     const [from, to] = [start + g.abstand, start + g.abstand + g.breite]
     const back = (g.hoehe - house.dach!.kniestock) / s.slope
     return {
@@ -134,11 +172,12 @@ export function roofFaces(house: House): Vec3[][] {
   const height = mainUnderside(house)
   if (!s || !height) return []
   const o = house.dach!.ueberstand
+  const gable = house.dach!.ueberstand_giebel ?? o
   // Work with the ridge along the first axis; swap back at the end.
   const { box } = s
   const [u0, u1, v0, v1] = s.ridgeAlongX
-    ? [box.minX - o, box.maxX + o, box.minY - o, box.maxY + o]
-    : [box.minY - o, box.maxY + o, box.minX - o, box.maxX + o]
+    ? [box.minX - gable, box.maxX + gable, box.minY - o, box.maxY + o]
+    : [box.minY - gable, box.maxY + gable, box.minX - o, box.maxX + o]
   const mid = (v0 + v1) / 2
   const at = (u: number, v: number): Vec3 => {
     const p: Vec2 = s.ridgeAlongX ? [u, v] : [v, u]

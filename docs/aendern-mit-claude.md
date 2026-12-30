@@ -51,6 +51,8 @@ Außenwände liegen mit ihrer Achse eine halbe Wandstärke innerhalb des Umrisse
 
 Das Aussehen von Boden, Straße, Zäunen, Nachbarhäusern, Bäumen und Ferne steht in `umgebung.json`, für alle Varianten gemeinsam. Bilder liegen im Projekt, nie im Ordner des Programms. Höhen und Grundrisse der Nachbarn stehen in `grundstueck.json` und bleiben dort. Geschätztes in `hinweis` als geschätzt kennzeichnen.
 
+Soll ein Nachbarhaus genau aussehen, bekommt es ein `modell` im Format von `haus.json`. Abgegrabene Gärten und Stützwände sind `gelaende_stufen` in `grundstueck.json`: Das ist der Bestand, kein Mittel, um einen Entwurf passend zu machen.
+
 ## Nicht tun
 
 - Keine Maße aus `grundstueck/`, `regeln/` oder `rohdateien/` ändern, um einen Entwurf passend zu machen.

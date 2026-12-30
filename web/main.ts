@@ -113,8 +113,8 @@ function show() {
 
 function draw(plot: Plot) {
   const nextWorld = createWorld(plot, state!.variants.find((v) => v.id === chosen)?.house ?? null)
-  const { surroundings, images } = state!
-  const next = buildScene(nextWorld, surroundings, new Looks(surroundings, images, textures))
+  const { surroundings, images, models } = state!
+  const next = buildScene(nextWorld, surroundings, models, new Looks(surroundings, images, textures))
   textures.keepOnly(Object.values(images))
   world = nextWorld
   if (shown) {
