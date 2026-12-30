@@ -1,6 +1,6 @@
 # Projektformat
 
-Version 1. `projekt.json`, `grundstueck.json` und `haus.json` prüft das Programm (`kern/schema.ts`, `kern/validate.ts`), ebenso Punkte und Gespräche (`kern/notes.ts`). Regeln folgen. Maße in Metern, Winkel in Grad.
+Version 1. `projekt.json`, `grundstueck.json` und `haus.json` prüft das Programm (`kern/schema.ts`, `kern/validate.ts`), ebenso Punkte und Gespräche (`kern/notes.ts`). Regeln folgen. Maße in Metern, Winkel in Grad. Alle Dateien sind in UTF-8 gespeichert.
 
 ```
 mein-projekt/
@@ -71,4 +71,4 @@ Punkt:
 
 Gespräch: Pflicht sind `datum` (JJJJ-MM-TT) und `mit`, optional `teilnehmer` (Liste), `variante`, `stand` (Name eines Standes), `punkte` (Liste von ids).
 
-Die Seite legt Punkte an und ändert sie. Gespräche schreibt Claude Code. Verweise auf Varianten oder Punkte, die es nicht gibt, meldet `npm run pruefen` als Hinweis.
+Die Seite legt Punkte an und ändert sie. Gespräche schreibt Claude Code. Verweise auf Varianten, Punkte oder Orte, die es nicht gibt, meldet `npm run pruefen` als Hinweis. Eine Datei darf höchstens 256 KB groß sein, Kopfdaten höchstens 64 KB.

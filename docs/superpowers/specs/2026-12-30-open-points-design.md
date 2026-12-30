@@ -26,8 +26,11 @@ fields when a single value changes. `js-yaml` would lose them.
 - Files `punkte/*.md` and `gespraeche/*.md`; missing folders count as empty. Like all project files: validated, last valid
   state kept, message with file and field. All values are read as text, so `001` or a date stay what they are.
 - `ort`: `bauteil: <id>`, or `punkt: [x, y]` with `geschoss: <id>` in house coordinates, or without `geschoss` on the plot.
-  Visiting puts the viewer in a free spot near it, looking at it. A place missing in the variant shown gives a message.
-- Links to variants, points or parts that do not exist are hints in `npm run pruefen`, not errors.
+  Visiting puts the viewer in a free spot near it, looking at it: in the same room, on the same floor, and never behind a
+  wall that hides it. Walls and openings are seen nearly straight on. A place missing in the variant shown gives a message.
+- Links to variants or points that do not exist are hints in `npm run pruefen`, not errors. So is a place that none of the
+  linked variants (without links: none at all) has.
+- Editing replaces only the changed fields in the text of the file; every other character stays.
 - A new point gets the next number and today's date. Saving compares a fingerprint of the file: when it changed since it
   was loaded, nothing is written and there is a message.
 - Print view: open and waiting points of one contact, by priority, then number.
@@ -35,6 +38,7 @@ fields when a single value changes. `js-yaml` would lose them.
 ## Safety
 
 - The page can write only known files in `punkte/`, or a new one with a name made by the server. The folder must lie inside the
-  project, also through links. Files are written next to the old one and then swapped, so none is ever half written.
-- No YAML aliases, no custom types, 5 MB per file, 1000 files per folder.
+  project, also through links. Nothing is written through links. Files are written aside and then
+  swapped, so none is ever half written.
+- No YAML aliases, no special types, 64 KB per head, 256 KB per file, 1000 files per folder, UTF-8 only.
 - Text reaches the page only as text.
