@@ -1,7 +1,8 @@
 import { areaOutside, areaWithout } from './area.ts'
-import { houseToWorld, isPassage, stairRuns, stairwells, wallOutlines } from './house.ts'
+import { flights, houseToWorld, isPassage, openableWalls, stairAreas, stairRuns, stairwells, wallOutlines } from './house.ts'
 import { livingAreas, type RoomArea } from './living.ts'
 import { along, bounds, contains, corners, crossing, distance, distanceToSegment, edges, isRectangle, signedArea, strip, type Vec2 } from './plane.ts'
+import { dormers, roofParts, roofUnderside } from './roof.ts'
 import type { House, Opening, Storey } from './schema.ts'
 import { format, texts } from './texts.ts'
 import type { World } from './walk.ts'
@@ -74,10 +75,13 @@ interface Place {
 }
 
 /** What lies on both sides of every opening. */
-function openingsOf(storey: Storey): Place[] {
+function openingsOf(house: House, storey: Storey): Place[] {
+  const walls = openableWalls(house, storey).map((w) => w.wall)
   const boxes = storey.raeume.map((room) => ({ room, box: bounds(room.umriss) }))
   return storey.oeffnungen.map((opening) => {
-    const { von, bis, staerke } = storey.waende.find((w) => w.id === opening.wand)!
+    const { von, bis, staerke } = walls.find((w) => w.id === opening.wand)!
+    // Before the front of a dormer lies the roof, although the storey and often the room reach on to the eaves.
+    const dormer = dormers(house).find((d) => d.id === opening.wand)
     const length = distance(von, bis)
     const normal: Vec2 = [(von[1] - bis[1]) / length, (bis[0] - von[0]) / length]
     const [a, b] = [along(von, bis, opening.abstand / length), along(von, bis, (opening.abstand + opening.breite) / length)]
@@ -85,10 +89,14 @@ function openingsOf(storey: Storey): Place[] {
     const side = (sign: 1 | -1): Side => {
       const line = moved(sign * (staerke / 2 + BESIDE))
       const middle = along(...line, 0.5)
+      const face = moved((sign * staerke) / 2)
+      if (dormer && !contains(dormer.outline, middle)) {
+        return { line, face, room: null, outside: true, width: opening.breite, near: [] }
+      }
       const close = boxes.filter(({ box }) => near(line, box)).map(({ room }) => room)
       return {
         line,
-        face: moved((sign * staerke) / 2),
+        face,
         room: close.find((r) => contains(r.umriss, middle))?.id ?? null,
         outside: !contains(storey.umriss, middle),
         width: opening.breite - lengthInside(...line, storey.umriss),
@@ -107,7 +115,7 @@ const partName = (o: Opening) => labels.part(texts.compare.openings[o.art], o.id
 function layout(house: House, storey: Storey, areas: RoomArea[], places: Place[]): Advice[] {
   const topic = 'aufteilung'
   const nameOf = (s: Side) => (s.outside ? labels.outdoors : (storey.raeume.find((r) => r.id === s.room)?.name ?? labels.noRoom))
-  const ends = house.geschosse.flatMap((from) => from.treppen.flatMap((t) => [...(from === storey ? [t.von] : []), ...(t.nach === storey.id ? [t.bis] : [])]))
+  const ends = house.geschosse.flatMap((from) => from.treppen.flatMap((t) => [...(from === storey ? [t.von] : []), ...(t.nach === storey.id ? [flights(t).at(-1)!.bis] : [])]))
   const rooms = storey.raeume.flatMap((room, i): Advice[] => {
     const ways = places.filter((p) => isPassage(p.opening)).flatMap(({ sides: [a, b] }) => (a.room === room.id ? [nameOf(b)] : b.room === room.id ? [nameOf(a)] : []))
     const stairs = ends.filter((p) => contains(room.umriss, p)).length
@@ -126,7 +134,7 @@ function layout(house: House, storey: Storey, areas: RoomArea[], places: Place[]
 }
 
 function stairs(house: House): Advice[] {
-  return stairRuns(house).flatMap((s) => {
+  const all = stairRuns(house).flatMap((s): Advice[] => {
     const [rise, run] = [Math.abs(s.top - s.bottom) / s.steps, distance(s.von, s.bis) / s.steps]
     const step = 2 * rise + run
     const at = { topic: 'aufteilung', place: labels.part(s.outside ? texts.compare.outsideStair : texts.compare.stair, s.id), id: s.id } as const
@@ -138,9 +146,14 @@ function stairs(house: House): Advice[] {
       ...(s.width < NARROW - EPSILON ? [hint(labels.stairWidth(format(s.width), format(NARROW)))] : []),
     ]
   })
+  // Flights of the same kind say the same.
+  return all.filter((a, i) => all.findIndex((b) => b.id === a.id && b.text === a.text) === i)
 }
 
-function daylight(storey: Storey, areas: RoomArea[], places: Place[]): Advice[] {
+/** Roof windows over a storey. */
+const roofWindows = (house: House, storey: Storey) => (storey.id === house.dach?.geschoss ? roofParts(house).filter((p) => p.kind === 'dachfenster') : [])
+
+function daylight(house: House, storey: Storey, areas: RoomArea[], places: Place[]): Advice[] {
   const topic = 'tageslicht'
   /** Openings between this room and the outside, with the part of their area that belongs to it. */
   const lights = (room: Storey['raeume'][number], windows: boolean) =>
@@ -154,6 +167,16 @@ function daylight(storey: Storey, areas: RoomArea[], places: Place[]): Advice[] 
         }),
       )
   type Light = ReturnType<typeof lights>[number]
+  const above = roofWindows(house, storey)
+  const under = roofUnderside(house)
+  /** Roof windows over this room; their light starts at the upper edge. */
+  const fromAbove = (room: Storey['raeume'][number]): Light[] =>
+    above.flatMap(({ outline, width, length }) => {
+      const whole = Math.abs(signedArea(outline))
+      const area = (1 - areaWithout([outline], [room.umriss]) / whole) * width * length
+      const face: [Vec2, Vec2] = [outline[3], outline[2]]
+      return area > SLIP ? [{ face, area, top: under!(along(...face, 0.5)) - storey.hoehe_ok }] : []
+    })
   const sum = (all: Light[]) => all.reduce((s, l) => s + l.area, 0)
 
   /** The corner worst lit: distance to its nearest opening, compared with how far that one reaches. */
@@ -167,7 +190,7 @@ function daylight(storey: Storey, areas: RoomArea[], places: Place[]): Advice[] 
     const { floor } = areas[i]!
     // Nothing of it is floor, for example a shaft filled by a stair.
     if (floor <= SLIP) return []
-    const [windows, doors] = [lights(room, true), lights(room, false)]
+    const [windows, doors] = [[...lights(room, true), ...fromAbove(room)], lights(room, false)]
     const at = { topic, place: room.name, id: room.id } as const
     if (!windows.length) return [doors.length ? { ...at, kind: 'fehlt', text: labels.onlyDoors(format(sum(doors))) } : { ...at, kind: 'hinweis', text: labels.noWindow }]
 
@@ -194,7 +217,10 @@ function daylight(storey: Storey, areas: RoomArea[], places: Place[]): Advice[] 
   const lost = places
     .filter((p) => p.opening.art === 'fenster' && isOutward(p) && !p.sides.some((s) => s.near.some((r) => lengthInside(...s.line, r.umriss) > EPSILON)))
     .map(({ opening }): Advice => ({ topic, kind: 'fehlt', place: partName(opening), id: opening.id, text: labels.windowWithoutRoom }))
-  return [...rooms, ...lost]
+  const lostAbove = above
+    .filter((w) => !storey.raeume.some((r) => Math.abs(signedArea(w.outline)) - areaWithout([w.outline], [r.umriss]) > SLIP))
+    .map((w): Advice => ({ topic, kind: 'fehlt', place: labels.part(texts.compare.rooftops.dachfenster, w.id), id: w.id, text: labels.windowWithoutRoom }))
+  return [...rooms, ...lost, ...lostAbove]
 }
 
 function storage(house: House, areas: RoomArea[][]): Advice[] {
@@ -211,7 +237,7 @@ function storage(house: House, areas: RoomArea[][]): Advice[] {
       ...(low > SLIP ? [{ ...at, kind: 'wert', text: labels.low(format(low)) } as const] : []),
       ...areas[i]!.filter((r) => r.low === null).map((r) => ({ ...at, kind: 'fehlt', text: r.lowReason! }) as const),
       ...storey.treppen.flatMap((t): Advice[] => {
-        const under = areaWithout([strip(t.von, t.bis, t.breite)], wells)
+        const under = areaWithout(stairAreas(t), wells)
         return under > SLIP ? [{ topic, kind: 'wert', place: labels.part(texts.compare.stair, t.id), id: t.id, text: labels.underStair(format(under)) }] : []
       }),
     ]
@@ -253,10 +279,13 @@ function ground(house: House, world: World | null): Pick<Advice, 'kind' | 'text'
 function costs(house: House, places: Place[][], world: World | null): Advice[] {
   const topic = 'kosten'
   const outward = places.flat().filter(isOutward).map((p) => p.opening)
-  const sizes = new Set(outward.filter((o) => o.art === 'fenster').map((o) => `${o.breite.toFixed(3)}/${o.hoehe.toFixed(3)}`)).size
+  const above = house.geschosse.flatMap((storey) => roofWindows(house, storey))
+  const windows = [...outward.filter((o) => o.art === 'fenster').map((o) => [o.breite, o.hoehe] as const), ...above.map((w) => [w.width, w.length] as const)]
+  const sizes = new Set(windows.map(([width, height]) => `${width.toFixed(3)}/${height.toFixed(3)}`)).size
+  const area = outward.reduce((s, o) => s + o.breite * o.hoehe, 0) + above.reduce((s, w) => s + w.width * w.length, 0)
   const whole = { topic, place: labels.house, id: null } as const
   return [
-    { ...whole, kind: 'wert', text: labels.openings(outward.length, format(outward.reduce((s, o) => s + o.breite * o.hoehe, 0)), sizes) },
+    { ...whole, kind: 'wert', text: labels.openings(outward.length + above.length, format(area), sizes) },
     ...outward
       .filter((o) => o.breite > WIDE + EPSILON)
       .map((o): Advice => ({ topic, kind: 'hinweis', place: partName(o), id: o.id, text: labels.wide(format(o.breite), format(WIDE)) })),
@@ -283,7 +312,7 @@ export function advise(house: House, world: World | null): Advice[] {
   // The share of terraces does not matter for rooms.
   const { storeys } = livingAreas(house, 0)
   const areas = storeys.map((s) => s.rooms)
-  const places = house.geschosse.map(openingsOf)
+  const places = house.geschosse.map((g) => openingsOf(house, g))
   // What concerns a single room is named under storage.
   const unclear = storeys.flatMap(({ id, name, rooms, reasons }) =>
     reasons.filter((reason) => !rooms.some((r) => r.reason === reason)).map((text): Advice => ({ topic: 'aufteilung', kind: 'fehlt', place: name, id, text })),
@@ -292,7 +321,7 @@ export function advise(house: House, world: World | null): Advice[] {
     ...unclear,
     ...house.geschosse.flatMap((storey, i) => layout(house, storey, areas[i]!, places[i]!)),
     ...stairs(house),
-    ...house.geschosse.flatMap((storey, i) => daylight(storey, areas[i]!, places[i]!)),
+    ...house.geschosse.flatMap((storey, i) => daylight(house, storey, areas[i]!, places[i]!)),
     ...storage(house, areas),
     ...costs(house, places, world),
   ]

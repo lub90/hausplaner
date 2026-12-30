@@ -502,3 +502,73 @@ it('stays quick with very many rooms, openings and corners', () => {
   // Without looking only at rooms near an opening this takes 15 s and more, now about one; the limit leaves room for a busy computer.
   expect(performance.now() - before).toBeLessThan(8_000)
 })
+
+describe('dormers, roof windows and landings', () => {
+  // Rooms of the attic reach to the eaves; the dormer's front stands 1 m behind the outer face.
+  const attic = (h: Input) => {
+    Object.assign(h.dach!, { gauben: [{ id: 'gaube', seite: 'klein', abstand: 3, breite: 4, zurueck: 1, hoehe: 2.5, wandstaerke: 0.2 }] })
+    dg(h).oeffnungen = [{ id: 'gaubenfenster', wand: 'gaube', art: 'fenster', abstand: 0.5, breite: 2, hoehe: 0.8, bruestung: 1.6 }]
+  }
+  const roofWindow = (more = {}) => (h: Input) => void Object.assign(h.dach!, { aufbauten: [{ id: 'df', art: 'dachfenster', seite: 'gross', abstand: 4, breite: 1, zurueck: 2, laenge: 1.5, ...more }] })
+
+  it.each(['klein', 'gross'])('count a window in a dormer as window to the outside (%s)', (seite) => {
+    const list = all((h) => {
+      attic(h)
+      Object.assign((h.dach as any).gauben[0], { seite })
+    })
+    const [share, corner] = at(list, 'tageslicht', 'oben')
+    expect(share![1]).toContain('Fensterfläche 1,60 m²')
+    // Inner face of the front 1.2 m behind the outer face; farthest corner at the other eaves.
+    expect(corner![1]).toContain(`${Math.hypot(4.2, 6.5).toFixed(2).replace('.', ',')} m vom nächsten Fenster`)
+    expect(at(list, 'tageslicht', 'gaubenfenster')).toEqual([])
+  })
+
+  it('lead outside through a door in a dormer', () => {
+    const list = all((h) => {
+      attic(h)
+      Object.assign(dg(h).oeffnungen![0]!, { art: 'tuer', bruestung: 0, hoehe: 2 })
+      ;(h.dach as any).gauben[0].bis_boden = true
+    })
+    expect(at(list, 'aufteilung', 'oben')[0]![1]).toContain('Türen und Durchgänge: 1 (nach draußen)')
+  })
+
+  it('count a roof window by its length along the slope, for light and costs', () => {
+    const list = all(roofWindow())
+    const [share, corner] = at(list, 'tageslicht', 'oben')
+    expect(share![1]).toContain('Fensterfläche 1,50 m²')
+    // Upper edge 2 + 1.5 · cos 30° = 3.30 m behind the eaves, 1 + 3.30 · tan 30° = 2.90 m high.
+    expect(corner![1]).toContain('Oberkante liegt auf 2,90 m')
+    const before = at(all(), 'kosten', null)[0]![1]
+    const after = at(list, 'kosten', null)[0]![1]
+    expect([before, after].map((t) => Number(/draußen: (\d+)/.exec(t!)![1]))).toEqual([2, 3])
+    expect(after).toContain('Fenster in 2 Größen')
+  })
+
+  it('give each room its part of a roof window, and name one without a room', () => {
+    const half = (h: Input) => {
+      roofWindow()(h)
+      dg(h).raeume = [{ id: 'west', name: 'West', umriss: [[0.3, 0.3], [4.5, 0.3], [4.5, 7.7], [0.3, 7.7]] }, { id: 'ost', name: 'Ost', umriss: [[4.5, 0.3], [9.7, 0.3], [9.7, 7.7], [4.5, 7.7]] }]
+    }
+    for (const id of ['west', 'ost']) expect(at(all(half), 'tageslicht', id)[0]![1]).toContain('Fensterfläche 0,75 m²')
+    const none = all((h) => {
+      half(h)
+      dg(h).raeume!.pop()
+      ;(h.dach as any).aufbauten[0].abstand = 6
+    })
+    expect(at(none, 'tageslicht', 'df')).toEqual([['fehlt', expect.stringContaining('gehört zu keinem Raum')]])
+    expect(at(none, 'tageslicht', 'west')).toEqual([['hinweis', 'Der Raum hat kein Fenster nach draußen.']])
+  })
+
+  it('ignore solar panels', () => expect(at(all(roofWindow({ art: 'solar' })), 'tageslicht', 'oben')).toEqual(at(all(), 'tageslicht', 'oben')))
+
+  it('measure every flight of a stair with a landing once, and arrive at the end of the last', () => {
+    const list = all((h) => {
+      // Up to the east, turn, and back to the west one stair width further south.
+      eg(h).treppen = [{ id: 'treppe', von: [2, 7], bis: [4.16, 7], breite: 1, steigungen: 8, nach: 'dg', podeste: [{ umriss: [[4.16, 5.5], [5.16, 5.5], [5.16, 7.5], [4.16, 7.5]], von: [4.16, 6], bis: [2, 6], steigungen: 8 }] }]
+      dg(h).raeume = [{ id: 'west', name: 'West', umriss: [[0.3, 0.3], [2.1, 0.3], [2.1, 7.7], [0.3, 7.7]] }, { id: 'ost', name: 'Ost', umriss: [[2.1, 0.3], [9.7, 0.3], [9.7, 7.7], [2.1, 7.7]] }]
+    })
+    expect(at(list, 'aufteilung', 'treppe')).toEqual([['wert', 'Steigung 18,8 cm, Auftritt 27,0 cm, Breite 1,00 m. Schrittmaß 64,5 cm.']])
+    expect(at(list, 'aufteilung', 'west')[0]![1]).toContain('Treppen: 1')
+    expect(at(list, 'aufteilung', 'ost')[0]![1]).not.toContain('Treppen')
+  })
+})

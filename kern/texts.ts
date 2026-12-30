@@ -155,7 +155,7 @@ export const texts = {
     kinds: { hinweis: 'fällt auf', wert: 'gemessen', fehlt: 'offen' },
     house: 'Haus',
     /** On the page and in the command. */
-    about: 'Faustwerte zum Nachdenken, kein Ergebnis der Regelprüfung. Ob etwas zulässig oder standsicher ist, sagen Architekt, Baurechtsamt und Statiker. Dachfenster, Verglasung von Türen, Nutzung der Räume und Preise kennt das Modell nicht.',
+    about: 'Faustwerte zum Nachdenken, kein Ergebnis der Regelprüfung. Ob etwas zulässig oder standsicher ist, sagen Architekt, Baurechtsamt und Statiker. Verglasung von Türen, Nutzung der Räume und Preise kennt das Modell nicht.',
     part: (kind: string, id: string) => `${kind} ${id}`,
     room: (area: string, size: string | null, ways: number, names: string[], stairs: number) =>
       `${area} m²${size === null ? '' : `, ${size} m`}. Türen und Durchgänge: ${ways}${names.length ? ` (${names.join(', ')})` : ''}.${stairs ? ` Treppen: ${stairs}.` : ''}`,
