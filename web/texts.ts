@@ -1,3 +1,4 @@
+import type { Span } from '../kern/measuring.ts'
 import type { Location } from '../kern/notes.ts'
 import { format, texts as common } from '../kern/texts.ts'
 
@@ -8,6 +9,15 @@ export const texts = {
   heightLines: 'Höhenlinien 1 m und 2 m',
   clearHeight: (height: number) => `${format(height)} m`,
   help: 'W A S D gehen · Umschalt schneller · Maus umsehen (Klick fängt die Maus, Esc gibt sie frei)',
+  measure: 'Messen',
+  measureHint: 'Abstände messen (Taste M)',
+  removeMeasures: (count: number) => (count === 1 ? 'Maß löschen' : `${count} Maße löschen`),
+  measureHelp: 'Messen: Klick setzt Anfang und Ende · Ziehen umsehen · W A S D gehen · Esc bricht ab · Entf löscht das letzte Maß · M beendet',
+  measured: ({ length, across, rise }: Span) => {
+    // A part that would read 0,00 says nothing.
+    const slanted = Math.min(across, rise) >= 0.005
+    return `${format(length)} m${slanted ? ` (waagerecht ${format(across)} m, Höhe ${format(rise)} m)` : ''}`
+  },
   loading: 'Projekt wird geladen …',
   place: (floor: string, feet: number) => `${floor} · Boden ${format(feet)} m über NN`,
   outside: 'Draußen',

@@ -282,6 +282,9 @@ function terrainMesh(world: World, layer: Layer, { material, size }: Dressed, ar
   geometry.computeVertexNormals()
   const tests = leaveOut(world.pits, inside, layer.outside)
   const result = mesh(geometry, groundMaterial(material, tests, !area), !area)
+  // The shader leaves these places out; rays have to be told.
+  result.userData.leftOut = (p: Vec2, height: number) =>
+    dug(world, p, height) || inside.some((outline) => !contains(outline, p)) || layer.outside.some((outline) => contains(outline, p))
   if (!area) {
     // Seen from below the ground is a back, yet it keeps the sun from cellar windows; the pits stay open.
     material.shadowSide = THREE.DoubleSide
@@ -342,6 +345,7 @@ const groundMaterial = (material: THREE.MeshStandardMaterial, tests: string, who
 
 function boundary(world: World) {
   const group = new THREE.Group()
+  group.userData.measure = 'no'
   const border = world.plot.grundstueck.grenze
   const points = outlinePoints(border).map((p) => toView([...p, world.terrain(p) + 0.06]))
   group.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: 0xc62828, toneMapped: false, fog: false })))
@@ -353,7 +357,7 @@ function boundary(world: World) {
   return group
 }
 
-function label(text: string, height = 0.6): THREE.Sprite {
+export function label(text: string, height = 0.6): THREE.Sprite {
   const canvas = document.createElement('canvas')
   const context = canvas.getContext('2d')!
   const font = '600 44px system-ui, sans-serif'
@@ -387,7 +391,7 @@ function groundMeshes(world: World, surroundings: Surroundings | null, looks: Lo
   })
   const found = meshes.filter((m) => m !== null)
   // They take part in the light through `soilOf`.
-  for (const part of found) part.userData.unlit = true
+  for (const part of found) Object.assign(part.userData, { unlit: true, measure: 'freely' })
   return found
 }
 
@@ -651,6 +655,7 @@ function roof(house: House, finish: FinishOf, style: Style) {
 /** Where the clear height under the roof reaches 1 m and 2 m: on the floor and on the slope. */
 function heightMarks(house: House) {
   const group = new THREE.Group()
+  group.userData.measure = 'no'
   const { hoehe_ok: floor, umriss } = house.geschosse.at(-1)!
   const centre = middle(umriss)
   const under = roofUnderside(house)
@@ -780,6 +785,7 @@ function houseGroup(world: World, house: House, looks: Looks, style = ownStyle) 
 }
 
 export interface Built {
+  /** `userData.measure` tells the measuring tool: 'no' for marks, 'freely' where corners do not attract it. */
   group: THREE.Group
   /** The ground and the areas on it. */
   grounds: THREE.Mesh[]

@@ -15,6 +15,7 @@ import { pointsPanel, talksPanel } from './points.ts'
 import { areasPanel } from './areas.ts'
 import { floorsPanel } from './floors.ts'
 import { firstChoice, lightPanel, positionFor } from './light.ts'
+import { keyFor, MeasureTool } from './measuring.ts'
 import { plansPanel } from './plans.ts'
 import { rulesPanel } from './rules.ts'
 import { buildScene, disposeScene, toView, type Built } from './scene.ts'
@@ -55,6 +56,7 @@ camera.rotation.order = 'YXZ'
 let daylight: Daylight | null = null
 const choice = firstChoice()
 const controls = new Controls(canvas)
+const measuring = new MeasureTool(canvas, scene, camera, showMeasures)
 
 function createRenderer(): THREE.WebGLRenderer | null {
   try {
@@ -149,6 +151,7 @@ function draw(plot: Plot) {
     disposeScene(shown)
   }
   shown = next
+  measuring.use(next)
   showHeights()
   scene.add(next.group)
   if (next.distance) scene.add(next.distance)
@@ -162,6 +165,22 @@ function draw(plot: Plot) {
 function showHeights() {
   byId('heights-box').hidden = !shown?.heights?.children.length
   if (shown?.heights) shown.heights.visible = heights.checked
+}
+
+function showMeasures() {
+  const clear = byId('measure-clear')
+  clear.hidden = measuring.count === 0
+  clear.textContent = texts.removeMeasures(measuring.count)
+}
+
+/** While measuring, the pointer stays free and a click sets a point. */
+function measure(on: boolean) {
+  if (on && document.pointerLockElement) document.exitPointerLock()
+  controls.tap = on ? (x, y) => measuring.tap(x, y) : null
+  measuring.switch(on)
+  canvas.classList.toggle('measuring', on)
+  byId('measure').setAttribute('aria-pressed', String(on))
+  byId('help').textContent = on ? texts.measureHelp : texts.help
 }
 
 function note(kind: 'error' | 'warning', title: string, lines: string[] = []) {
@@ -260,6 +279,7 @@ function frame(now: number) {
     daylight!.look(place === null, seconds)
     shown?.distance?.position.copy(camera.position)
     daylight!.shadows(camera)
+    measuring.frame()
     renderer!.render(scene, camera)
   }
 }
@@ -278,6 +298,23 @@ heights.addEventListener('change', () => {
 entrance.addEventListener('click', () => {
   goToEntrance()
   canvas.focus()
+})
+
+byId('measure').textContent = texts.measure
+byId('measure').title = texts.measureHint
+byId('measure').addEventListener('click', () => {
+  measure(!measuring.active)
+  canvas.focus()
+})
+byId('measure-clear').addEventListener('click', () => {
+  measuring.clear()
+  canvas.focus()
+})
+addEventListener('keydown', (event) => {
+  const key = keyFor(event, measuring.active)
+  if (key === 'toggle') measure(!measuring.active)
+  if (key === 'cancel') measuring.cancel()
+  if (key === 'last') measuring.removeLast()
 })
 
 if (renderer) {
