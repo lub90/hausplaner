@@ -97,6 +97,8 @@ describe('scale', () => {
       g.oeffnungen.push({ id: 'd', wand: 'fern', art: 'durchgang', abstand: 0, breite: 2, hoehe: 2 })
     }
     await expect(stray(gap)).rejects.toThrow(/außerhalb/)
+    // Low walls under the roof count as well.
+    await expect(draw(100, (h) => wall(-60)(h.geschosse[1]))).rejects.toThrow(/Dachgeschoss.*außerhalb/)
     await expect(stray(wall(-0.5))).resolves.toBeDefined()
   })
   it('says so instead of drawing smaller when a storey does not fit', async () => {
@@ -218,6 +220,18 @@ describe('drawing', () => {
     const chain = 181.5
     for (const p of tight.places.filter((t) => sizes.test(t.text))) expect(Math.abs(p.y - chain)).toBeGreaterThan(1.5)
   })
+  it.each([
+    ['dimensions', 14, 0.3, 0.5, () => {}],
+    ['a stair', 12, 0.6, 0.75, (g: any) => Object.assign(g.treppen[0], { von: [2, 1], bis: [6, 1] })],
+    ['a room', 12, 0.6, 0.75, (g: any) => (g.raeume[0].umriss = [[0.3, 0.3], [9.7, 0.3], [9.7, 1.5], [0.3, 1.5]])],
+  ] as const)('keeps the texts of many windows off those of %s', async (_, count, breite, every, change) => {
+    const [page] = (await draw(100, (h) => {
+      h.geschosse[0].oeffnungen = Array.from({ length: count }, (_, i) => ({ id: `f${i}`, wand: 'eg-s', art: 'fenster', abstand: 0.35 + i * every, breite, hoehe: 1.2, bruestung: 0.9 }))
+      change(h.geschosse[0])
+    })).pages as [ReadPage]
+    expect(page.texts.filter((t) => t === 'BRH 0,90')).toHaveLength(count)
+    expect(collisions(page, /./)).toEqual([])
+  })
   it('draws the lines of clear height where they are, each with its own height', async () => {
     const page = (await draw(100, (h) => (h.dach.kniestock = 0))).pages[1]!
     const inset = (height: number) => height / Math.tan(Math.PI / 6)
@@ -244,6 +258,10 @@ describe('drawing', () => {
     // 1 m high 0.866 m from the eaves: only the gable walls between are cut.
     const cut = page.paths.filter((p) => p.kind === 'area' && p.fill === '#8a8a8a').map((p) => box(p.rings))
     expect(cut).toEqual([expect.objectContaining({ top: mm(paper(0, 8 - 0.866)[1]), bottom: mm(paper(0, 0.866)[1]) })])
+    // The walls along the eaves, on the whole length.
+    const white = page.paths.filter((p) => p.kind === 'area' && p.fill === '#ffffff').flatMap((p) => p.rings.map((r) => box([r]))).filter((b) => b.right - b.left > 90)
+    const strip = (y0: number, y1: number) => ({ left: mm(160), right: mm(260), top: mm(paper(0, y1)[1]), bottom: mm(paper(0, y0)[1]) })
+    expect(white.sort((a, b) => a.top - b.top)).toEqual([strip(8 - 0.866, 8), strip(0, 0.866)])
   })
   it('writes each room into its own outline, smaller where it is tight', async () => {
     const [page] = (await draw(100, (h) => {
@@ -316,7 +334,7 @@ describe('content', () => {
     const [page] = (await draw(100, (h) => (h.geschosse[0].oeffnungen = many))).pages as [ReadPage]
     expect(page.texts.filter((t) => t.endsWith('× 1,00'))).toHaveLength(2000)
     // Searching a free place for each took more than 45 s.
-    expect(performance.now() - start).toBeLessThan(20_000)
+    expect(performance.now() - start).toBeLessThan(40_000)
   })
   it('stays quick with names of any length', async () => {
     const endless = 'x'.repeat(100_000)

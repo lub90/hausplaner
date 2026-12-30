@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import type { Vec2 } from './plane.ts'
 import type { houseSchema, plotSchema } from './schema.ts'
 
 /** Invented 10 × 8 m house with a stair to an attic; a fresh copy on every call. */
@@ -38,3 +39,23 @@ export function testPlot(): z.input<typeof plotSchema> & Record<string, any> {
     nachbargebaeude: [{ name: 'Nachbar', grundriss: [[20, 0], [25, 0], [25, 5], [20, 5]], hoehe_m: null }],
   }
 }
+
+/** Three walls of different thickness that meet at 5, 3 in directions 50° apart, and their common outline, counterclockwise. */
+export const threeWalls = (() => {
+  const node: Vec2 = [5, 3]
+  const arms = [[0, 0.4], [50, 0.2], [100, 0.2]].map(([turn, staerke]) => {
+    const d: Vec2 = [Math.cos((turn! * Math.PI) / 180), Math.sin((turn! * Math.PI) / 180)]
+    /** Point 2 m along the axis or at the node, on the left (1) or right (-1) face. */
+    const face = (along: number, side: number): Vec2 => [node[0] + d[0] * along - d[1] * side * (staerke! / 2), node[1] + d[1] * along + d[0] * side * (staerke! / 2)]
+    return { d, staerke: staerke!, face }
+  })
+  const outline = arms.flatMap((arm, i): Vec2[] => {
+    const next = arms[(i + 1) % 3]!
+    // Left face of this wall and right face of the next one: p + s · d = q + t · e.
+    const [p, q] = [arm.face(0, 1), next.face(0, -1)]
+    const s = ((q[0] - p[0]) * next.d[1] - (q[1] - p[1]) * next.d[0]) / (arm.d[0] * next.d[1] - arm.d[1] * next.d[0])
+    return [arm.face(2, -1), arm.face(2, 1), [p[0] + s * arm.d[0], p[1] + s * arm.d[1]]]
+  })
+  const walls = arms.map(({ d, staerke }, i) => ({ id: `arm${i}`, von: node, bis: [node[0] + 2 * d[0], node[1] + 2 * d[1]] as Vec2, staerke }))
+  return { walls, outline }
+})()
