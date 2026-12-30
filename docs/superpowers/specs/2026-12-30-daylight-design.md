@@ -39,7 +39,7 @@ Fixed for all rooms and storeys, whatever the weather, so dark rooms stay dark. 
 
 ## Approaches considered
 
-- `three-gpu-pathtracer`: tried. Since version 0.0.24 it needs WebGPU, calls itself not stable, and reached about one ray per pixel in 28 s on
+- `three-gpu-pathtracer`: tried. The current version needs WebGPU, calls that part not yet stable, and reached about one ray per pixel in 28 s in a first try on
   integrated graphics; every step would start over.
 - Shadow maps with a constant ambient light: fast, but the ambient light is a hidden lamp.
 - Light map calculated on the processor: works everywhere, can be tested with known values, and one can walk in the finished

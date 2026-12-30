@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { texts } from './texts.ts'
 
 // Keys are German because they are the project's file format (docs/projektformat.md).
 
@@ -8,6 +9,13 @@ const altitude = z.number().min(-500).max(9000)
 const level = z.number().min(-100).max(100)
 const size = z.number().positive().max(100)
 const steps = z.int().min(2).max(100)
+function isTimeZone(name: string): boolean {
+  try {
+    return Boolean(new Intl.DateTimeFormat('en', { timeZone: name }))
+  } catch {
+    return false
+  }
+}
 const point2 = z.tuple([place, place])
 const point3 = z.tuple([place, place, altitude])
 const polygon = z.array(point2).min(3).max(500)
@@ -23,6 +31,15 @@ export const projectSchema = z.object({
   aktive_variante: z.string().nullable().default(null),
   /** Share of terraces that counts as living area; the ordinance allows at most one half. */
   terrassen_anteil: z.number().min(0).max(0.5).default(0.25),
+  /** For the position of the sun; missing means that it is unknown. */
+  standort: z
+    .strictObject({
+      breite: z.number().min(-90).max(90),
+      laenge: z.number().min(-180).max(180),
+      zeitzone: z.string().max(50).refine(isTimeZone, texts.timeZone).default('Europe/Berlin'),
+    })
+    .nullable()
+    .default(null),
   /** Building rules of a German state that come with the program (regelsaetze/). */
   regelsatz: z.strictObject({ land: z.string().min(1).max(50), gebiet: z.string().max(50).default('allgemein') }).nullable().default(null),
 })
@@ -149,6 +166,7 @@ export const houseSchema = z.strictObject({
 })
 
 export type Project = z.infer<typeof projectSchema>
+export type Place = NonNullable<Project['standort']>
 export type Plot = z.infer<typeof plotSchema>
 export type House = z.infer<typeof houseSchema>
 export type Storey = House['geschosse'][number]

@@ -6,7 +6,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { createHash } from 'node:crypto'
 import { byId, MAX_NOTE, noteHints, parsePoint, parseTalk, type Point, type Talk } from '../kern/notes.ts'
 import { parseRules, parseRuleSet, reference, references, ruleHints, type LoadedRule, type Rule, type RuleSet } from '../kern/rules.ts'
-import type { House, Plot, Project } from '../kern/schema.ts'
+import type { House, Place, Plot, Project } from '../kern/schema.ts'
 import { parseHouse, parsePlot, parseProject, type Result } from '../kern/validate.ts'
 import { texts } from './texts.ts'
 
@@ -58,6 +58,8 @@ export interface AppState {
   talks: StoredTalk[]
   /** How much of a terrace counts as living area. */
   terraceShare: number
+  /** For the position of the sun; null: the project does not say. */
+  place: Place | null
   /** Files that may hold a point the program does not know. */
   unreadPoints: string[]
   /** Rules of the project, then those of the state's set. */
@@ -141,6 +143,7 @@ export class ProjectStore {
     points: [],
     talks: [],
     terraceShare: 0.25,
+    place: null,
     unreadPoints: [],
     rules: [],
     ruleSet: null,
@@ -259,6 +262,7 @@ export class ProjectStore {
       points: points.sort(byId),
       talks,
       terraceShare: project?.terrassen_anteil ?? this.#state.terraceShare,
+      place: project ? project.standort : this.#state.place,
       unreadPoints,
       rules,
       ruleSet,
