@@ -56,6 +56,8 @@ export interface AppState {
   activeVariant: string | null
   points: StoredPoint[]
   talks: StoredTalk[]
+  /** Files that may hold a point the program does not know. */
+  unreadPoints: string[]
   /** Rules of the project, then those of the state's set. */
   rules: LoadedRule[]
   ruleSet: Omit<RuleSet, 'rules'> | null
@@ -136,6 +138,7 @@ export class ProjectStore {
     activeVariant: null,
     points: [],
     talks: [],
+    unreadPoints: [],
     rules: [],
     ruleSet: null,
     knownRuleSets: [],
@@ -232,6 +235,7 @@ export class ProjectStore {
       if (first) problems.push({ file, messages: [texts.pointTwice(value.id, first.file)], kept: false })
       else points.push({ ...value, ...kept, file })
     }
+    const unreadPoints = problems.map((p) => p.file).filter((file) => file === POINTS_FOLDER || file.startsWith(`${POINTS_FOLDER}/`))
     const talks = [...this.#talks].map(([file, { value, ...kept }]) => ({ ...value, ...kept, file })).sort((a, b) => b.datum.localeCompare(a.datum))
     const { rules, ruleSet, knownRuleSets } = await this.#allRules(project, problems)
 
@@ -246,6 +250,7 @@ export class ProjectStore {
       activeVariant: variants.some((v) => v.id === wanted) ? wanted! : (variants[0]?.id ?? null),
       points: points.sort(byId),
       talks,
+      unreadPoints,
       rules,
       ruleSet,
       knownRuleSets,

@@ -42,6 +42,34 @@ export function crossing(a: Vec2, b: Vec2, c: Vec2, d: Vec2): number | null {
   return s >= 0 && s <= 1 && t >= 0 && t <= 1 ? s : null
 }
 
+/** Whether two segments cross in their inner parts; touching does not count. */
+export function crosses(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
+  const side = (p: Vec2, q: Vec2, r: Vec2) => ((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])) / (distance(p, q) || 1)
+  const apart = (x: number, y: number) => Math.min(x, y) < -1e-6 && Math.max(x, y) > 1e-6
+  return apart(side(a, b, c), side(a, b, d)) && apart(side(c, d, a), side(c, d, b))
+}
+
+/** All sides of an outline. */
+export const edges = (outline: Vec2[]) => outline.map((a, i): [Vec2, Vec2] => [a, outline[(i + 1) % outline.length]!])
+
+export function crossesItself(outline: Vec2[]): boolean {
+  const sides = edges(outline)
+  return sides.some(([a, b], i) => sides.slice(i + 1).some(([c, d]) => crosses(a, b, c, d)))
+}
+
+/** The outline without points that repeat or lie on a straight side (to a tenth of a millimetre). */
+export function corners(outline: Vec2[]): Vec2[] {
+  const left = [...outline]
+  for (let i = 0; i < left.length && left.length > 3; ) {
+    const [before, p, after] = [left.at(i - 1)!, left[i]!, left[(i + 1) % left.length]!]
+    if (distanceToSegment(before, after, p) < 1e-4) {
+      left.splice(i, 1)
+      i = Math.max(0, i - 1)
+    } else i++
+  }
+  return left
+}
+
 export const distanceToSegment = (a: Vec2, b: Vec2, p: Vec2) => distance(along(a, b, closestParameter(a, b, p)), p)
 
 export const distanceToOutline = (polygon: Vec2[], p: Vec2) =>

@@ -15,7 +15,7 @@
       "typ": "min", "wert": "abstandsflaeche_reserve", "grenze": 0,
       "abstandsflaeche": {
         "faktor": 0.4, "mindestens": 2.5, "schmale_wand": { "bis": 5, "mindestens": 2 },
-        "dach": [{ "ueber": 70, "anteil": 1 }, { "ueber": 45, "anteil": 0.25 }], "giebel_anteil": 0.25, "ueberstand_bis": 1.5
+        "dach": [{ "ueber": 70, "anteil": 1 }, { "ueber": 45, "anteil": 0.25 }], "giebel_anteil": 0.25, "ueberstand_bis": 1.5, "aussen_bis": 1
       }
     },
     {
@@ -24,7 +24,7 @@
       "typ": "min", "wert": "abstandsflaeche_reserve", "grenze": 0,
       "abstandsflaeche": {
         "faktor": 0.2, "mindestens": 2.5, "schmale_wand": { "bis": 5, "mindestens": 2 },
-        "dach": [{ "ueber": 70, "anteil": 1 }, { "ueber": 45, "anteil": 0.25 }], "giebel_anteil": 0.25, "ueberstand_bis": 1.5
+        "dach": [{ "ueber": 70, "anteil": 1 }, { "ueber": 45, "anteil": 0.25 }], "giebel_anteil": 0.25, "ueberstand_bis": 1.5, "aussen_bis": 1
       }
     },
     {
@@ -33,7 +33,7 @@
       "typ": "min", "wert": "abstandsflaeche_reserve", "grenze": 0,
       "abstandsflaeche": {
         "faktor": 0.125, "mindestens": 2.5, "schmale_wand": { "bis": 5, "mindestens": 2 },
-        "dach": [{ "ueber": 70, "anteil": 1 }, { "ueber": 45, "anteil": 0.25 }], "giebel_anteil": 0.25, "ueberstand_bis": 1.5
+        "dach": [{ "ueber": 70, "anteil": 1 }, { "ueber": 45, "anteil": 0.25 }], "giebel_anteil": 0.25, "ueberstand_bis": 1.5, "aussen_bis": 1
       }
     },
     {

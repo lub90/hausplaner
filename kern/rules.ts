@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { areaInside, areaOutside } from './area.ts'
 import { formatMeasure, measure, MEASURES, outlines, type MeasureName, type Part } from './measures.ts'
 import type { Point } from './notes.ts'
-import { along, contains, distance, distanceToOutline, distanceToSegment, signedArea, type Vec2 } from './plane.ts'
+import { along, contains, corners, crossesItself, distance, distanceToOutline, distanceToSegment, edges, signedArea, type Vec2 } from './plane.ts'
 import { place, ROOF_FORMS } from './schema.ts'
 import { format, texts } from './texts.ts'
 import { duplicates, parse, type Result } from './validate.ts'
@@ -28,6 +28,7 @@ const setback = z.strictObject({
   dach: z.array(z.strictObject({ ueber: z.number().min(0).max(90), anteil: share })).max(10).default([]),
   giebel_anteil: share,
   ueberstand_bis: share,
+  aussen_bis: share,
   /** The line up to which the free area may reach; without it the boundary of the plot. */
   bis: ref.optional(),
 })
@@ -198,7 +199,7 @@ function checkValue(world: World, r: Extract<LoadedRule, { wert: MeasureName }>)
   const setbackRule = 'abstandsflaeche' in r ? r.abstandsflaeche : undefined
   const until = setbackRule?.bis
   if (until && (r.geometries[until]?.length ?? 0) < 3) return missing(texts.noGeometry(until))
-  const { value, reason } = measure(world, r.wert, setbackRule, until ? r.geometries[until]! : undefined)
+  const { value, reason, outside } = measure(world, r.wert, setbackRule, until ? r.geometries[until]! : undefined)
   if (value === null) return missing(reason)
   const found = { ...frame, value, valueText: show(value) }
   if (r.typ === 'auswahl') {
@@ -206,15 +207,17 @@ function checkValue(world: World, r: Extract<LoadedRule, { wert: MeasureName }>)
       typeof e === 'number' ? Math.abs(e - (value as number)) <= EPS : e.localeCompare(value as string, 'de', { sensitivity: 'accent' }) === 0
     return { ...found, deviation: null, deviationText: null, kept: r.erlaubt.some(same) }
   }
-  const n = value as number
-  const over = {
+  const over = (n: number) => ({
     max: () => n - (r as { grenze: number }).grenze,
     min: () => (r as { grenze: number }).grenze - n,
     genau: () => Math.abs(n - (r as { ziel: number }).ziel) - (r as { toleranz: number }).toleranz,
     bereich: () => Math.max((r as { von: number }).von - n, n - (r as { bis: number }).bis),
-  }[r.typ]()
-  const deviation = over <= EPS ? 0 : over
-  return { ...found, deviation, deviationText: deviation ? deviationIn(unit, deviation) : null, kept: deviation === 0 }
+  })[r.typ]()
+  const wrong = over(value as number)
+  const deviation = wrong <= EPS ? 0 : wrong
+  // Whether such a part counts is for the authority to say, so it makes a kept rule unclear and nothing worse.
+  const doubt = outside && deviation === 0 && over(outside.value) > EPS ? texts.outsideTooClose(outside.name, show(outside.value)) : null
+  return { ...found, deviation, deviationText: deviation ? deviationIn(unit, deviation) : null, kept: deviation === 0, reason: doubt }
 }
 
 function checkZone(house: NonNullable<World['house']>, r: Extract<LoadedRule, { flaeche: string }>): Finding {
@@ -225,6 +228,7 @@ function checkZone(house: NonNullable<World['house']>, r: Extract<LoadedRule, { 
   const zone = r.geometries[r.flaeche]
   if (!zone) return missing(texts.noGeometry(r.flaeche))
   if (zone.length < 3 || Math.abs(signedArea(zone)) < 1e-3) return missing(texts.zoneWithoutArea(r.flaeche))
+  if (crossesItself(zone)) return missing(texts.zoneCrosses(r.flaeche))
   const shapes: Vec2[][] = []
   for (const part of r.bauteile) {
     const found = outlines(house, part)
@@ -242,25 +246,36 @@ function checkZone(house: NonNullable<World['house']>, r: Extract<LoadedRule, { 
   }
 }
 
-/** Farthest distance of any place on a→b to the line: exact for a straight line, at a bent one within 5 mm. */
-function awayFrom(path: Vec2[], a: Vec2, b: Vec2): number {
+/**
+ * Farthest distance of any place on a→b to the line; stops above `enough`.
+ * Exact for a straight line. At a bent one within 5 mm, on sides over 20 m never too small.
+ */
+function awayFrom(path: Vec2[], a: Vec2, b: Vec2, enough: number): number {
   const segments = path.slice(1).map((p, i): [Vec2, Vec2] => [path[i]!, p])
   const away = (p: Vec2) => Math.min(...segments.map(([from, to]) => distanceToSegment(from, to, p)))
-  const steps = Math.max(1, Math.ceil(distance(a, b) / 0.01))
-  let worst = 0
-  for (let i = 0; i <= steps; i++) worst = Math.max(worst, away(along(a, b, i / steps)))
-  return worst
+  const ends = Math.max(away(a), away(b))
+  if (segments.length === 1 || ends > enough) return ends
+  const steps = Math.min(2000, Math.max(1, Math.ceil(distance(a, b) / 0.01)))
+  let worst = ends
+  for (let i = 1; i < steps && worst <= enough; i++) worst = Math.max(worst, away(along(a, b, i / steps)))
+  return worst + (steps === 2000 ? distance(a, b) / steps / 2 : 0)
 }
 
 function checkLine(house: NonNullable<World['house']>, r: Extract<LoadedRule, { linie: string }>): Finding {
   const frame = { measured: texts.sideFromLine, requiredText: texts.atMost(formatMeasure(r.toleranz, 'm')) }
   const path = r.geometries[r.linie]
   if (!path) return { ...frame, value: null, valueText: null, deviation: null, deviationText: null, kept: false, reason: texts.noGeometry(r.linie) }
-  const sides = outlines(house, 'haus')!.flatMap((outline) => outline.map((a, i): [Vec2, Vec2] => [a, outline[(i + 1) % outline.length]!]))
-  const value = Math.min(...sides.map(([a, b]) => awayFrom(path, a, b)))
+  let best = { value: Infinity, text: '' }
+  outlines(house, 'haus')!.forEach((outline, i) => {
+    for (const [a, b] of edges(corners(outline))) {
+      const value = awayFrom(path, a, b, best.value)
+      if (value < best.value) best = { value, text: texts.lineSide(house.geschosse[i]!.name, format(distance(a, b))) }
+    }
+  })
+  const { value, text } = best
   const over = value - r.toleranz
   const deviation = over <= EPS ? 0 : over
-  return { ...frame, value, valueText: formatMeasure(value, 'm'), deviation, deviationText: deviation ? deviationIn('m', deviation) : null, kept: deviation === 0 }
+  return { ...frame, value, valueText: formatMeasure(value, 'm'), deviation, deviationText: deviation ? deviationIn('m', deviation) : null, kept: deviation === 0, text }
 }
 
 const SETTLED: readonly string[] = ['geklaert', 'verworfen']
@@ -287,6 +302,13 @@ export function checkRules(world: World, rules: LoadedRule[], all: Point[]): Rul
     const outcome = reasons.length || found.value === null ? 'unklar' : kept ? 'eingehalten' : r.soll ? 'warnung' : 'verletzt'
     return { ...frame, ...found, outcome, reasons, text: text ?? null }
   })
+}
+
+/** Results for a loaded project. A point file that cannot be read may hold an open point, so nothing counts as kept then. */
+export function checkState(world: World, { rules, points, unreadPoints }: { rules: LoadedRule[]; points: Point[]; unreadPoints: string[] }): RuleResult[] {
+  const results = checkRules(world, rules, points)
+  if (!unreadPoints.length) return results
+  return results.map((r) => (r.outcome === 'eingehalten' ? { ...r, outcome: 'unklar', reasons: [texts.rulePointsUnread(unreadPoints)] } : r))
 }
 
 export interface ResultChange {

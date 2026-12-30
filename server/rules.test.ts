@@ -3,8 +3,9 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { checkRules, parseRuleSet } from '../kern/rules.ts'
+import { checkRules, checkState, parseRuleSet } from '../kern/rules.ts'
 import { testHouse, testPlot } from '../kern/testhouse.ts'
+import { parseHouse, parsePlot } from '../kern/validate.ts'
 import { createWorld } from '../kern/walk.ts'
 import { ProjectStore, RULE_SETS } from './load.ts'
 
@@ -99,6 +100,13 @@ describe('rule set of a state', () => {
     write('projekt.json', project({ regelsatz: { land: 'xx', gebiet: 'kern' } }))
     expect((await open()).state.rules.map((r) => r.id)).toEqual(['1', 'land-2'])
   })
+  it('is reported when its file is faulty', async () => {
+    write('projekt.json', project({ regelsatz: { land: 'xx' } }))
+    writeFileSync(join(base, 'regelsaetze/xx.json'), '{')
+    const { state } = await open()
+    expect(state.problems).toEqual([{ file: 'projekt.json', messages: [expect.stringMatching(/^regelsatz: /)], kept: false }])
+    expect(state.ruleSet).toBeNull()
+  })
   it('gives way to a project rule of the same id', async () => {
     write('projekt.json', project({ regelsatz: { land: 'xx' } }))
     write('regeln/a.json', rules(rule('land-1', { grenze: 50 })))
@@ -111,6 +119,29 @@ describe('rule set of a state', () => {
     const { state } = await open()
     expect(state.problems).toEqual([{ file: 'projekt.json', messages: [expect.stringMatching(message)], kept: false }])
     expect(state).toMatchObject({ rules: [], ruleSet: null })
+  })
+})
+
+describe('point files that cannot be read', () => {
+  const open_ = "---\nid: '900'\ntitel: T\nstatus: offen\nmit: X\nprioritaet: hoch\nangelegt: 2026-01-01\nregeln: [steil]\n---\n"
+  beforeEach(() => {
+    mkdirSync(join(root, 'punkte'))
+    write('regeln/a.json', rules(rule('steil', { grenze: 45 })))
+  })
+  it.each([
+    ['faulty', { 'punkte/900.md': open_.replace('hoch', 'dringend') }, ['punkte/900.md']],
+    ['with a number used twice', { 'punkte/1.md': open_.replace('[steil]', '[]'), 'punkte/2.md': open_ }, ['punkte/2.md']],
+  ])('%s: no rule counts as kept', async (_, files, unread) => {
+    for (const [file, text] of Object.entries(files)) write(file, text)
+    const { state } = await open()
+    expect(state.unreadPoints).toEqual(unread)
+    expect(checkState(createWorld(state.plot!, state.variants[0]!.house), state)).toMatchObject([{ outcome: 'unklar' }])
+  })
+  it('sound: nothing is marked', async () => {
+    write('punkte/900.md', open_.replace('offen', 'geklaert'))
+    const { state } = await open()
+    expect(state.unreadPoints).toEqual([])
+    expect(checkState(createWorld(state.plot!, state.variants[0]!.house), state)).toMatchObject([{ outcome: 'eingehalten' }])
   })
 })
 
@@ -141,6 +172,47 @@ describe('rule sets of the program', () => {
       expect(result.outcome).toBe('eingehalten')
     }
   })
+  describe('Baden-Württemberg: limits for a house of normal height', () => {
+    const text = readFileSync(join(RULE_SETS, 'bw.json'), 'utf8')
+    /** The south side lies `free` metres from the boundary. */
+    const result = (gebiet: string, free: number, change: (h: any) => void = () => {}) => {
+      const raw: any = testHouse()
+      raw.lage.bezugspunkt = [0, -20 + free]
+      change(raw)
+      const [house, plot, set] = [parseHouse(JSON.stringify(raw)), parsePlot(JSON.stringify(testPlot())), parseRuleSet(text, gebiet)]
+      if (!house.ok || !plot.ok || !set.ok) throw new Error(JSON.stringify([house, plot, set]))
+      return checkRules(createWorld(plot.value, house.value), set.value.rules.map((r) => ({ ...r, file: '', geometries: {} })), []).find((r) => r.id === 'bw-abstandsflaeche')!
+    }
+    const flat = (width: number, height: number) => (h: any) => {
+      h.geschosse = [{ ...h.geschosse[0], umriss: [[0, 0], [width, 0], [width, 8], [0, 8]], waende: [], oeffnungen: [], treppen: [] }]
+      Object.assign(h.dach, { geschoss: 'eg', form: 'flachdach', kniestock: height - 0.6 })
+    }
+    it.each(['allgemein', 'kern', 'gewerbe'])('%s: at least 2.5 m, at narrow walls 2 m', (gebiet) => {
+      // Walls 4 m high: 40 % are 1.6 m, so the minimum counts.
+      expect(result(gebiet, 2.5, flat(5.01, 4))).toMatchObject({ outcome: 'eingehalten', value: expect.closeTo(0) })
+      expect(result(gebiet, 2.49, flat(5.01, 4)).outcome).toBe('verletzt')
+      expect(result(gebiet, 2, flat(5, 4))).toMatchObject({ outcome: 'eingehalten', value: expect.closeTo(0) })
+      expect(result(gebiet, 1.99, flat(5, 4)).outcome).toBe('verletzt')
+    })
+    it.each([['allgemein', 0.4], ['kern', 0.2], ['gewerbe', 0.125]] as const)('%s: steep roofs count above 45° and above 70°', (gebiet, factor) => {
+      const need = (slope: number, share: number) => {
+        const r = (slope * Math.PI) / 180
+        return factor * (30.3 + 4 + 0.3 / Math.cos(r) + share * 4 * Math.tan(r))
+      }
+      for (const [slope, share] of [[45, 0], [46, 0.25], [70, 0.25], [71, 1]] as const) {
+        const raised = result(gebiet, 3, (h) => { h.dach.neigung = slope; h.lage.ok_eg_nn = 130 })
+        expect(raised.value).toBeCloseTo(3 - need(slope, share))
+      }
+    })
+    it.each(['allgemein', 'kern', 'gewerbe'])('%s: unclear with an overhang above 1.5 m, or a terrace above 1 m at the boundary', (gebiet) => {
+      expect(result(gebiet, 10, (h) => (h.dach.ueberstand = 1.5)).outcome).toBe('eingehalten')
+      expect(result(gebiet, 10, (h) => (h.dach.ueberstand = 1.51)).outcome).toBe('unklar')
+      // The ground lies 0.3 m below the floor.
+      const terrace = (hoehe_ok: number) => (h: any) => (h.aussen = { terrassen: [{ id: 't', name: 'T', umriss: [[0, -9], [10, -9], [10, 0], [0, 0]], hoehe_ok }] })
+      expect(result(gebiet, 10, terrace(0.7)).outcome).toBe('eingehalten')
+      expect(result(gebiet, 10, terrace(0.71)).outcome).toBe('unklar')
+    })
+  })
 })
 
 it('the check command prints the results without failing', () => {
@@ -150,4 +222,16 @@ it('the check command prints the results without failing', () => {
   expect(stdout).toMatch(/eingehalten +ok \(Regel ok\): Dachneigung 30°, höchstens 45°\. Quelle: Plan/)
   expect(stdout).toMatch(/Hinweis +merke \(Regel merke\): Baum\. Quelle: Plan/)
   expect(status).toBe(0)
+})
+
+it('the check command prints unclear results and warnings, and no control characters from files', () => {
+  write('regeln/a.json', rules(
+    rule('offen', { wert: 'vollgeschosse' }), rule('sollte', { soll: true }),
+    rule('trick', { typ: 'hinweis', text: 'Baum\neingehalten steil\u001b[2J\u202e Ende', wert: undefined, grenze: undefined }),
+  ))
+  const { stdout } = spawnSync(process.execPath, [join(import.meta.dirname, 'check.ts'), '--projekt', root], { encoding: 'utf8' })
+  expect(stdout).toMatch(/^unklar +offen .*vollgeschoss/m)
+  expect(stdout).toMatch(/^Warnung +sollte .*Abweichung 2°/m)
+  expect(stdout).toMatch(/^Hinweis +trick .*Baum eingehalten steil \[2J  ?Ende/m)
+  expect(stdout).not.toMatch(/[\u001b\u202e]/)
 })

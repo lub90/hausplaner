@@ -1,5 +1,5 @@
 import { compareHouses, type Difference } from '../kern/compare.ts'
-import { checkRules, compareResults } from '../kern/rules.ts'
+import { checkState, compareResults } from '../kern/rules.ts'
 import type { House } from '../kern/schema.ts'
 import { createWorld } from '../kern/walk.ts'
 import type { AppState } from '../server/load.ts'
@@ -102,7 +102,7 @@ function entry({ change, kind, id, name, storey, fields }: Difference) {
 /** Rules that come out differently on today's plot. */
 function ruleChanges(state: AppState, before: House, after: House): HTMLElement[] {
   if (!state.plot) return []
-  const [was, now] = [before, after].map((house) => checkRules(createWorld(state.plot!, house), state.rules, state.points)) as [ReturnType<typeof checkRules>, ReturnType<typeof checkRules>]
+  const [was, now] = [before, after].map((house) => checkState(createWorld(state.plot!, house), state)) as [ReturnType<typeof checkState>, ReturnType<typeof checkState>]
   const changes = compareResults(was, now)
   if (!changes.length) return []
   return [

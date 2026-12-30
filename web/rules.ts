@@ -1,4 +1,4 @@
-import { checkRules, type Outcome, type RuleResult } from '../kern/rules.ts'
+import { checkState, type Outcome, type RuleResult } from '../kern/rules.ts'
 import type { World } from '../kern/walk.ts'
 import type { AppState } from '../server/load.ts'
 import { el } from './dom.ts'
@@ -35,20 +35,22 @@ export function rulesPanel(app: { state(): AppState | null; world(): World | nul
   const set = el('p', { className: 'message' })
   const summary = el('p', { className: 'message' })
   summary.setAttribute('role', 'status')
+  const outdated = el('p', { className: 'message', textContent: texts.rulesOutdated, hidden: true })
   const list = el('ul', { className: 'states' })
   return {
     title: texts.ruleCheck,
-    body: el('div', {}, set, summary, list, el('p', { className: 'message', textContent: texts.noLegalAdvice })),
+    body: el('div', {}, set, outdated, summary, list, el('p', { className: 'message', textContent: texts.noLegalAdvice })),
     refresh() {
       const [state, world] = [app.state(), app.world()]
       if (!state) return
+      outdated.hidden = state.problems.length === 0
       set.textContent = state.ruleSet ? texts.ruleSetUsed(state.ruleSet.name, state.ruleSet.area, state.ruleSet.version) : texts.noRuleSet(state.knownRuleSets)
       if (!world?.house) {
         summary.textContent = texts.nothingToCheck
         list.replaceChildren()
         return
       }
-      const results = checkRules(world, state.rules, state.points)
+      const results = checkState(world, state)
       summary.textContent = results.length
         ? ORDER.map((o) => [results.filter((r) => r.outcome === o).length, texts.outcomes[o]] as const).filter(([n]) => n).map(([n, name]) => `${n} × ${name}`).join(', ')
         : texts.noRules

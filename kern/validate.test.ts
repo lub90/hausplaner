@@ -57,6 +57,15 @@ describe('house errors', () => {
     ['outline without area', (h) => (h.geschosse[0].umriss = [[0, 0], [1, 0], [2, 0]]), /keine Fläche/],
   ])('%s', (_, change, message) => expect(errors(change)).toMatch(message))
 
+  it('refuses outlines whose sides cross', () => {
+    const bow = [[0, 0], [10, 8], [10, 0], [0, 6]]
+    expect(errors((h) => (h.geschosse[0].umriss = bow))).toMatch(/eg.*überschneidet/)
+    expect(errors((h) => (h.geschosse[0].raeume = [{ id: 'r', name: 'R', umriss: bow }]))).toMatch(/„r“.*überschneidet/)
+    expect(errors((h) => (h.aussen = { terrassen: [{ id: 't', name: 'T', umriss: bow, hoehe_ok: 0 }] }))).toMatch(/„t“.*überschneidet/)
+    const plot: any = testPlot()
+    plot.grundstueck.grenze = [[-20, -20], [30, 30], [30, -20], [-20, 25]]
+    expect(parsePlot(JSON.stringify(plot))).toEqual({ ok: false, errors: [expect.stringMatching(/grenze.*überschneidet/)] })
+  })
   it('allows a high window under the ridge', () => {
     expect(errors((h) => (h.geschosse[1].oeffnungen = [gable(3.35, 2.9)]))).toBe('')
   })

@@ -1,6 +1,6 @@
 # Projektformat
 
-Version 1. `projekt.json`, `grundstueck.json` und `haus.json` prüft das Programm (`kern/schema.ts`, `kern/validate.ts`), ebenso Regeln (`kern/rules.ts`), Punkte und Gespräche (`kern/notes.ts`). Maße in Metern, Winkel in Grad. Alle Dateien sind in UTF-8 gespeichert.
+Version 1. `projekt.json`, `grundstueck.json` und `haus.json` prüft das Programm (`kern/schema.ts`, `kern/validate.ts`), ebenso Regeln (`kern/rules.ts`), Punkte und Gespräche (`kern/notes.ts`). Maße in Metern, Winkel in Grad. Alle Dateien sind in UTF-8 gespeichert. Die Seiten eines Umrisses dürfen sich nicht überschneiden.
 
 ```
 mein-projekt/
@@ -29,7 +29,7 @@ Grundstück: örtliche Koordinaten bis 1000 m um den Ursprung, keine Kartenkoord
 - `gelaende_hoehenpunkte`: `[x, y, z]`. Dazwischen wird linear gerechnet (Dreiecke), außerhalb gilt die Höhe des nächsten Randpunkts.
 - `nachbargebaeude[]`: `name`, `grundriss`, `hoehe_m` (höchster Punkt über dem höchsten Gelände an den Ecken, oder null), `hoehe_geschaetzt`. Ohne Höhe erscheint das Gebäude durchscheinend 3 m hoch mit dem Hinweis „Höhe unbekannt“.
 
-Weitere Felder sind erlaubt, das Programm zeigt sie nicht an.
+Weitere Felder sind erlaubt, das Programm zeigt sie nicht an. Regeln können darauf verweisen.
 
 ## haus.json
 
@@ -62,12 +62,12 @@ Jede Regel hat `id` (im Projekt eindeutig), `titel`, `quelle`, `status` (abgeles
 | `bereich` | `wert`, `von`, `bis` |
 | `auswahl` | `wert`, `erlaubt` (Liste) |
 | `innerhalb_flaeche`, `ausserhalb_flaeche` | `flaeche`, `bauteile` (Liste aus haus, dach, terrassen, aussentreppen; sonst haus) |
-| `auf_linie` | `linie`, `toleranz` (sonst 0,01): eine ganze Hausseite liegt so nah an der Linie |
+| `auf_linie` | `linie`, `toleranz` (sonst 0,01): eine ganze Seite irgendeines Geschosses liegt so nah an der Linie. Das Ergebnis nennt Geschoss und Länge, bitte prüfen, ob es die gemeinte Seite ist |
 | `hinweis` | `text`, wird nur angezeigt |
 
 `flaeche` und `linie` verweisen mit `grundstueck:pfad.zum.feld` auf eine Liste von Punkten `[x, y]` in `grundstueck.json`.
 
-Das Ergebnis ist eingehalten, verletzt, Warnung oder unklar. Unklar heißt: Ein Wert oder eine Zeichnung fehlt, oder ein verknüpfter Punkt ist weder geklärt noch verworfen. Der berechnete Wert steht trotzdem da.
+Das Ergebnis ist eingehalten, verletzt, Warnung oder unklar. Unklar heißt: Ein Wert oder eine Zeichnung fehlt, oder ein verknüpfter Punkt ist weder geklärt noch verworfen. Kann das Programm eine Datei in `punkte/` nicht lesen, gilt keine Regel als eingehalten. Der berechnete Wert steht trotzdem da.
 
 ### Werte
 
@@ -84,13 +84,15 @@ Ein Bebauungsplan legt selbst fest, wie er misst. Die Regel nennt deshalb den pa
 | `dachneigung`, `kniestock`, `dachueberstand`, `dachform`, `dachdeckung` | Angabe aus `dach` |
 | `geschosse` | Zahl der Geschosse |
 | `vollgeschosse` | Zahl der Geschosse mit `vollgeschoss: true`. Fehlt die Angabe bei einem, ist der Wert unbekannt |
-| `hauslaenge`, `hausbreite` | längere und kürzere Seite des untersten Geschosses |
-| `grenzabstand` | kleinster Abstand der Geschossumrisse zur Grenze, negativ außerhalb |
+| `hauslaenge`, `hausbreite` | längere und kürzere Seite über alle Geschosse, entlang der Hausachsen |
+| `grenzabstand` | kleinster Abstand der Geschossumrisse zur Grenze. Negativ, wenn das Haus über die Grenze ragt: der Wert ist dann die tiefste Ecke oder Mitte eines Abschnitts jenseits der Grenze |
 | `abstandsflaeche_reserve` | siehe unten |
 
-Trauf- und Firsthöhe gibt es mit den Endungen `nn` (über NN), `ueber_eg` (über Fertigfußboden Erdgeschoss), `ueber_gelaende_tief`, `ueber_gelaende_mittel` und `ueber_gelaende_hoch` (Gelände an den Ecken des untersten Geschosses: tiefste Ecke, Mittel, höchste Ecke).
+Trauf- und Firsthöhe gibt es mit den Endungen `nn` (über NN), `ueber_eg` (über Fertigfußboden Erdgeschoss), `ueber_gelaende_tief`, `ueber_gelaende_mittel` und `ueber_gelaende_hoch` (Gelände an den Ecken des untersten Geschosses: tiefste Ecke, Mittel, höchste Ecke). Punkte mitten auf einer geraden Wand zählen nicht als Ecke. Liegt eine Ecke außerhalb der Höhenpunkte, ist der Wert unbekannt.
 
-`abstandsflaeche_reserve` braucht das Feld `abstandsflaeche`: `faktor` (Anteil der Wandhöhe), `mindestens`, optional `schmale_wand` (`bis`, `mindestens`), `dach` (Liste aus `ueber` in Grad und `anteil` der Dachhöhe), `giebel_anteil`, `ueberstand_bis` und optional `bis` (Verweis auf eine Fläche, bis zu deren Rand die Abstandsfläche reichen darf, etwa bis zur Straßenmitte). Je Wand gilt: freie Tiefe davor minus nötige Tiefe. Die kleinste Reserve zählt, negativ heißt zu nah.
+`abstandsflaeche_reserve` braucht das Feld `abstandsflaeche`: `faktor` (Anteil der Wandhöhe), `mindestens`, optional `schmale_wand` (`bis`, `mindestens`), `dach` (Liste aus `ueber` in Grad und `anteil` der Dachhöhe), `giebel_anteil`, `ueberstand_bis`, `aussen_bis` (siehe unten) und optional `bis` (Verweis auf eine Fläche, bis zu deren Rand die Abstandsfläche reichen darf, etwa bis zur Straßenmitte). Je Wand gilt: freie Tiefe davor minus nötige Tiefe. Die kleinste Reserve zählt, negativ heißt zu nah. Die Wandhöhe zählt ab dem Mittel des Geländes an beiden Enden der Wand. Ob das Baurechtsamt so misst oder das Mittel aller Hausecken nimmt, bitte erfragen. Wände ganz unter der Erde zählen nicht.
+
+Ragt eine Terrasse oder Außentreppe mehr als `aussen_bis` Meter über das Gelände und reicht der Platz davor nicht, ist das Ergebnis unklar. Dasselbe gilt, wenn eine Ecke außerhalb der Höhenpunkte liegt.
 
 Nicht berücksichtigt: Garagen, andere Gebäude auf dem Grundstück, Vorbauten, Gauben und Abstandsflächen der Nachbarn.
 

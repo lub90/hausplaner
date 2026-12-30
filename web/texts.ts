@@ -82,6 +82,7 @@ export const texts = {
   ruleSetUsed: (name: string, area: string, version: string) => `Regelsatz ${name}, ${area}. ${version}.`,
   noRuleSet: (known: string[]) => `Kein Regelsatz eines Bundeslandes gewählt. Wählbar über regelsatz in projekt.json, zurzeit: ${known.join(', ')}.`,
   nothingToCheck: 'Es gibt kein gültiges Haus zum Prüfen.',
+  rulesOutdated: 'Das Programm kann eine Datei nicht lesen (siehe Meldung). Ergebnisse können fehlen oder einen älteren Stand zeigen.',
   noRules: 'Dieses Projekt hat noch keine Regeln.',
   noLegalAdvice: 'Die Prüfung ersetzt keine Auskunft von Architekt oder Baurechtsamt.',
   ruleChanges: 'Regeln',

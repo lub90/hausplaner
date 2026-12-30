@@ -31,6 +31,13 @@ describe('site coverage', () => {
     expect(value(w, 'grz_haus')).toBeCloseTo(80 / 2500, 6)
     expect(value(w, 'grz_mit_terrassen')).toBeCloseTo(94 / 2500, 6)
   })
+  it('does not depend on the direction of the outlines', () => {
+    const w = build((h, p) => {
+      p.grundstueck.grenze.reverse()
+      h.geschosse = h.geschosse.map((g: any) => ({ ...g, umriss: [...g.umriss].reverse() }))
+    })
+    expect(value(w, 'grz_haus')).toBeCloseTo(80 / 2500, 6)
+  })
   it('counts an upper storey that sticks out', () => {
     const w = build((h) => {
       h.geschosse[0].umriss = [[0, 0], [9, 0], [9, 8], [0, 8]]
@@ -62,6 +69,34 @@ describe('heights', () => {
     expect(value(w, 'firsthoehe_ueber_gelaende_mittel')).toBeCloseTo(100 + ridge - (low + high) / 2)
     expect(value(w, 'firsthoehe_ueber_gelaende_hoch')).toBeCloseTo(100 + ridge - high)
   })
+  it('takes the terrain under the corners of the moved and turned lowest storey', () => {
+    // Turned by 90° the 6 m side of the lowest storey runs along x, its 10 m side from y = 5 to y = 15.
+    const w = build((h, p) => {
+      slope(h, p)
+      h.lage = { bezugspunkt: [12, 5], drehung: 90, ok_eg_nn: 102 }
+      h.geschosse[0].umriss = [[0, 0], [10, 0], [10, 6], [0, 6]]
+      h.geschosse[1].umriss = [[-3, 0], [10, 0], [10, 8], [-3, 8]]
+      h.dach.form = 'flachdach'
+    })
+    // 99 + 0.04 · 25 = 100.0 m and 99 + 0.04 · 35 = 100.4 m; the skin lies 4.3 m over 102 m.
+    expect(value(w, 'traufhoehe_ueber_gelaende_tief')).toBeCloseTo(6.3)
+    expect(value(w, 'traufhoehe_ueber_gelaende_mittel')).toBeCloseTo(6.1)
+    expect(value(w, 'traufhoehe_ueber_gelaende_hoch')).toBeCloseTo(5.9)
+  })
+  it('does not count extra points on a straight wall as corners', () => {
+    const w = build((h, p) => {
+      slope(h, p)
+      h.geschosse[0].umriss = [[0, 0], [10, 0], [10, 8], [7, 8], [5, 8], [5, 8], [2, 8], [0, 8]]
+    })
+    expect(value(w, 'traufhoehe_ueber_gelaende_mittel')).toBeCloseTo(100 + eaves - 99.96)
+  })
+  it('is unclear where the terrain was not measured', () => {
+    const w = build((_, p) => (p.gelaende_hoehenpunkte = [[-20, -20, 99], [30, -20, 99], [30, 5, 101], [-20, 5, 101]]))
+    for (const name of ['traufhoehe_ueber_gelaende_tief', 'firsthoehe_ueber_gelaende_mittel', 'firsthoehe_ueber_gelaende_hoch'] as const) {
+      expect(measure(w, name)).toEqual({ value: null, reason: expect.stringMatching(/Höhenpunkte/) })
+    }
+    expect(value(w, 'firsthoehe_nn')).toBeCloseTo(100 + ridge)
+  })
   it('knows flat and hip roofs', () => {
     const flat = build((h) => Object.assign(h.dach, { form: 'flachdach', neigung: 20 }))
     expect(value(flat, 'traufhoehe_ueber_eg')).toBeCloseTo(4.3)
@@ -89,6 +124,13 @@ describe('simple values', () => {
     expect(measure(world, 'dachdeckung')).toEqual({ value: null, reason: expect.stringMatching(/Deckung/) })
     expect(value(build((h) => (h.dach.deckung = 'Ziegel')), 'dachdeckung')).toBe('Ziegel')
     expect([value(world, 'hauslaenge'), value(world, 'hausbreite')]).toEqual([10, 8])
+    // Over all storeys: 12 m along x, 9 m along y.
+    const w = build((h) => {
+      h.geschosse[0].umriss = [[0, -1], [10, -1], [10, 8], [0, 8]]
+      h.geschosse[1].umriss = [[0, 0], [12, 0], [12, 8], [0, 8]]
+      h.lage.drehung = 30
+    })
+    expect([value(w, 'hauslaenge'), value(w, 'hausbreite')]).toEqual([12, 9])
   })
   it('counts storeys, and full storeys only when all are marked', () => {
     expect(value(world, 'geschosse')).toBe(2)
@@ -118,14 +160,25 @@ describe('distance to the boundary', () => {
   it('is negative by how far the house sticks out', () => {
     expect(value(at(22, 0), 'grenzabstand')).toBeCloseTo(-2)
     // Only a side crosses a notch in the boundary, no corner is outside.
-    const notch = build((h, p) => (p.grundstueck.grenze = [[-20, -20], [30, -20], [30, 30], [6, 30], [5, 7], [4, 30], [-20, 30]]))
-    expect(value(notch, 'grenzabstand')).toBeCloseTo(0)
+    const notch = (...points: number[][]) => build((h, p) => (p.grundstueck.grenze = [[-20, -20], [30, -20], [30, 30], ...points, [-20, 30]]))
+    expect(value(notch([6, 30], [5, 7], [4, 30]), 'grenzabstand')).toBeCloseTo(-1)
+    expect(value(notch([6, 30], [6, 3], [5, 3], [5, 30]), 'grenzabstand')).toBeCloseTo(-3)
+    // The notch runs through the whole house: no corner of either lies inside the other.
+    expect(value(notch([6, 30], [6, -5], [5, -5], [5, 30]), 'grenzabstand')).toBeCloseTo(-4)
+  })
+  it('sees an upper storey that sticks out', () => {
+    const w = build((h) => {
+      h.lage.bezugspunkt = [17, 0]
+      h.geschosse[0].umriss = [[0, 0], [9, 0], [9, 8], [0, 8]]
+      h.geschosse[0].oeffnungen = []
+    })
+    expect(value(w, 'grenzabstand')).toBeCloseTo(3)
   })
 })
 
 describe('setback', () => {
   const rule: Setback = {
-    faktor: 1, mindestens: 2.5, schmale_wand: { bis: 5, mindestens: 2 }, giebel_anteil: 0.25, ueberstand_bis: 1.5,
+    faktor: 1, mindestens: 2.5, schmale_wand: { bis: 5, mindestens: 2 }, giebel_anteil: 0.25, ueberstand_bis: 1.5, aussen_bis: 1,
     dach: [{ ueber: 70, anteil: 1 }, { ueber: 45, anteil: 0.25 }],
   }
   const eaves = 0.3 + 4 + 0.3 / Math.cos(Math.PI / 6)
@@ -189,9 +242,69 @@ describe('setback', () => {
     const line: [number, number][] = [[-20, -30], [30, -30], [30, 30], [-20, 30]]
     expect(measure(at(0, -16), 'abstandsflaeche_reserve', rule, line).value).toBeCloseTo(14 - Math.max(2.5, eaves))
   })
+  it('gives a worked example', () => {
+    // Flat roof: skin 3 + 1 + 0.3 = 4.3 m over 100 m, terrain 99.7 m, so walls of 4.6 m. 0.5 · 4.6 = 2.3 m, but at least 2.5 m; 6 m are free.
+    const w = at(0, -14, (h) => (h.dach.form = 'flachdach'))
+    expect(reserve(w, { ...rule, faktor: 0.5 })).toBeCloseTo(3.5)
+    // 1 · 4.6 = 4.6 m.
+    expect(reserve(w)).toBeCloseTo(1.4)
+  })
+  it('finds the gables by the direction of the ridge, and none on a hip roof', () => {
+    const across = Math.tan(Math.PI / 6) * 5
+    // Ridge along y: the south side is the gable.
+    expect(reserve(at(0, -16, (h) => (h.dach.firstrichtung = 'y')))).toBeCloseTo(4 - (eaves + across / 4))
+    expect(reserve(at(16, 0, (h) => (h.dach.firstrichtung = 'y')))).toBeCloseTo(4 - eaves)
+    expect(reserve(at(16, 0, (h) => (h.dach.form = 'walmdach')))).toBeCloseTo(4 - eaves)
+    const steep = 0.3 + 4 + 0.3 / Math.cos(Math.PI / 3) + (4 * Math.tan(Math.PI / 3)) / 4
+    expect(reserve(at(16, 0, (h) => Object.assign(h.dach, { form: 'walmdach', neigung: 60 })))).toBeCloseTo(4 - steep)
+  })
+  it('does not depend on the direction of the outlines', () => {
+    const turned = at(0, -16, (h, p) => {
+      p.grundstueck.grenze.reverse()
+      h.geschosse = h.geschosse.map((g: any) => ({ ...g, umriss: [...g.umriss].reverse() }))
+    })
+    expect(reserve(turned)).toBeCloseTo(4 - eaves)
+  })
+  it('takes a straight wall as one, also with extra points on it', () => {
+    const w = at(0, -16, (h) => (h.geschosse[0].umriss = [[0, 0], [5, 0], [5, 0], [10, 0], [10, 8], [0, 8]]))
+    expect(reserve(w, { ...rule, faktor: 0.01 })).toBeCloseTo(1.5)
+  })
+  it('leaves no free depth where the boundary cuts into the house', () => {
+    const w = at(0, 0, (_, p) => (p.grundstueck.grenze = [[-20, -20], [4, -20], [4, 5], [6, 5], [6, -20], [30, -20], [30, 30], [-20, 30]]))
+    expect(reserve(w)).toBeLessThan(-2)
+  })
+  it('ignores walls that lie wholly below the ground', () => {
+    const w = at(0, -18, (h) => {
+      const cellar = { ...h.geschosse[0], id: 'kg', name: 'Keller', hoehe_ok: -3, umriss: [[0, -1.5], [10, -1.5], [10, 8], [0, 8]], waende: [], oeffnungen: [], treppen: [] }
+      h.geschosse[0].umriss = [[0, 4], [10, 4], [10, 8], [0, 8]]
+      h.geschosse[0].oeffnungen = []
+      h.geschosse[1].umriss = [[0, 4], [10, 4], [10, 8], [0, 8]]
+      h.geschosse[0].treppen = []
+      h.lage.ok_eg_nn = 99.6
+      h.geschosse.unshift(cellar)
+    })
+    // 6 m in front of the storeys above; the cellar alone would leave 0.5 m.
+    expect(reserve(w, { ...rule, faktor: 0.01 })).toBeCloseTo(3.5)
+  })
+  it('also gives the reserve of high terraces and outside stairs', () => {
+    const outside = (aussen: object, r = rule) => measure(at(0, -14, (h) => (h.aussen = aussen)), 'abstandsflaeche_reserve', r)
+    const terrace = (hoehe_ok: number) => ({ terrassen: [{ id: 't', name: 'Terrasse', umriss: [[0, -4], [10, -4], [10, 0], [0, 0]], hoehe_ok }] })
+    // 2 m to the boundary, 2.5 m needed. The ground lies 0.3 m below the floor.
+    expect(outside(terrace(1)).outside).toMatchObject({ name: 'Terrasse', value: expect.closeTo(-0.5) })
+    expect(outside(terrace(0.71)).outside).toBeDefined()
+    expect(outside(terrace(0.7)).outside).toBeUndefined()
+    const stair = { treppen: [{ id: 'tr', von: [5, -5], bis: [5, -1], breite: 1, steigungen: 9, hoehe_von: -0.3, hoehe_bis: 1.3 }] }
+    // The 1 m wide lower end lies 1 m from the boundary and needs 2 m.
+    expect(outside(stair).outside).toMatchObject({ name: 'tr', value: expect.closeTo(-1) })
+  })
+  it('is unclear where the terrain was not measured', () => {
+    const w = at(0, 0, (_, p) => (p.gelaende_hoehenpunkte = [[-20, -20, 99], [30, -20, 99], [30, 5, 101], [-20, 5, 101]]))
+    expect(measure(w, 'abstandsflaeche_reserve', rule)).toEqual({ value: null, reason: expect.stringMatching(/Höhenpunkte/) })
+  })
   it('reports the whole need where a wall lies outside', () => {
     // The gable sides reach across the boundary and need the most.
-    expect(reserve(at(0, -21))).toBeCloseTo(-(eaves + rise / 4))
+    const far = (_: any, p: any) => (p.gelaende_hoehenpunkte = [[-50, -50, 99.7], [50, -50, 99.7], [50, 50, 99.7], [-50, 50, 99.7]])
+    expect(reserve(at(0, -21, far))).toBeCloseTo(-(eaves + rise / 4))
   })
   it('is unclear without a roof, and with a wide overhang', () => {
     expect(measure(at(0, 0, (h) => (h.dach = null)), 'abstandsflaeche_reserve', rule)).toMatchObject({ value: null, reason: /./ })

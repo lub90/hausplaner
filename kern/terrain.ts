@@ -1,7 +1,13 @@
 import Delaunator from 'delaunator'
-import { along, closestParameter, distance, type Vec2, type Vec3 } from './plane.ts'
+import { along, closestParameter, contains, distance, distanceToOutline, type Vec2, type Vec3 } from './plane.ts'
 
 export type Terrain = (p: Vec2) => number
+
+/** Whether a place lies between the height points, so that its height is measured and not assumed. */
+export function measuredArea(points: Vec3[]): (p: Vec2) => boolean {
+  const outline = [...Delaunator.from(points).hull].map((i): Vec2 => [points[i]![0], points[i]![1]])
+  return (p) => contains(outline, p) || distanceToOutline(outline, p) < 0.001
+}
 
 /** Linear inside the triangles between the points; outside them the height of the closest edge point. */
 export function createTerrain(points: Vec3[]): Terrain | null {
