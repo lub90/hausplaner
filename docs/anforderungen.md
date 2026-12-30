@@ -12,6 +12,7 @@
 - **Regeln prüfen:** Entwurf gegen die Regeln des Projekts, mit Abweichung und Fundstelle.
 - **Flächen:** Grundfläche und Wohnfläche. Unter Dachschrägen nach § 4 Wohnflächenverordnung: ab 2 m lichter Höhe voll, von 1 m bis unter 2 m zur Hälfte, darunter nicht.
 - **Bodenaufbau:** Schichten je Raum. Rohbau- und Fertigmaße getrennt.
+- **2D-Plan:** jedes Geschoss so, wie es geplant und in 3D zu sehen ist, mit Maßen von Wand zu Wand, von der Wand zur 1-m- und 2-m-Linie und rund um die Möbel.
 - **Export:** Grundrisse als maßstäbliches PDF, später Schnitte und Ansichten.
 - **Offene Punkte und Gespräche:** anlegen, filtern nach Architekt, Statiker und so weiter, mit Regeln, Varianten und Stellen im Modell verknüpfen, als Liste für den nächsten Termin ausgeben.
 - **Beratung:** Hinweise zu Aufteilung, Tageslicht, Stauraum und Kostentreibern auf Basis der echten Maße.
