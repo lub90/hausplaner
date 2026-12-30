@@ -103,6 +103,33 @@ describe.concurrent('viewing and restoring', () => {
     expect(JSON.parse(kit.read('varianten/a/haus.json')).name).toBe('drei')
   })
 
+  it('stops when a file changes after the backup', async ({ kit }) => {
+    const { states, first } = await kit.twoStates()
+    kit.write('varianten/a/haus.json', house('drei'))
+    kit.addHook('post-commit', 'echo spaet > varianten/a/spaet.md')
+    await expect(states.restore('a', first)).rejects.toThrow(/gerade geändert/)
+    expect(kit.read('varianten/a/spaet.md')).toBe('spaet\n')
+    expect(JSON.parse(kit.read('varianten/a/haus.json')).name).toBe('drei')
+  })
+
+  it('returns to the state before when git cannot bring back every file', async ({ kit }) => {
+    const { states, first } = await kit.twoStates()
+    kit.write('varianten/a/haus.json', house('drei'))
+    kit.removeObject(`${first}:varianten/a/alt.md`)
+    await expect(states.restore('a', first)).rejects.toThrow(/wie vorher/)
+    expect(JSON.parse(kit.read('varianten/a/haus.json')).name).toBe('drei')
+    expect(kit.run('status', '--porcelain')).toBe('')
+  })
+
+  it('says that files are mixed when the way back fails too, and names the backup', async ({ kit }) => {
+    const { states, first } = await kit.twoStates()
+    const current = kit.run('rev-parse', 'HEAD')
+    kit.addHook('pre-commit', 'exit 1')
+    // The way back needs this file of the current state.
+    kit.removeObject('HEAD:varianten/a/neu.md')
+    await expect(states.restore('a', first)).rejects.toThrow(new RegExp(`gemischt.*${current.slice(0, 8)}|${current.slice(0, 8)}.*gemischt`, 's'))
+  })
+
   it('tells about the backup even when the folder already equals the old state', async ({ kit }) => {
     const { states, first } = await kit.twoStates()
     kit.write('varianten/a/haus.json', house('eins'))

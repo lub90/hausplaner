@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { rmSync } from 'node:fs'
+import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect } from 'vitest'
 import { git } from './git.ts'
@@ -71,8 +71,12 @@ describe.concurrent('saving', () => {
     })
     execFileSync('git', ['-C', kit.root, 'fast-import', '--quiet'], { input: commits.join('') })
     kit.run('tag', 'stand/uralt', 'HEAD~202')
+    // A named state on another branch, in the middle of the others by its date.
+    const other = commits[0]!.replace(`refs/heads/${branch}`, 'refs/heads/seite').replace('1700000000', '1700000100')
+    execFileSync('git', ['-C', kit.root, 'fast-import', '--quiet'], { input: other })
+    kit.run('tag', 'stand/seite', 'seite')
     const { states } = await (await kit.open()).list('a')
-    expect(states).toHaveLength(201)
+    expect(states).toHaveLength(202)
     expect(states.at(-1)!.names).toEqual(['uralt'])
     expect(states[0]!.commit).toBe(kit.run('rev-parse', 'HEAD'))
     const dates = states.map((s) => Date.parse(s.date))
@@ -92,6 +96,21 @@ describe.concurrent('saving', () => {
     await expect(states.save('a')).rejects.toThrow(/ungültig/)
     expect(kit.run('status', '--porcelain')).toMatch(/^\?\?/)
     expect(kit.run('tag')).toBe('')
+  })
+
+  it('tells that the state is saved when only its name fails', async ({ kit }) => {
+    const states = await kit.open()
+    mkdirSync(join(kit.root, '.git/refs/tags/stand'), { recursive: true })
+    kit.write('.git/refs/tags/stand/Fertig.lock', '')
+    await expect(states.save('a', 'Fertig')).rejects.toThrow(/gespeichert.*Name/s)
+    expect(kit.commits()).toBe(1)
+    expect((await states.list('a')).states).toMatchObject([{ names: [] }])
+  })
+
+  it('says that a variant is gone when its folder was deleted meanwhile', async ({ kit }) => {
+    const states = await kit.open()
+    rmSync(join(kit.root, 'varianten/a'), { recursive: true })
+    await expect(states.list('a')).rejects.toThrow(/gibt es nicht/)
   })
 
   it('refuses an unknown variant', async ({ kit }) => {
