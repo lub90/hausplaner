@@ -16,6 +16,7 @@
 - **Export:** Grundrisse als maßstäbliches PDF, später Schnitte und Ansichten.
 - **Offene Punkte und Gespräche:** anlegen, filtern nach Architekt, Statiker und so weiter, mit Regeln, Varianten und Stellen im Modell verknüpfen, als Liste für den nächsten Termin ausgeben.
 - **Beratung:** Hinweise zu Aufteilung, Tageslicht, Stauraum und Kostentreibern auf Basis der echten Maße.
+- **Architektenberater:** Ideen mit Claude besprechen. Er kennt Entwurf, Maße, Regeln und Aussehen, macht sich selbst Bilder und trennt Tatsachen von Geschmack.
 
 ## Licht
 

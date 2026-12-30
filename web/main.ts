@@ -1,6 +1,6 @@
 import {
   AlignVerticalSpaceAround, Box, ChartColumn, Columns2, DoorOpen, DraftingCompass, FileDown, Footprints, History, House,
-  Layers, ListChecks, Map as MapIcon, MapPin, MessagesSquare, NotebookPen, Share, SquareDashed, Sun, Wrench,
+  Layers, Lightbulb, ListChecks, Map as MapIcon, MapPin, MessagesSquare, NotebookPen, Share, SquareDashed, Sun, Wrench,
 } from 'lucide'
 import * as THREE from 'three'
 import { placeName } from '../kern/place.ts'
@@ -9,6 +9,8 @@ import type { Location } from '../kern/notes.ts'
 import { placeHere, visit } from '../kern/visit.ts'
 import type { Plot } from '../kern/schema.ts'
 import type { AppState } from '../server/load.ts'
+import { Address, lightMark } from './address.ts'
+import { advicePanel } from './advice.ts'
 import { Menu } from './bar.ts'
 import { comparePanel } from './compare.ts'
 import { Controls, stride } from './controls.ts'
@@ -100,6 +102,8 @@ function light() {
 }
 
 function showProgress(progress: Progress) {
+  // For `npm run bild`.
+  document.body.dataset.licht = lightMark(progress)
   lights.progress(progress)
   const badge = byId('light')
   badge.hidden = progress.kind === 'done'
@@ -116,6 +120,29 @@ function stand(pose: Pose) {
   eyes = world ? eyeHeight(pose.feet, world.ceiling(pose)) : pose.feet
   controls.heading = pose.heading
   controls.pitch = 0
+}
+
+const address = new Address({
+  hash: () => location.hash,
+  variants: () => state?.variants.map((v) => v.id) ?? [],
+  shown: () => (viewed ? null : chosen),
+  choose,
+  world: () => world,
+  stand(view) {
+    stand(view)
+    controls.pitch = view.pitch
+    if (plan.shown) showPlan(false)
+  },
+  marks: document.body.dataset,
+  changed: showNotes,
+})
+
+/** Shows the current state of a variant. */
+function choose(variant: string) {
+  chosen = variant
+  viewed = null
+  show()
+  panels.refresh()
 }
 
 /** Shows the current state; the viewer stays where they are. */
@@ -197,6 +224,7 @@ function note(kind: 'error' | 'warning', title: string, lines: string[] = []) {
 function showNotes() {
   const notes: HTMLElement[] = []
   if (!connected) notes.push(note('error', texts.disconnected))
+  if (address.error) notes.push(note('warning', address.error))
   if (drawingError) notes.push(note('error', texts.drawing, [drawingError]))
   if (viewed) {
     const box = note('warning', viewed.comparing === undefined ? texts.viewing(viewed.label) : texts.comparing(viewed.label))
@@ -272,6 +300,7 @@ panels.add(floorsPanel(currentHouse), menus.analysis, Layers)
 panels.add(lights, menus.tools, Sun)
 panels.add(plansPanel(() => chosen, () => viewed), menus.export, FileDown)
 panels.add(rulesPanel({ state: () => state, world: () => world }), menus.analysis, ListChecks)
+panels.add(advicePanel({ house: currentHouse, world: () => world, visit: places.visit }), menus.analysis, Lightbulb)
 panels.add(pointsPanel(places), menus.notes, MapPin)
 panels.add(talksPanel(places), menus.notes, MessagesSquare)
 
@@ -291,6 +320,7 @@ function load(): Promise<void> {
     }
     show()
     panels.refresh()
+    address.arrive()
   })
   return loading
 }
@@ -319,10 +349,7 @@ function frame(now: number) {
 
 variantList.addEventListener('change', () => {
   menus.design.close()
-  chosen = variantList.value
-  viewed = null
-  show()
-  panels.refresh()
+  choose(variantList.value)
   canvas.focus()
 })
 
@@ -331,6 +358,7 @@ if (renderer) {
   // Sends a message on connecting and after every change.
   const events = new EventSource('/api/ereignisse')
   events.onmessage = () => void load()
+  addEventListener('hashchange', () => address.follow())
   events.onerror = () => {
     connected = false
     showNotes()

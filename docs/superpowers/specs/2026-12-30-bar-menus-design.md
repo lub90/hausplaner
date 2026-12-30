@@ -9,7 +9,7 @@
 | Entwurf | variant, states, compare |
 | Bewegen & Ansicht | entrance, 2D plan / 3D view, height lines |
 | Werkzeuge | light (measuring follows with #25) |
-| Auswertung | areas, floors, rules (advice follows with #13 and #23) |
+| Auswertung | areas, floors, rules, advice |
 | Notizen | points, talks |
 | Export | floor plans as PDF |
 
