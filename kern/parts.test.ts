@@ -130,6 +130,12 @@ describe('garage and carport', () => {
     const w = world(carport, (h) => (h.aussen.nebengebaeude[0].hoehe = 1.5))
     expect(walk(w, { x: -6, y: 2, feet: 99.7 }, [-1, 2]).x).toBeLessThanOrEqual(-4)
   })
+  it('do not stop someone above their roof', () => {
+    const w = world(carport)
+    expect(w.blocked({ x: -2, y: 4, feet: 102.5 })).toBe(false)
+    expect(w.blocked({ x: -2, y: 2, feet: 102 })).toBe(false)
+    expect(placeName(w, { x: -2, y: 2, feet: 102.5 })).toBeNull()
+  })
   it('tell their name', () => {
     expect(placeName(world(garage), { x: -2, y: 4, feet: 99.8 })).toBe('Garage')
     expect(placeName(world(garage), { x: -2, y: 9, feet: 99.7 })).toBeNull()
@@ -152,8 +158,8 @@ describe('head room', () => {
   const steep: Change = (h) => Object.assign(h.dach, { neigung: 45, kniestock: 0 })
   it('ends the way at 1 m, even above a low outer wall', () => {
     const at = walk(world(steep), { x: 8, y: 3, feet: 103 }, [8, -2])
-    expect(at.y).toBeGreaterThan(0.99)
-    expect(at.y).toBeLessThan(1.15)
+    expect(at.y).toBeGreaterThanOrEqual(1)
+    expect(at.y).toBeLessThan(1.05)
     expect(at.feet).toBeCloseTo(103)
   })
   it('goes on in a dormer', () => {
@@ -162,6 +168,22 @@ describe('head room', () => {
     // Front from 0.4 to 0.6 m, body 0.22 m.
     expect(at.y).toBeGreaterThan(0.82)
     expect(at.y).toBeLessThan(0.95)
+  })
+  it('goes on bent over under a front that hangs on the roof', () => {
+    const w = world(steep, (h) => (h.dach.gauben = [{ id: 'g', seite: 'klein', abstand: 6, breite: 3, zurueck: 1.4, hoehe: 2.5 }]))
+    expect(walk(w, { x: 7.5, y: 3, feet: 103 }, [7.5, 1.1]).y).toBeCloseTo(1.1)
+  })
+  it('counts on the last steps of the stair already', () => {
+    expect(world(steep).ceiling({ x: 8, y: 1.5, feet: 102.5 })).toBeCloseTo(104.5)
+    expect(world(steep).ceiling({ x: 8, y: 1.5, feet: 102.3 })).toBe(Infinity)
+  })
+  it('lets nobody start at a door in a dormer', () => {
+    const w = world(steep, (h) => {
+      h.geschosse[0].oeffnungen = []
+      h.dach.gauben = [{ id: 'g', seite: 'klein', abstand: 6, breite: 3, zurueck: 0.4, hoehe: 2.5, bis_boden: true }]
+      h.geschosse[1].oeffnungen = [{ id: 'balkon', wand: 'g', art: 'tuer', abstand: 1, breite: 1, hoehe: 2.1 }]
+    })
+    expect(startPose(w)).toMatchObject({ x: expect.closeTo(5), y: expect.closeTo(5) })
   })
   it('tells the ceiling for the eyes', () => {
     const w = world(steep)
@@ -206,5 +228,8 @@ describe('basement', () => {
     expect(hints(world(cellar(2), lower)).join('\n')).not.toMatch(/„kf“/)
     const terrace: Change = (h) => (h.aussen = { terrassen: [{ id: 't', name: 'T', umriss: [[0, -2], [10, -2], [10, 0], [0, 0]], hoehe_ok: 0 }] })
     expect(hints(world(cellar(2), lower, terrace)).join('\n')).toMatch(/„kf“.*0,85 m unter/)
+    // A sunken terrace replaces the ground.
+    const sunken: Change = (h) => (terrace(h, null), (h.aussen.terrassen[0].hoehe_ok = -2.9))
+    expect(hints(world(cellar(1), sunken)).join('\n')).not.toMatch(/„kf“/)
   })
 })

@@ -185,7 +185,10 @@ type StoreyStair = Storey['treppen'][number]
 /** All flights of a stair between two storeys, from the bottom up. */
 export const flights = (stair: StoreyStair) => [stair, ...stair.podeste].map(({ von, bis, steigungen }) => ({ von, bis, steigungen }))
 
-/** The whole area of a stair: for one with landings the rectangle around everything, along the first flight. */
+/**
+ * Hole in the slab above a stair, counterclockwise. With landings it is the rectangle around everything, along the first
+ * flight; the floor reaches in as far as the end of the last flight.
+ */
 export function stairwell(stair: StoreyStair): Vec2[] {
   if (!stair.podeste.length) return strip(stair.von, stair.bis, stair.breite)
   const length = distance(stair.von, stair.bis)
@@ -193,7 +196,33 @@ export function stairwell(stair: StoreyStair): Vec2[] {
   const points = [...flights(stair).flatMap((f) => strip(f.von, f.bis, stair.breite)), ...stair.podeste.flatMap((p) => p.umriss)]
   const box = bounds(points.map(([x, y]) => [x * ux + y * uy, y * ux - x * uy]))
   const corners: Vec2[] = [[box.minX, box.minY], [box.maxX, box.minY], [box.maxX, box.maxY], [box.minX, box.maxY]]
-  return corners.map(([s, t]) => [s * ux - t * uy, s * uy + t * ux])
+  const last = flights(stair).at(-1)!
+  const local = ([x, y]: Vec2): Vec2 => [x * ux + y * uy, y * ux - x * uy]
+  const [start, end] = [local(last.von), local(last.bis)]
+  const run = distance(start, end)
+  const ahead: Vec2 = [(end[0] - start[0]) / run, (end[1] - start[1]) / run]
+  const outline = corners.flatMap((a, i): Vec2[] => {
+    const b = corners[(i + 1) % 4]!
+    const size = distance(a, b)
+    const edge: Vec2 = [(b[0] - a[0]) / size, (b[1] - a[1]) / size]
+    // Outside is on the right of each edge.
+    if (ahead[0] * edge[1] - ahead[1] * edge[0] < 0.999) return [a]
+    const depth = (a[0] - end[0]) * ahead[0] + (a[1] - end[1]) * ahead[1]
+    if (depth < 0.001) return [a]
+    const middle = (end[0] - a[0]) * edge[0] + (end[1] - a[1]) * edge[1]
+    const at = (s: number, inward: number): Vec2 => [a[0] + edge[0] * s - ahead[0] * inward, a[1] + edge[1] * s - ahead[1] * inward]
+    const [from, to] = [Math.max(0, middle - stair.breite / 2), Math.min(size, middle + stair.breite / 2)]
+    return [a, at(from, 0), at(from, depth), at(to, depth), at(to, 0)]
+  })
+  // At a corner of the rectangle the edge folds back on itself: drop the tip.
+  const same = (p: Vec2, q: Vec2) => distance(p, q) < 0.001
+  const distinct = outline.filter((p, i) => !same(p, outline.at(i - 1)!))
+  const isTip = (p: Vec2, i: number) => {
+    const [before, after] = [distinct.at(i - 1)!, distinct[(i + 1) % distinct.length]!]
+    const [v, w] = [[before[0] - p[0], before[1] - p[1]], [after[0] - p[0], after[1] - p[1]]] as [Vec2, Vec2]
+    return Math.abs(v[0] * w[1] - v[1] * w[0]) < 1e-6 && v[0] * w[0] + v[1] * w[1] > 0
+  }
+  return distinct.filter((p, i) => !isTip(p, i)).map(([s, t]) => [s * ux - t * uy, s * uy + t * ux])
 }
 
 /** Height after the given number of steps. */
@@ -260,10 +289,11 @@ export function railings(house: House): Railing[] {
   const runs = stairRuns(house).filter((run) => !run.outside).map((run) => ({ run, outline: strip(run.von, run.bis, run.width) }))
   return slabs(house).flatMap(({ storey, holes, top }) =>
     holes.flatMap((hole) => {
-      const centre = along(hole[0]!, hole[2]!, 0.5)
-      const needed = (p: Vec2) => {
+      const needed = (p: Vec2, a: Vec2, b: Vec2) => {
         if (storey.waende.some((w) => distanceToSegment(w.von, w.bis, p) < w.staerke / 2 + 0.1)) return false
-        const inside = along(p, centre, 0.03 / distance(p, centre))
+        // The hole runs counterclockwise: inside is on the left.
+        const length = distance(a, b)
+        const inside: Vec2 = [p[0] - ((b[1] - a[1]) / length) * 0.03, p[1] + ((b[0] - a[0]) / length) * 0.03]
         return !runs.some(({ run, outline }) => contains(outline, inside) && Math.abs(stairHeight(run, inside) - top) < CLOSE)
       }
       return hole.flatMap((a, i) => {
@@ -272,7 +302,7 @@ export function railings(house: House): Railing[] {
         const found: Railing[] = []
         let start: number | null = null
         for (let k = 0; k <= parts; k++) {
-          const guarded = k < parts && needed(along(a, b, (k + 0.5) / parts))
+          const guarded = k < parts && needed(along(a, b, (k + 0.5) / parts), a, b)
           if (guarded) start ??= k
           else if (start !== null) {
             // Too short ones are only gaps beside a wall.

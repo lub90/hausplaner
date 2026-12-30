@@ -226,7 +226,9 @@ export function startPose(world: World): Pose {
     const storeys = [...house.geschosse].sort((a, b) => Math.abs(a.hoehe_ok) - Math.abs(b.hoehe_ok))
     for (const storey of storeys) {
       for (const door of storey.oeffnungen.filter((o) => o.art === 'tuer')) {
-        const wall = storey.waende.find((w) => w.id === door.wand)!
+        const wall = storey.waende.find((w) => w.id === door.wand)
+        // Doors in dormers lead onto the roof.
+        if (!wall) continue
         const length = distance(wall.von, wall.bis)
         const centre = along(wall.von, wall.bis, (door.abstand + door.breite / 2) / length)
         const normal: Vec2 = [(wall.bis[1] - wall.von[1]) / length, (wall.von[0] - wall.bis[0]) / length]

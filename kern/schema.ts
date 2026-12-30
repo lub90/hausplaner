@@ -122,7 +122,7 @@ const roof = z.strictObject({
 const outbuilding = z.strictObject({
   id,
   name: z.string(),
-  umriss: polygon,
+  umriss: z.array(point2).min(3).max(50),
   hoehe_ok: level,
   hoehe: size,
   dachstaerke: size.default(0.2),

@@ -1,7 +1,10 @@
 /** Height of the eyes of a person 1.70 m tall. */
-export const EYES = 1.58
+const EYES = 1.58
 /** Space kept between the eyes and a sloping ceiling. */
-export const HAIR = 0.12
+const HAIR = 0.12
+
+/** Height of the eyes; under a slope one bends down. */
+export const eyeHeight = (feet: number, ceiling: number) => Math.min(feet + EYES, ceiling - HAIR)
 
 const ACROSS = 80
 const [LEAST, MOST] = [45, 75]

@@ -4,7 +4,7 @@ Ordered by the owner on 2026-12-30, details decided by Claude. Issue #17.
 
 ## Intent
 
-A real preliminary design has dormers, a stair with two flights, a garage and a basement. Walking through it should
+Many houses have dormers, stairs with two flights, a garage and a basement. Walking through it should
 feel like a person 1.70 m tall, with believable proportions.
 
 - Goals: draw these parts, walk through them, see where the clear height reaches 1 m and 2 m.
@@ -25,7 +25,7 @@ feel like a person 1.70 m tall, with believable proportions.
   height above the floor), `wandstaerke`, `bis_boden` (front wall reaches the floor). Flat roof. With `zurueck` 0 the
   outer wall itself rises. Otherwise windows go into the front with `wand` = id of the dormer.
 - `treppen[].podeste[]`: each landing has an `umriss` and the flight that leads on (`von`, `bis`, `steigungen`). The
-  rise is the same everywhere. The hole in the slab is the rectangle around all flights and landings.
+  rise is the same everywhere. The hole in the slab is the rectangle around all flights and landings, but the floor reaches in to the end of the last flight.
 - `aussen.nebengebaeude[]`: `id`, `name`, `umriss`, `hoehe_ok`, `hoehe` (clear), `dachstaerke`, `waende`, `oeffnungen`,
   `stuetzen`. Garage and carport differ only in having walls or posts.
 - A basement is a storey below 0, as before. New hint: a window that lies in the soil.
@@ -35,9 +35,10 @@ feel like a person 1.70 m tall, with believable proportions.
 - The underside of the roof is flat inside a dormer until the main roof reaches the same height. Walls follow it,
   including the jump at the cheeks.
 - Height lines are the border of the area with at least 1 m or 2 m, calculated from slope, knee wall and dormers, cut out at stairs.
-- Below 1 m clear height nobody walks on; between that and standing height the eyes go down.
+- Under the main roof nobody walks on below 1 m clear height; between that and standing height the eyes go down.
 - The edge of a stairwell gets a railing, except at walls and where the stair arrives. Nobody falls more than 0.6 m into
   a stairwell or from one flight to the other.
+- Outbuildings have flat roofs: below 1.70 m they stop the walker. There is no cellar below outbuildings and terraces.
 
 ## View
 

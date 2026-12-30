@@ -112,8 +112,9 @@ function openingHints(world: World, house: House): string[] {
       const floor = house.lage.ok_eg_nn + storey.hoehe_ok
       const [x, y] = houseToWorld(house.lage, outside)
       if (!isPassage(door)) {
-        const platform = platforms(house).filter((t) => contains(t.umriss, outside)).map((t) => house.lage.ok_eg_nn + t.hoehe_ok)
-        const depth = Math.max(world.terrain([x, y]), ...platform) - floor - door.bruestung
+        // A terrace replaces the ground, also where it lies deeper.
+        const paved = platforms(house).filter((t) => contains(t.umriss, outside)).map((t) => house.lage.ok_eg_nn + t.hoehe_ok)
+        const depth = (paved.length ? Math.max(...paved) : world.terrain([x, y])) - floor - door.bruestung
         return depth > SOIL ? [texts.windowInSoil(door.id, depth)] : []
       }
       const difference = world.settle({ x, y, feet: floor }).feet - floor

@@ -8,7 +8,7 @@ import { Controls, stride } from './controls.ts'
 import { Looks, TextureStore } from './looks.ts'
 import { buildScene, disposeScene, toView, type Drawing } from './scene.ts'
 import { texts } from './texts.ts'
-import { EYES, HAIR, verticalAngle } from './view.ts'
+import { eyeHeight, verticalAngle } from './view.ts'
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const canvas = byId<HTMLCanvasElement>('view')
@@ -83,7 +83,7 @@ function goToEntrance() {
   if (!world) return
   const pose = startPose(world)
   at = pose
-  eyes = pose.feet + EYES
+  eyes = eyeHeight(pose.feet, world.ceiling(pose))
   controls.heading = pose.heading
   controls.pitch = 0
 }
@@ -190,8 +190,7 @@ function frame(now: number) {
   if (world && at) {
     const by = stride(controls.pressed, controls.heading, controls.run, seconds)
     if (by[0] || by[1]) at = world.move(at, by)
-    // Under a slope one bends down.
-    const goal = Math.min(at.feet + EYES, world.ceiling(at) - HAIR)
+    const goal = eyeHeight(at.feet, world.ceiling(at))
     eyes += (goal - eyes) * Math.min(1, seconds * 12)
     camera.position.copy(toView([at.x, at.y, eyes]))
     camera.rotation.set((controls.pitch * Math.PI) / 180, ((controls.heading - 90) * Math.PI) / 180, 0)

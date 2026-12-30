@@ -92,6 +92,51 @@ describe('walls', () => {
   })
 })
 
+// An outline away from the origin: 10 m along x from 3, 8 m along y from 2. Every place is given as distance
+// along the ridge from the small end and from the eaves of the dormer's side.
+describe.each([['x', 'klein'], ['x', 'gross'], ['y', 'klein'], ['y', 'gross']])('ridge along %s, side %s', (firstrichtung, seite) => {
+  const depth = firstrichtung === 'x' ? 8 : 10
+  const at = (u: number, v: number): Vec2 => {
+    const across = seite === 'klein' ? v : depth - v
+    return firstrichtung === 'x' ? [3 + u, 2 + across] : [3 + across, 2 + u]
+  }
+  const moved = (h: any) => {
+    const by = ([x, y]: Vec2): Vec2 => [x + 3, y + 2]
+    for (const storey of h.geschosse) {
+      storey.umriss = storey.umriss.map(by)
+      for (const w of storey.waende) Object.assign(w, { von: by(w.von), bis: by(w.bis) })
+    }
+    h.geschosse[0].treppen = []
+    h.dach.firstrichtung = firstrichtung
+    h.dach.gauben[0].seite = seite
+  }
+  const near = (p: Vec2) => p.map((v) => expect.closeTo(v))
+
+  it('raises the ceiling at the right place only', () => {
+    const under = roofUnderside(house(moved))!
+    expect(under(at(5, 1.5))).toBeCloseTo(5.5)
+    for (const u of [2.9, 7.1]) expect(under(at(u, 1.5))).toBeCloseTo(4.5)
+    expect(under(at(5, 0.9))).toBeCloseTo(3.9)
+    expect(under(at(5, depth - 1.5))).toBeCloseTo(4.5)
+  })
+  it('places front and cheeks', () => {
+    const shapes = wallShapes(house(moved))
+    const [front, a, b] = ['gaube', 'gaube-a', 'gaube-b'].map((id) => shapes.find((w) => w.wall.id === id)!.wall)
+    expect([front!.von, front!.bis]).toEqual([near(at(3, 1.1)), near(at(7, 1.1))])
+    expect([a!.von, a!.bis]).toEqual([near(at(3.1, 1.2)), near(at(3.1, 2.5))])
+    expect([b!.von, b!.bis]).toEqual([near(at(6.9, 1.2)), near(at(6.9, 2.5))])
+  })
+  it('leads the height line into it', () => {
+    expect(heightLines(house(moved), 2)).toContainEqual([near(at(3.2, 1.2)), near(at(6.8, 1.2))])
+  })
+  it('ends at the gable', () => {
+    const length = 18 - depth
+    const width = (breite: number) => (h: any) => (moved(h), (h.dach.gauben[0].breite = breite))
+    expect(errors(width(length - 3))).toBe('')
+    expect(errors(width(length - 2.9))).toMatch(/über das Dach/)
+  })
+})
+
 describe('mistakes', () => {
   const window = (part: object) => (h: any) =>
     (h.geschosse[1].oeffnungen = [{ id: 'f', wand: 'gaube', art: 'fenster', abstand: 1, breite: 2, hoehe: 1.2, bruestung: 1.1, ...part }])
@@ -100,6 +145,7 @@ describe('mistakes', () => {
     ['below the roof', (h) => (h.dach.gauben[0].hoehe = 1), /„gaube“.*unter dem Dach/],
     ['past the gable', (h) => (h.dach.gauben[0].abstand = 6.5), /„gaube“.*über das Dach/],
     ['narrower than its walls', (h) => (h.dach.gauben[0].breite = 0.4), /„gaube“.*schmal/],
+    ['with hardly any room between them', (h) => (h.dach.gauben[0].breite = 0.49), /„gaube“.*schmal/],
     ['shallower than its front', (h) => Object.assign(h.dach.gauben[0], { hoehe: 1.15 }), /„gaube“.*flach/],
     ['overlapping', (h) => h.dach.gauben.push({ ...dormer, id: 'g2', abstand: 6 }), /„gaube“ und „g2“ überschneiden/],
     ['on a hip roof', (h) => (h.dach.form = 'walmdach'), /Gauben.*Satteldach/],
@@ -162,6 +208,14 @@ describe('height lines', () => {
     expect(heightLines(house(plain), 4)).toEqual([])
     expect(heightLines(house((h) => (plain(h), (h.dach.form = 'flachdach'))), 1)).toEqual([])
     expect(heightLines(house((h) => (h.dach = null)), 1)).toEqual([])
+  })
+  it.each([[2.6, 0], [2.85, 0.25], [3.1, 0.5], [3, 0]])('reach into a dormer exactly as high as the line, floor at %d m', (hoehe_ok, kniestock) => {
+    const equal = house((h) => (without(h), (h.geschosse[1].hoehe_ok = hoehe_ok), Object.assign(h.dach, { kniestock }), Object.assign(h.dach.gauben[0], { hoehe: 2, zurueck: 0.5 })))
+    expect(heightLines(equal, 2)).toContainEqual(closeLine([3.2, 0.7], [6.8, 0.7]))
+  })
+  it('visit two dormers in order, however they are listed', () => {
+    const two = house((h) => (without(h), (h.dach.gauben = [{ ...dormer, id: 'g2', abstand: 7, breite: 2 }, { ...dormer, abstand: 1 }])))
+    expect(length(heightLines(two, 2))).toBeCloseTo(20 + 4 * 0.8)
   })
   it('form a rectangle under a hip roof', () => {
     const lines = heightLines(house((h) => (plain(h), (h.dach.form = 'walmdach'))), 1)

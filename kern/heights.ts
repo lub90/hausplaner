@@ -47,7 +47,7 @@ export function heightLines(house: House, height: number): Line[] {
       const raised = dormers(house)
         .filter((d) => roof.gauben.find((g) => g.id === d.id)!.seite === side)
         // Inside a dormer the line moves forward to its front wall.
-        .filter((d) => d.ceiling - storey.hoehe_ok >= height && d.front + d.wall < inset)
+        .filter((d) => d.ceiling - storey.hoehe_ok > height - 1e-6 && d.front + d.wall < inset)
         .sort((a, b) => a.from - b.from)
       for (const d of raised) {
         const [left, right, front] = [d.from + d.wall, d.to - d.wall, d.front + d.wall]
