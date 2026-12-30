@@ -10,6 +10,7 @@ export const texts = {
   unreadable: (detail: string) => `Die Datei ist nicht lesbar: ${detail}`,
   tooLarge: 'Die Datei ist zu groß (mehr als 5 MB).',
   imageTooLarge: 'Das Bild ist zu groß (mehr als 10 MB).',
+  tooManyPixels: (most: number) => `Das Bild hat zu viele Pixel (mehr als ${most} Pixel breit oder hoch).`,
   noImage: 'Die Datei ist kein Bild im Format JPEG, PNG oder WebP.',
   image: (id: string, message: string) => `Bild zu „${id}“: ${message}`,
   outside: 'Der Verweis führt aus dem Projektordner hinaus.',

@@ -176,7 +176,7 @@ export class ProjectStore {
       }
     }
 
-    const images: Record<string, string> = {}
+    const images: [string, string][] = []
     const surroundings = this.#surroundings
     if (surroundings) {
       const messages = this.#plot ? unknownNeighbours(surroundings, this.#plot) : []
@@ -185,7 +185,7 @@ export class ProjectStore {
           const { size, changed } = await readImage(await resolveInside(this.root, bild), 'head')
           // Changes with the file, so the view loads exactly the changed images again.
           const version = createHash('sha256').update(JSON.stringify([bild, size, changed])).digest('hex').slice(0, 16)
-          images[id] = `/api/bild?${new URLSearchParams({ id, v: version })}`
+          images.push([id, `/api/bild?${new URLSearchParams({ id, v: version })}`])
         } catch (error) {
           messages.push(texts.image(id, readableError(error)))
         }
@@ -201,7 +201,7 @@ export class ProjectStore {
       name: project?.name ?? null,
       plot: this.#plot,
       surroundings: surroundings && withoutPaths(surroundings),
-      images,
+      images: Object.fromEntries(images),
       variants,
       activeVariant: variants.some((v) => v.id === wanted) ? wanted! : (variants[0]?.id ?? null),
       problems,

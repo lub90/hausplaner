@@ -395,9 +395,35 @@ describe('server', () => {
 })
 
 describe('surroundings', () => {
-  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
-  const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8])
-  const WEBP = Buffer.from('RIFF\x04\x00\x00\x00WEBPVP8 ', 'latin1')
+  const png = (width: number, height: number) => {
+    const head = Buffer.from('\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\0\0\0\0\0', 'latin1')
+    head.writeUInt32BE(width, 16)
+    head.writeUInt32BE(height, 20)
+    return head
+  }
+  /** With a comment block before the size, as cameras write it. */
+  const jpeg = (width: number, height: number) => {
+    const size = Buffer.from([0xff, 0xc2, 0, 11, 8, 0, 0, 0, 0, 1, 0, 0, 0])
+    size.writeUInt16BE(height, 5)
+    size.writeUInt16BE(width, 7)
+    return Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xfe, 0, 5, 1, 2, 3]), size])
+  }
+  const webp = (kind: 'VP8 ' | 'VP8L' | 'VP8X', width: number, height: number) => {
+    const head = Buffer.alloc(30)
+    head.write('RIFF\0\0\0\0WEBP' + kind, 'latin1')
+    if (kind === 'VP8 ') {
+      head.writeUInt16LE(width, 26)
+      head.writeUInt16LE(height, 28)
+    } else if (kind === 'VP8L') {
+      head[20] = 0x2f
+      head.writeUInt32LE((width - 1) | ((height - 1) << 14), 21)
+    } else {
+      head.writeUIntLE(width - 1, 24, 3)
+      head.writeUIntLE(height - 1, 27, 3)
+    }
+    return head
+  }
+  const PNG = png(8192, 1)
   const ID = 'wiese ä/../1'
   const textures = (...list: [string, string][]) => ({
     format: 1, texturen: list.map(([id, bild]) => ({ id, bild, breite: 1, hoehe: 1, hinweis: 'vertraulich' })), boden: { textur: list[0]![0] },
@@ -410,7 +436,10 @@ describe('surroundings', () => {
     image('bild.dat', PNG)
   })
 
-  it.each([['image/png', PNG], ['image/jpeg', JPEG], ['image/webp', WEBP]])('serves %s by its content', async (type, data) => {
+  it.each([
+    ['image/png', PNG], ['image/jpeg', jpeg(8192, 8192)], ['image/webp', webp('VP8 ', 8192, 1)],
+    ['image/webp', webp('VP8L', 8192, 1)], ['image/webp', webp('VP8X', 8192, 1)],
+  ])('serves %s by its content', async (type, data) => {
     image('bild.dat', data)
     const { port, store } = await serve()
     expect(store.state.problems).toEqual([])
@@ -426,6 +455,14 @@ describe('surroundings', () => {
     })
     const { port, store } = await serve()
     expect((await get(port, store.state.images['tal']!)).status).toBe(200)
+  })
+
+  it('serves an image with an unusual id', async () => {
+    write('umgebung.json', textures(['__proto__', 'bild.dat']))
+    const { port, store } = await serve()
+    const images = JSON.parse((await get(port, '/api/stand')).body).images
+    expect(Object.keys(images)).toEqual(['__proto__'])
+    expect(await store.image('__proto__')).not.toBeNull()
   })
 
   it('tells the browser neither paths nor notes', async () => {
@@ -447,6 +484,13 @@ describe('surroundings', () => {
     ['a missing file', () => rmSync(join(root, 'bild.dat')), /fehlt/],
     ['a file that is no image', () => image('bild.dat', '<svg onload="x"/>'), /JPEG, PNG oder WebP/],
     ['a very large file', () => image('bild.dat', Buffer.concat([PNG, Buffer.alloc(10 * 1024 * 1024)])), /zu groß/],
+    ['a picture with too many pixels', () => image('bild.dat', png(8193, 1)), /8192 Pixel/],
+    ['a high JPEG', () => image('bild.dat', jpeg(1, 8193)), /8192 Pixel/],
+    ['a wide WebP', () => image('bild.dat', webp('VP8 ', 8193, 1)), /8192 Pixel/],
+    ['a wide lossless WebP', () => image('bild.dat', webp('VP8L', 8193, 1)), /8192 Pixel/],
+    ['a high extended WebP', () => image('bild.dat', webp('VP8X', 1, 8193)), /8192 Pixel/],
+    ['a picture without size', () => image('bild.dat', PNG.subarray(0, 12)), /JPEG, PNG oder WebP/],
+    ['a cut off JPEG', () => image('bild.dat', jpeg(1, 1).subarray(0, 12)), /JPEG, PNG oder WebP/],
     ['a path outside', () => {
       writeFileSync(join(base, 'fremd.png'), PNG)
       write('umgebung.json', textures([ID, '../fremd.png']))
@@ -457,7 +501,7 @@ describe('surroundings', () => {
       symlinkSync(join(base, 'fremd'), join(root, 'link'), 'junction')
       write('umgebung.json', textures([ID, 'link/bild.png']))
     }, /aus dem Projektordner hinaus/],
-    ['a folder', () => write('umgebung.json', textures([ID, 'varianten'])), /nicht lesbar|JPEG/],
+    ['a folder', () => write('umgebung.json', textures([ID, 'varianten'])), /JPEG, PNG oder WebP/],
   ])('names %s and shows the rest', async (_, spoil, message) => {
     spoil()
     const { state } = await load()
