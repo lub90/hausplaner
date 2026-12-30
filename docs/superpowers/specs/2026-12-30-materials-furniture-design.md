@@ -30,7 +30,8 @@ Rooms can be judged with their real colours and with furniture of real size. Cla
 ## Hints of `npm run pruefen`
 
 Furniture that overlaps a wall (more than 2 cm), stands within 0.6 m before or behind a door or passage, over a stairwell, outside
-the storey, or reaches into ceiling or roof. Hints never block a design.
+the storey, or reaches into ceiling or roof. A lamp hung above one's head over a stair and things that another wall hides from the
+door give none. Hints never block a design.
 
 ## Elsewhere
 

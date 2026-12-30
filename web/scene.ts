@@ -101,7 +101,11 @@ function wallEdges(part: WallShape, others: WallShape[]) {
   const hidden = ([[wall.von, before, -before], [wall.bis, after, length + after]] as const).flatMap(([end, longer, place]) =>
     others.some((o) => {
       const [ox, oy] = direction(o.wall, o.length)
-      return o !== part && longer > 0 && Math.abs(o.wall.staerke / 2 - longer) < 1e-6 && Math.abs(x * ox + y * oy) < 1e-3 && [o.wall.von, o.wall.bis].some((p) => distance(p, end) < 1e-3)
+      const atStart = distance(o.wall.von, end) < 1e-3
+      if (!atStart && distance(o.wall.bis, end) >= 1e-3) return false
+      // Only a closed face covers the end: the other wall has to be long enough and without an opening here.
+      const covers = o.length >= wall.staerke / 2 && !o.openings.some((opening) => (atStart ? opening.abstand : o.length - opening.abstand - opening.breite) < wall.staerke / 2)
+      return covers && o !== part && longer > 0 && Math.abs(o.wall.staerke / 2 - longer) < 1e-6 && Math.abs(x * ox + y * oy) < 1e-3
     }) ? [place] : [],
   )
   const geometry = sides(outline, holes, wall.staerke)

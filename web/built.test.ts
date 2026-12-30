@@ -212,6 +212,14 @@ describe('materials and furniture', () => {
     for (const [x, y] of [[0, 0.1], [0, 7.9], [10, 0.1], [10, 7.9]] as const) expect(at([x ? 13 : -3, y, 101], [x, y, 101]), `${x} ${y}`).toBe('ff0000')
     expect(at([8, 1, 101], [8, 3, 101])).toBe('00ff00')
   })
+  it.each([['opening at the corner', { abstand: 0, breite: 1 }], ['opening that nearly reaches it', { abstand: 0.1, breite: 1 }], ['opening further away', { abstand: 0.2, breite: 1 }], ['opening at the other corner', { abstand: 8.7, breite: 1 }]])('leave no hole beside an %s', (_, place) => {
+    const { built } = build({ house: (h) => (h.geschosse[0].oeffnungen = [{ id: 'd', wand: 'eg-s', art: 'durchgang', hoehe: 2, ...place }]) })
+    // From the south at the ends of the west and the east wall.
+    for (const x of [0.17, 0.25, 9.75, 9.83]) {
+      const [hit] = new THREE.Raycaster(new THREE.Vector3(x, 101, 3), new THREE.Vector3(0, 0, -1)).intersectObject(built.group, true)
+      expect(hit!.distance, String(x)).toBeLessThan(3.31)
+    }
+  })
   it('keep the end of a wall at a corner that is not square, also when a thinner wall meets there', () => {
     const a = { id: 'a', von: [4, 3], bis: [6, 3], staerke: 0.3, material: 'gruen' }
     const b = { id: 'b', von: [6, 3], bis: [8, 5], staerke: 0.3, material: 'gruen' }
