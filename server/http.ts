@@ -47,7 +47,9 @@ export function createAppServer(store: ProjectStore, pageDir: string, states: St
     const sendJson = (status: number, value: unknown) => send(status, 'application/json; charset=utf-8', JSON.stringify(value))
     const answer = async (task: () => Promise<unknown>) => {
       try {
-        sendJson(200, await task())
+        const result = await task()
+        if (Buffer.isBuffer(result)) send(200, 'application/pdf', result)
+        else sendJson(200, result)
       } catch (error) {
         if (error instanceof UserError) return sendJson(error instanceof TooLarge ? 413 : 400, { error: error.message })
         console.error(error)
@@ -80,6 +82,7 @@ export function createAppServer(store: ProjectStore, pageDir: string, states: St
       return image ? send(200, image.type, image.data) : fail(404, 'Not found')
     }
     if (Object.hasOwn(routes.read, path)) return answer(() => routes.read[path]!(new URLSearchParams(query)))
+    if (Object.hasOwn(routes.pdf, path)) return answer(() => routes.pdf[path]!(new URLSearchParams(query)))
     if (path === '/api/ereignisse') {
       response.writeHead(200, { ...HEADERS, 'Content-Type': 'text/event-stream' })
       response.write(`retry: 1000\ndata: ${store.state.version}\n\n`)

@@ -1,6 +1,7 @@
 import type { IncomingMessage } from 'node:http'
 import { z } from 'zod'
 import { UserError } from './git.ts'
+import { createPlan } from './plan.ts'
 import { PointWriter, pointInput } from './points.ts'
 import type { ProjectStore } from './load.ts'
 import type { States } from './states.ts'
@@ -12,6 +13,8 @@ const MAX_BODIES: Record<string, number> = { '/api/punkte/speichern': 1024 * 102
 
 /** What the interface offers besides the model itself. Keys are paths. */
 export interface Routes {
+  /** Answers that are a PDF. */
+  pdf: Record<string, (query: URLSearchParams) => Promise<Buffer>>
   read: Record<string, (query: URLSearchParams) => Promise<unknown>>
   write: Record<string, (body: unknown) => Promise<unknown>>
 }
@@ -36,6 +39,9 @@ const pointBody = z.strictObject({ datei: z.string().nullable(), fassung: z.stri
 export function createRoutes(store: ProjectStore, states: States): Routes {
   const points = new PointWriter(store)
   return {
+    pdf: {
+      '/api/plan': (query) => createPlan(store, states, required(query, 'variante'), query.get('stand'), required(query, 'massstab')),
+    },
     read: {
       '/api/staende': (query) => states.list(required(query, 'variante')),
       '/api/haus': (query) => states.house(required(query, 'variante'), required(query, 'stand')),

@@ -239,5 +239,6 @@ export type House = z.infer<typeof houseSchema>
 export type Storey = House['geschosse'][number]
 export type Wall = Storey['waende'][number]
 export type Opening = Storey['oeffnungen'][number]
+export type Stair = Storey['treppen'][number]
 export type Terrace = House['aussen']['terrassen'][number]
 export type Roof = NonNullable<House['dach']>

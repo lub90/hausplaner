@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { compareAreas, livingAreas } from './living.ts'
-import { testHouse } from './testhouse.ts'
+import { signedArea } from './plane.ts'
+import { testHouse, threeWalls } from './testhouse.ts'
 import { parseHouse } from './validate.ts'
 
 const inner = [[0.3, 0.3], [9.7, 0.3], [9.7, 7.7], [0.3, 7.7]]
@@ -35,6 +36,10 @@ describe('room', () => {
   it('counts fully under a flat ceiling', () => {
     const { rooms } = areas(noStair).storeys[0]!
     expect(rooms).toMatchObject([{ id: 'unten', name: 'UNTEN', floor: expect.closeTo(69.56, 6), living: expect.closeTo(69.56, 6), reason: null }])
+  })
+  it('loses exactly what slanted walls take', () => {
+    const { rooms } = areas((h) => { noStair(h); h.geschosse[0].waende.push(...threeWalls.walls.toReversed()) }).storeys[0]!
+    expect(rooms[0]!.floor).toBeCloseTo(69.56 - signedArea(threeWalls.outline), 5)
   })
   it('counts half where the ceiling is under 2 m, and not at all under 1 m', () => {
     // Clear height is the next floor minus its slab: 3 m - 0.3 m = 2.7 m.

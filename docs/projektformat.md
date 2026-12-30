@@ -92,6 +92,10 @@ Alle Höhen in `haus.json` meinen den **fertigen** Fußboden. Die Höhe des **Ro
 
 `deckenstaerke` reicht bis zur Unterkante der Rohdecke. Schichten unter der letzten mit `rohbau: true`, etwa Dämmung unter der Bodenplatte, zählen dabei nicht mit. Hinweise gibt es bei einem zu dicken Aufbau, bei fehlender Kennzeichnung und wenn der Rohbau ganz oben steht. Die lichte Rohbauhöhe nennt das Programm nicht, weil `deckenstaerke` eine Deckenbekleidung nicht getrennt angibt.
 
+## Grundrisse
+
+Die Seite erzeugt je Geschoss ein Blatt A3 im Maßstab 1:100 oder 1:50. Wände und Öffnungen sind in 1 m Höhe geschnitten, Fenster mit Brüstung ab 1 m erscheinen gestrichelt, Wände unter der Schräge, die niedriger als 1 m sind, weiß. Türen haben keinen Anschlag, weil `haus.json` ihn nicht kennt. Nicht rechteckige Räume haben keine Maßangabe, Öffnungen in schrägen Außenwänden fehlen in der Maßkette. Liegt eine Treppe über einer anderen, zeigt das Blatt nur die des eigenen Geschosses ganz, die untere als gestrichelten Umriss. Terrassen und Außentreppen sind nicht gezeichnet. Liegen Wände, Treppen oder Räume so weit außerhalb, dass sie nicht auf das Blatt passen, gibt es eine Meldung statt eines unvollständigen Plans. Bei sehr schmalen Öffnungen und Pfeilern dicht nebeneinander (unter etwa 20 cm) können Maßzahlen übereinanderstehen. `vertraulich` in `projekt.json` steht als Vermerk auf dem Blatt.
+
 ## Regeln
 
 Jede Datei `regeln/*.json` enthält `format` (1) und `regeln[]`. Beispiel: `beispiele/musterhaus/regeln/bebauungsplan.json`. Unbekannte Felder sind Fehler, freie Anmerkungen gehören in `notiz`.

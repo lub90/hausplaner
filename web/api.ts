@@ -16,11 +16,22 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return answer
 }
 
+/** Fetches a file; an Error carries the message for the user. */
+async function download(path: string): Promise<Blob> {
+  const response = await fetch(path).catch(() => {
+    throw new Error(texts.disconnected)
+  })
+  if (response.ok) return response.blob()
+  const answer = (await response.json().catch(() => null)) as { error?: string } | null
+  throw new Error(answer?.error ?? texts.refused(response.status))
+}
+
 const query = (values: Record<string, string>) => new URLSearchParams(values).toString()
 
 export const api = {
   states: (variante: string) => call<{ states: SavedState[]; unsaved: boolean }>(`/api/staende?${query({ variante })}`),
   house: (variante: string, stand: string) => call<House>(`/api/haus?${query({ variante, stand })}`),
+  plan: (variante: string, massstab: string, stand: string | null) => download(`/api/plan?${query({ variante, massstab, ...(stand && { stand }) })}`),
   save: (variante: string, name: string) => call<SaveResult>('/api/staende/speichern', { variante, ...(name && { name }) }),
   savePoint: (datei: string | null, fassung: string | null, punkt: PointInput) =>
     call<{ file: string; id: string }>('/api/punkte/speichern', { datei, fassung, punkt }),
