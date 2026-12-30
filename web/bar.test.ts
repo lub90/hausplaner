@@ -119,6 +119,25 @@ describe('menu', () => {
     expect(group.classList.contains('marked')).toBe(false)
   })
 
+  it('marks its group for a tool that is in use', () => {
+    const { made, group, list } = menu()
+    const tool = made.entry('Messen', Sun, () => {})
+    tool.press(true, true)
+    expect(list.button('Messen').attributes.get('aria-pressed')).toBe('true')
+    expect(group.classList.contains('marked')).toBe(true)
+    tool.press(false, true)
+    expect(group.classList.contains('marked')).toBe(false)
+  })
+
+  it.each([[true, 1], [false, 0]])('keeps Escape to itself only while it is open: %s', (open, times) => {
+    const { group, list } = menu()
+    list.popped = open
+    const event = press(group, 'Escape', group)
+    expect(event.stopPropagation).toHaveBeenCalledTimes(times)
+    // Else the browser would not close the list.
+    expect(event.preventDefault).not.toHaveBeenCalled()
+  })
+
   describe('arrow keys', () => {
     const three = () => {
       const m = menu()

@@ -8,13 +8,14 @@
 |---|---|
 | Entwurf | variant, states, compare |
 | Bewegen & Ansicht | entrance, 2D plan / 3D view, height lines |
-| Werkzeuge | light (measuring follows with #25) |
+| Werkzeuge | measuring, remove measurements, light |
 | Auswertung | areas, floors, rules, advice |
 | Notizen | points, talks |
 | Export | floor plans as PDF |
 
+- Escape in an open menu only closes it; a measurement that has begun stays.
 - One menu at a time. Choosing an entry, Escape or a click elsewhere closes it. Arrow keys move inside an open menu and do not walk; with all menus closed they walk as before.
-- An open panel is marked on its entry and on its closed group. Height lines carry a check while on. They are on at the start, so they do not mark the group.
+- An open panel is marked on its entry and on its closed group, and so is measuring while it is on. Height lines carry a check while on. They are on at the start, so they do not mark the group.
 - The chosen variant stands next to the project name, because its list is now inside a menu.
 - Notes and the side panel start below the bar, however many lines it takes.
 - What the entries do stays the same. "Grundrisse" is now "Grundrisse als PDF", to tell it from the 2D plan.

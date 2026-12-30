@@ -1,6 +1,7 @@
 import {
   AlignVerticalSpaceAround, Box, ChartColumn, Columns2, DoorOpen, DraftingCompass, FileDown, Footprints, History, House,
-  Layers, Lightbulb, ListChecks, Map as MapIcon, MapPin, MessagesSquare, NotebookPen, Share, SquareDashed, Sun, Wrench,
+  Layers, Lightbulb, ListChecks, Map as MapIcon, MapPin, MessagesSquare, NotebookPen, Ruler, Share, SquareDashed, Sun, Trash2,
+  Wrench,
 } from 'lucide'
 import * as THREE from 'three'
 import { placeName } from '../kern/place.ts'
@@ -22,6 +23,7 @@ import { pointsPanel, talksPanel } from './points.ts'
 import { areasPanel } from './areas.ts'
 import { floorsPanel } from './floors.ts'
 import { firstChoice, lightPanel, positionFor } from './light.ts'
+import { keyFor, MeasureTool } from './measuring.ts'
 import { plansPanel } from './plans.ts'
 import { PlanView, viewerIn } from './planview.ts'
 import { rulesPanel } from './rules.ts'
@@ -71,6 +73,7 @@ camera.rotation.order = 'YXZ'
 let daylight: Daylight | null = null
 const choice = firstChoice()
 const controls = new Controls(canvas)
+const measuring = new MeasureTool(canvas, scene, camera, showMeasures)
 
 function createRenderer(): THREE.WebGLRenderer | null {
   try {
@@ -192,6 +195,7 @@ function draw(plot: Plot) {
     disposeScene(shown)
   }
   shown = next
+  measuring.use(next)
   showHeights()
   scene.add(next.group)
   if (next.distance) scene.add(next.distance)
@@ -205,6 +209,23 @@ function draw(plot: Plot) {
 function showHeights() {
   showHeightsEntry()
   if (shown?.heights) shown.heights.visible = heightsOn
+}
+
+function showMeasures() {
+  clearEntry.hidden = plan.shown || measuring.count === 0
+  // The plan has its own dimensions.
+  measureEntry.hidden = plan.shown
+  clearEntry.show(texts.removeMeasures(measuring.count), Trash2)
+}
+
+/** While measuring, the pointer stays free and a click sets a point. */
+function measure(on: boolean) {
+  if (on && document.pointerLockElement) document.exitPointerLock()
+  controls.tap = on ? (x, y) => measuring.tap(x, y) : null
+  measuring.switch(on)
+  canvas.classList.toggle('measuring', on)
+  measureEntry.press(on, true)
+  byId('help').textContent = on ? texts.measureHelp : texts.help
 }
 
 function note(kind: 'error' | 'warning', title: string, lines: string[] = []) {
@@ -261,6 +282,17 @@ const heightsEntry = menus.move.entry(texts.heightLines, AlignVerticalSpaceAroun
   canvas.focus()
 })
 heightsEntry.press(heightsOn)
+const measureEntry = menus.tools.entry(texts.measure, Ruler, () => {
+  measure(!measuring.active)
+  canvas.focus()
+})
+measureEntry.press(false, true)
+measureEntry.button.title = texts.measureHint
+const clearEntry = menus.tools.entry('', Trash2, () => {
+  measuring.clear()
+  canvas.focus()
+})
+clearEntry.hidden = true
 
 /** The plan has a switch of its own. */
 function showHeightsEntry() {
@@ -269,12 +301,14 @@ function showHeightsEntry() {
 
 /** Switches between walking and the floor plan. The viewer stays where they are. */
 function showPlan(on: boolean) {
+  if (measuring.active) measure(false)
   if (on) plan.open()
   else plan.close()
   if (on && document.pointerLockElement) document.exitPointerLock()
   showHeightsEntry()
   if (on) planEntry.show(texts.view3d, Box)
   else planEntry.show(texts.plan2d, MapIcon)
+  showMeasures()
   byId('help').textContent = on ? texts.planHelp : texts.help
   if (!on) canvas.focus()
 }
@@ -343,6 +377,7 @@ function frame(now: number) {
     daylight!.look(place === null, seconds)
     shown?.distance?.position.copy(camera.position)
     daylight!.shadows(camera)
+    measuring.frame()
     renderer!.render(scene, camera)
   }
 }
@@ -351,6 +386,14 @@ variantList.addEventListener('change', () => {
   menus.design.close()
   choose(variantList.value)
   canvas.focus()
+})
+
+addEventListener('keydown', (event) => {
+  if (plan.shown) return
+  const key = keyFor(event, measuring.active)
+  if (key === 'toggle') measure(!measuring.active)
+  if (key === 'cancel') measuring.cancel()
+  if (key === 'last') measuring.removeLast()
 })
 
 if (renderer) {

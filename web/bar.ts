@@ -44,7 +44,7 @@ export class Menu {
         this.#list.hidePopover()
         onclick()
       },
-      () => this.#group.classList[this.#entries.some((e) => e.expanded) ? 'add' : 'remove']('marked'),
+      () => this.#group.classList[this.#entries.some((e) => e.marks) ? 'add' : 'remove']('marked'),
     )
     entry.show(text, icon)
     this.#entries.push(entry)
@@ -63,8 +63,11 @@ export class Menu {
 
   /** Arrow keys walk through the house unless the list is open. */
   #move(event: KeyboardEvent) {
+    if (!this.#list.matches(':popover-open')) return
+    // The browser closes the list; a measurement that has begun stays.
+    if (event.key === 'Escape') event.stopPropagation()
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
-    if (!step || !this.#list.matches(':popover-open')) return
+    if (!step) return
     const target = event.target as HTMLElement
     const buttons = this.#entries.map((e) => e.button).filter((b) => !b.hidden)
     const at = buttons.indexOf(target as HTMLButtonElement)
@@ -80,7 +83,8 @@ export class Menu {
 export class Entry {
   readonly button: HTMLButtonElement
   readonly #changed: () => void
-  expanded = false
+  /** Whether it marks its group. */
+  marks = false
 
   constructor(onclick: () => unknown, changed: () => void) {
     this.button = button('', onclick)
@@ -95,14 +99,16 @@ export class Entry {
     this.button.hidden = hidden
   }
 
-  /** For an entry that is switched on and off. */
-  press(on: boolean) {
+  /** For an entry that is switched on and off; a tool in use also marks the group. */
+  press(on: boolean, tool = false) {
+    this.marks = on && tool
     this.button.setAttribute('aria-pressed', String(on))
+    this.#changed()
   }
 
   /** For an entry with a panel; an open one also marks the group. */
   expand(on: boolean) {
-    this.expanded = on
+    this.marks = on
     this.button.setAttribute('aria-expanded', String(on))
     this.#changed()
   }
