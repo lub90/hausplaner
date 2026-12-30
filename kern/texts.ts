@@ -8,6 +8,13 @@ export const texts = {
   duplicateId: (id: string) => `Die id „${id}“ kommt mehrfach vor.`,
   wallWithoutLength: (id: string) => `Wand „${id}“ hat keine Länge.`,
   stairWithoutLength: (id: string) => `Treppe „${id}“ hat keine Länge.`,
+  unknownTexture: (id: string) => `Textur „${id}“ gibt es nicht.`,
+  fenceWithoutLength: (id: string) => `Zaun „${id}“ hat keine Länge.`,
+  unknownNeighbour: (name: string) => `Nachbargebäude „${name}“ gibt es im Grundstück nicht.`,
+  unknownEdge: (name: string, edge: number) => `Nachbargebäude „${name}“: Kante ${edge} gibt es nicht.`,
+  edgeWithoutLength: (name: string, edge: number) => `Nachbargebäude „${name}“: Kante ${edge} hat keine Länge, daran lässt sich kein First ausrichten.`,
+  fencesTooLong: (most: number) => `Alle Zäune zusammen sind länger als ${most} m.`,
+  eavesTooHigh: (name: string) => `Nachbargebäude „${name}“: Die Traufe muss unter der Höhe des Gebäudes liegen.`,
   unknownWall: (opening: string, wall: string) => `Öffnung „${opening}“: Wand „${wall}“ gibt es in diesem Geschoss nicht.`,
   openingTooLong: (opening: string, wall: string, length: number) =>
     `Öffnung „${opening}“ ragt über das Ende der Wand „${wall}“ hinaus (Wandlänge ${format(length)} m).`,

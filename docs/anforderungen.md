@@ -3,6 +3,7 @@
 ## Funktionen
 
 - **Begehen:** Ich-Perspektive mit W, A, S, D und Maus, innen, außen und auf dem Grundstück. Vor allem für den Computer.
+- **Umgebung:** Boden, Wege, Zäune, Nachbarhäuser, Bäume und Hintergrund mit Bildern und Farben aus dem Projekt.
 - **Live ändern:** Ändert sich eine Projektdatei, aktualisiert sich die Ansicht sofort. Der Standort bleibt erhalten. Bei einer fehlerhaften Datei bleibt der letzte gültige Stand sichtbar, mit Fehlermeldung.
 - **Sprache:** Änderungen diktieren, Claude passt die Dateien der Variante an und fragt bei Unklarheiten nach.
 - **Ganzes Haus:** verschieben, drehen, in der Höhe versetzen, vergrößern, verkleinern. Wandstärken, Türen und Treppen werden nicht mitgestreckt.
