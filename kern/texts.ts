@@ -41,6 +41,20 @@ export const texts = {
     `Tür „${door}“: Draußen liegt der Boden ${format(Math.abs(difference))} m ${difference < 0 ? 'unter' : 'über'} dem Fußboden.`,
   stairFoot: (stair: string, gap: number) =>
     `Außentreppe „${stair}“ beginnt ${format(Math.abs(gap))} m ${gap < 0 ? 'unter' : 'über'} dem Gelände.`,
+  compare: {
+    house: 'Haus', storey: 'Geschoss', wall: 'Wand', room: 'Raum', stair: 'Treppe', floor: 'Bodenaufbau', roof: 'Dach',
+    terrace: 'Terrasse', outsideStair: 'Außentreppe',
+    openings: { tuer: 'Tür', fenster: 'Fenster', durchgang: 'Durchgang' },
+    forms: { satteldach: 'Satteldach', walmdach: 'Walmdach', flachdach: 'Flachdach' },
+    opening: 'Öffnung', type: 'Art', rearranged: (text: string) => `${text}, anders angeordnet`,
+    none: 'ohne', name: 'Name', origin: 'Bezugspunkt', turn: 'Drehung', seaLevel: 'Fußboden Erdgeschoss über NN',
+    level: 'Höhe über Erdgeschoss', slab: 'Deckenstärke', area: 'Fläche des Umrisses', size: 'Außenmaße x × y', shape: 'Form',
+    corner: 'Kleinste Ecke', corners: (count: number) => `${count} Ecken`,
+    length: 'Länge', thickness: 'Stärke', width: 'Breite', height: 'Höhe', sill: 'Brüstung', bearing: 'Tragend',
+    start: 'Anfang', end: 'Ende', middle: 'Mitte', steps: 'Steigungen', leadsTo: 'Führt nach', foot: 'Unten', head: 'Oben',
+    layers: 'Schichten', form: 'Form', slope: 'Neigung', ridge: 'Firstrichtung', kneeWall: 'Kniestock', overhang: 'Überstand',
+    covering: 'Deckung', from: 'Höhe unten', to: 'Höhe oben',
+  },
   terrainInLine: 'Die Höhenpunkte liegen auf einer Linie und ergeben kein Gelände.',
 }
 

@@ -47,6 +47,7 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Foreign page saves or restores through a form or script (CSRF) | `Origin` check, `Sec-Fetch-Site` check, JSON only, no CORS (`server/http-states.test.ts`) |
 | Name, variant or state smuggles in git options or other paths | known variants only, full hashes only, checked names, literal paths after `--` (`server/states-*.test.ts`) |
 | Restoring destroys unsaved work | backup commit first, status checked again right before replacing; files git ignores stop the restore (`server/states-restore.test.ts`) |
+| A comparison or view passes off a stale, invalid or different design as the chosen one | `current` marks whether a house equals its file (`server/server.test.ts`); old states are validated when read; an invalid side gives a message instead of a comparison; the note names the side on screen (page: no test) |
 | Saving sweeps in other changes, or commits into a repository around the project | commit of one folder only; own repository required (`server/states-save.test.ts`, `server/states-command.test.ts`) |
 | A state is reported as saved but does not hold the house (ignored file, repository inside the variant) | refused before saving (`server/states-guards.test.ts`) |
 | Restoring stops halfway and leaves a mixture of old and new files | return to the backup commit, which the message names (`server/states-restore.test.ts`) |

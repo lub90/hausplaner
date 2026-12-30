@@ -4,6 +4,7 @@ import { bounds } from '../kern/plane.ts'
 import { createWorld, startPose, type Position, type World } from '../kern/walk.ts'
 import type { Plot } from '../kern/schema.ts'
 import type { AppState } from '../server/load.ts'
+import { comparePanel } from './compare.ts'
 import { Controls, stride } from './controls.ts'
 import { button, byId } from './dom.ts'
 import { Looks, TextureStore } from './looks.ts'
@@ -33,6 +34,8 @@ let world: World | null = null
 let shown: Drawing | null = null
 const textures = new TextureStore()
 let at: Position | null = null
+/** Where the viewer last went on their own. Another house may lack that floor for a while. */
+let stood: Position | null = null
 /** Height of the eyes; follows the feet smoothly on steps. */
 let eyes = 0
 
@@ -84,7 +87,7 @@ function placeSun(w: World) {
 function goToEntrance() {
   if (!world) return
   const pose = startPose(world)
-  at = pose
+  at = stood = pose
   eyes = pose.feet + EYES
   controls.heading = pose.heading
   controls.pitch = 0
@@ -94,8 +97,10 @@ function goToEntrance() {
 function show() {
   if (!state) return
   const ids = state.variants.map((v) => v.id)
-  if (chosen === null || !ids.includes(chosen)) chosen = state.activeVariant
-  if (viewed && viewed.variant !== chosen) viewed = null
+  if (chosen === null || !ids.includes(chosen)) {
+    chosen = state.activeVariant
+    viewed = null
+  }
   byId('project').textContent = state.name ?? ''
   document.title = state.name ? `${state.name} · Hausplaner` : 'Hausplaner'
   variantList.replaceChildren(
@@ -131,7 +136,7 @@ function draw(plot: Plot) {
   scene.background = haze
   scene.fog = new THREE.Fog(haze, 80, 300)
   placeSun(world)
-  if (at) at = world.settle(at)
+  if (stood) at = world.settle(stood)
   else goToEntrance()
 }
 
@@ -154,7 +159,7 @@ function showNotes() {
   if (!connected) notes.push(note('error', texts.disconnected))
   if (drawingError) notes.push(note('error', texts.drawing, [drawingError]))
   if (viewed) {
-    const box = note('warning', texts.viewing(viewed.label))
+    const box = note('warning', viewed.comparing === undefined ? texts.viewing(viewed.label) : texts.comparing(viewed.label))
     box.append(button(texts.backToNow, () => view(null)))
     notes.push(box)
   }
@@ -174,6 +179,7 @@ function view(old: ViewedState | null) {
 
 const panels = new Panels()
 panels.add(statesPanel(() => chosen, () => viewed, view))
+panels.add(comparePanel({ state: () => state, variant: () => chosen, view, viewed: () => viewed }))
 
 let loading: Promise<void> = Promise.resolve()
 function load() {
@@ -200,7 +206,7 @@ function frame(now: number) {
   before = now
   if (world && at) {
     const by = stride(controls.pressed, controls.heading, controls.run, seconds)
-    if (by[0] || by[1]) at = world.move(at, by)
+    if (by[0] || by[1]) at = stood = world.move(at, by)
     const goal = at.feet + EYES
     eyes += (goal - eyes) * Math.min(1, seconds * 12)
     camera.position.copy(toView([at.x, at.y, eyes]))
@@ -213,6 +219,7 @@ function frame(now: number) {
 
 variantList.addEventListener('change', () => {
   chosen = variantList.value
+  viewed = null
   show()
   panels.refresh()
   canvas.focus()
