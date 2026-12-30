@@ -28,3 +28,5 @@ Entwürfe mit Claude Code ändern: [docs/aendern-mit-claude.md](docs/aendern-mit
 Aufbau in [docs/architektur.md](docs/architektur.md), Datenformat in [docs/projektformat.md](docs/projektformat.md).
 
 Das Programm ist nur zum Entwerfen und Ausprobieren gedacht. Es ersetzt weder Architekt noch Statiker noch eine Prüfung durch die Baubehörde.
+
+Lizenz: [MIT](LICENSE)
