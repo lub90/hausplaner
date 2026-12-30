@@ -2,6 +2,7 @@ import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, symlinkSync } fro
 import { join } from 'node:path'
 import { describe, expect } from 'vitest'
 import { house, it } from './testproject.ts'
+import { texts } from './texts.ts'
 
 describe.concurrent('repositories in an unusual state', () => {
   it('refuses when git ignores the house, instead of reporting a success', async ({ kit }) => {
@@ -35,6 +36,11 @@ describe.concurrent('repositories in an unusual state', () => {
     expect(message).toContain('varianten/a/$(x).md')
     expect(message).toContain('--no-skip-worktree')
     expect(message).not.toContain('"')
+  })
+
+  it('knows which names are safe to copy', () => {
+    for (const odd of ['`x`', '%x%', 'a;b', 'a&b', 'a"b', 'a\nb', "a'b", 'a|b', 'a!b', 'a\\b']) expect(texts.overlooked(odd, '--x'), odd).not.toContain('update-index --x')
+    expect(texts.overlooked('varianten/a/Küche nach Süden.md', '--x')).toContain('git update-index --x "varianten/a/Küche nach Süden.md"')
   })
 
   it('does not let a setting make git overlook what it has just saved', async ({ kit }) => {
