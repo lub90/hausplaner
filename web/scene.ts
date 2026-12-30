@@ -2,8 +2,10 @@ import * as THREE from 'three'
 import { slabs, stairRuns, wallFace, wallShapes } from '../kern/house.ts'
 import { along, bounds, distance, type Vec2, type Vec3 } from '../kern/plane.ts'
 import { roofFaces } from '../kern/roof.ts'
-import type { House } from '../kern/schema.ts'
+import type { House, Surroundings } from '../kern/schema.ts'
 import type { World } from '../kern/walk.ts'
+import { Looks, type Dressed } from './looks.ts'
+import { dressedNeighbour, fences, sky, trees } from './surroundings.ts'
 import { texts } from './texts.ts'
 
 // Model: x east, y north, z up. three.js: x east, y up, z south.
@@ -61,7 +63,8 @@ const outlinePoints = (outline: Vec2[]): Vec2[] =>
     return Array.from({ length: parts }, (_, k) => along(a, b, k / parts))
   })
 
-function terrainMesh(world: World) {
+/** The grid the ground is drawn on. Areas use the same one, so they lie exactly on it. */
+function terrainGrid(world: World) {
   const box = bounds([
     ...world.plot.gelaende_hoehenpunkte,
     ...world.plot.grundstueck.grenze,
@@ -70,14 +73,29 @@ function terrainMesh(world: World) {
   const [width, depth] = [box.maxX - box.minX + 2 * MARGIN, box.maxY - box.minY + 2 * MARGIN]
   // Large areas get a coarser grid.
   const cell = Math.max(GRID, width / MAX_CELLS, depth / MAX_CELLS)
-  const columns = Math.ceil(width / cell)
-  const rows = Math.ceil(depth / cell)
+  return { x: box.minX - MARGIN, y: box.minY - MARGIN, cell, columns: Math.ceil(width / cell), rows: Math.ceil(depth / cell) }
+}
+
+/** All ground, or only an area of it. */
+function terrainMesh(world: World, { material, size }: Dressed, area?: { umriss: Vec2[]; drehung: number }) {
+  const grid = terrainGrid(world)
+  const part = area && bounds(area.umriss)
+  const within = (value: number, most: number) => Math.min(most, Math.max(0, value))
+  const { cell } = grid
+  const left = part ? within(Math.floor((part.minX - grid.x) / cell), grid.columns) : 0
+  const low = part ? within(Math.floor((part.minY - grid.y) / cell), grid.rows) : 0
+  const columns = (part ? within(Math.ceil((part.maxX - grid.x) / cell), grid.columns) : grid.columns) - left
+  const rows = (part ? within(Math.ceil((part.maxY - grid.y) / cell), grid.rows) : grid.rows) - low
+  const turn = ((area?.drehung ?? 0) * Math.PI) / 180
+  const [c, s] = [Math.cos(turn), Math.sin(turn)]
+  const uv: number[] = []
   const positions: number[] = []
   const index: number[] = []
   for (let row = 0; row <= rows; row++) {
     for (let column = 0; column <= columns; column++) {
-      const x = box.minX - MARGIN + column * cell
-      const y = box.minY - MARGIN + row * cell
+      const x = grid.x + (left + column) * cell
+      const y = grid.y + (low + row) * cell
+      uv.push((x * c + y * s) / size[0], (y * c - x * s) / size[1])
       positions.push(x, world.terrain([x, y]), -y)
       if (row < rows && column < columns) {
         const a = row * (columns + 1) + column
@@ -88,29 +106,42 @@ function terrainMesh(world: World) {
   }
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
   geometry.setIndex(index)
   geometry.computeVertexNormals()
-  return mesh(geometry, terrainMaterial(world.pits), false)
+  return mesh(geometry, groundMaterial(material, world.pits, area?.umriss), false)
 }
 
-/** Leaves out the ground inside the pits, exactly along their outlines. */
-function terrainMaterial(pits: World['pits']) {
+/** Two sizes of the same image, mixed in patches, hide that it repeats. */
+const NO_REPEAT = `#ifdef USE_MAP
+  vec2 cell = floor(vGround.xy * 0.4), within = fract(vGround.xy * 0.4);
+  within = within * within * (3.0 - 2.0 * within);
+  vec4 corner = fract(sin(vec4(dot(cell, vec2(12.99, 78.23)), dot(cell + vec2(1, 0), vec2(12.99, 78.23)),
+    dot(cell + vec2(0, 1), vec2(12.99, 78.23)), dot(cell + vec2(1, 1), vec2(12.99, 78.23)))) * 4375.85);
+  float patches = mix(mix(corner.x, corner.y, within.x), mix(corner.z, corner.w, within.x), within.y);
+  diffuseColor *= mix(texture2D(map, vMapUv), texture2D(map, vMapUv.yx * 0.63 + 0.37), smoothstep(0.35, 0.65, patches));
+  diffuseColor.rgb *= 0.9 + 0.2 * patches;
+#endif`
+
+/** Leaves out the ground inside the pits and outside the area, exactly along their outlines. */
+function groundMaterial(material: THREE.MeshStandardMaterial, pits: World['pits'], area?: Vec2[]) {
   const number = (value: number) => {
     const text = value.toFixed(5)
     return value < 0 ? `(${text})` : text
   }
-  const tests = pits
-    .map(({ outline, below }) => {
-      const edges = outline.map((a, i) => {
+  const inside = (outline: Vec2[]) => {
+    const edges = outline.map((a, i) => {
         const b = outline[(i + 1) % outline.length]!
         if (Math.abs(a[1] - b[1]) < 1e-6) return ''
         const slope = (b[0] - a[0]) / (b[1] - a[1])
         return `if ((${number(a[1])} > p.y) != (${number(b[1])} > p.y) && p.x < ${number(slope)} * (p.y - ${number(a[1])}) + ${number(a[0])}) inside = !inside;`
       })
-      return `{ bool inside = false; ${edges.join('\n')} if (inside && p.z > ${number(below)}) discard; }`
-    })
-    .join('\n')
-  const material = plain(0x7d9a58)
+      return `bool inside = false; ${edges.join('\n')}`
+  }
+  const tests = [
+    ...pits.map(({ outline, below }) => `{ ${inside(outline)} if (inside && p.z > ${number(below)}) discard; }`),
+    ...(area ? [`{ ${inside(area)} if (!inside) discard; }`] : []),
+  ].join('\n')
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGround;')
@@ -118,8 +149,9 @@ function terrainMaterial(pits: World['pits']) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGround;')
       .replace('void main() {', `void main() {\nvec3 p = vGround;\n${tests}`)
+    if (!area) shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', NO_REPEAT)
   }
-  material.customProgramCacheKey = () => tests
+  material.customProgramCacheKey = () => `${area ? 'area' : 'ground'} ${tests}`
   return material
 }
 
@@ -156,11 +188,25 @@ function label(text: string): THREE.Sprite {
   return sprite
 }
 
-function neighbours(world: World) {
+function ground(world: World, surroundings: Surroundings | null, looks: Looks) {
+  const group = new THREE.Group()
+  group.add(terrainMesh(world, looks.dress(surroundings?.boden ?? {}, 0x7d9a58)))
+  surroundings?.flaechen.forEach((area, i) => {
+    const look = looks.dress(area, 0x9a958c)
+    // Same height as the ground: later ones win.
+    Object.assign(look.material, { polygonOffset: true, polygonOffsetFactor: -(i + 1), polygonOffsetUnits: -4 * (i + 1) })
+    group.add(terrainMesh(world, look, area))
+  })
+  return group
+}
+
+function neighbours(world: World, surroundings: Surroundings | null, looks: Looks) {
   const group = new THREE.Group()
   for (const n of world.neighbours) {
     const unknown = n.certainty === 'unknown'
-    group.add(block(n.outline, n.base - 0.3, n.top, unknown ? materials.unknown : materials.neighbour))
+    const look = unknown ? undefined : surroundings?.gebaeude.find((b) => b.name === n.name)
+    if (look) group.add(dressedNeighbour(n, look, looks))
+    else group.add(block(n.outline, n.base - 0.3, n.top, unknown ? materials.unknown : materials.neighbour))
     const note = { known: '', estimated: ` (${texts.estimated})`, unknown: ` (${texts.unknown})` }[n.certainty]
     const sprite = label(n.name + note)
     // Above the front edge: over the middle the building itself would hide it.
@@ -275,11 +321,20 @@ function houseGroup(world: World, house: House) {
   return group
 }
 
-export function buildScene(world: World): THREE.Group {
+/** `distance` has to follow the viewer. */
+export interface Drawing {
+  group: THREE.Group
+  distance: THREE.Group | null
+}
+
+export function buildScene(world: World, surroundings: Surroundings | null, looks: Looks): Drawing {
   const group = new THREE.Group()
-  group.add(terrainMesh(world), boundary(world), neighbours(world))
+  group.add(ground(world, surroundings, looks), boundary(world), neighbours(world, surroundings, looks))
+  const distance = surroundings && sky(surroundings, looks)
+  if (surroundings) group.add(fences(world, surroundings, looks), trees(world, surroundings))
+  if (distance) group.add(distance)
   if (world.house) group.add(houseGroup(world, world.house))
-  return group
+  return { group, distance }
 }
 
 /** Frees the graphics memory of a scene that is no longer shown. */
@@ -289,7 +344,7 @@ export function disposeScene(group: THREE.Group) {
       part.geometry.dispose()
       for (const material of [part.material].flat() as (THREE.Material & { map?: THREE.Texture | null })[]) {
         if (shared.has(material)) continue
-        material.map?.dispose()
+        if (!material.map?.userData.kept) material.map?.dispose()
         material.dispose()
       }
     }
