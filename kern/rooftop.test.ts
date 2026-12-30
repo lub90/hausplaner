@@ -97,6 +97,8 @@ describe('overhang at the gables', () => {
     expect(box({ ueberstand_giebel: [0.3, 0] })).toEqual({ minX: -0.3, maxX: 10, minY: -0.5, maxY: 8.5 })
     expect(box({ ueberstand_giebel: [0.3, 0], firstrichtung: 'y' })).toEqual({ minX: -0.5, maxX: 10.5, minY: -0.3, maxY: 8 })
   })
+  it.each([10.1, -0.1, [0, 10.1], [-0.1, 0], [0.1], [0, 0, 0]].map((v) => [JSON.stringify(v), v] as const))('refuses %s', (_, ueberstand_giebel) =>
+    expect(parse({ ueberstand_giebel }).ok).toBe(false))
   it.each(['walmdach', 'flachdach'])('is refused for a %s', (form) => {
     const result = parse({ form, ueberstand_giebel: 0.1 })
     expect(result.ok ? '' : result.errors.join()).toMatch(/Giebel/)

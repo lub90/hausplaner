@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { hints } from './hints.ts'
-import { contains, type Vec2 } from './plane.ts'
+import { along, contains, distance, type Vec2 } from './plane.ts'
 import { createGround, stepFaces } from './terrain.ts'
 import { testHouse, testPlot } from './testhouse.ts'
 import { parseHouse, parsePlot } from './validate.ts'
@@ -80,6 +80,59 @@ describe('steps in the terrain', () => {
         expect(at(x)[0]!.corners.map((c) => c[2])).toEqual([97, 97, top, top].map((z) => expect.closeTo(z)))
       }
     }
+  })
+  /** Largest difference between the faces and the ground on both sides of all edges, checked every 5 cm. */
+  const worst = (...steps: object[]) => {
+    const ground = createGround(plot(...steps))!
+    const faces = stepFaces(ground).flatMap((s) => s.faces)
+    let error = 0
+    for (const { outline } of ground.edges) {
+      outline.forEach((a, i) => {
+        const b = outline[(i + 1) % outline.length]!
+        const length = distance(a, b)
+        const n: Vec2 = [(b[1] - a[1]) / length, (a[0] - b[0]) / length]
+        // Never exactly where two faces meet.
+        for (let s = 0.0437; s < length - 0.04; s += 0.050123) {
+          const p = along(a, b, s / length)
+          const sides = [1e-5, -1e-5].map((d) => ground.height([p[0] + n[0] * d, p[1] + n[1] * d]))
+          const [low, high] = [Math.min(...sides), Math.max(...sides)]
+          const here = faces.flatMap(({ corners: [c, d, e, f] }) => {
+            const [from, to]: Vec2[] = [[c![0], c![1]], [d![0], d![1]]]
+            const size = distance(from!, to!)
+            const t = ((p[0] - from![0]) * (to![0] - from![0]) + (p[1] - from![1]) * (to![1] - from![1])) / size ** 2
+            if (t < 0 || t > 1 || distance(along(from!, to!, t), p) > 1e-4) return []
+            return [[c![2] + (d![2] - c![2]) * t, f![2] + (e![2] - f![2]) * t]]
+          })
+          if (high - low < 0.03 && here.length === 0) continue
+          error = Math.max(error, here.length ? Math.max(...here.map(([l, h]) => Math.max(Math.abs(l! - low), Math.abs(h! - high)))) : Infinity)
+        }
+      })
+    }
+    return error
+  }
+  const strip = (degrees: number, change: object = {}) => {
+    const [c, s] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)]
+    const at = (u: number, v: number) => [5 + u * c - v * s, u * s + v * c, 95]
+    return { id: 'quer', umriss: [at(-4, -1), at(4, -1), at(4, 1), at(-4, 1)], ...change }
+  }
+  it.each([10, 30, 45, 60, 90])('follows the ground exactly where another step crosses at %s degrees', (degrees) => {
+    expect(worst(pit(), strip(degrees))).toBeLessThan(0.02)
+    expect(worst(strip(degrees), pit())).toBeLessThan(0.02)
+  })
+  it('follows the ground into sharp corners', () =>
+    expect(worst(pit({ umriss: [[0, 0, 97], [10, 0, 97], [10, 3, 97]] }))).toBeLessThan(0.02))
+  it('follows narrow slopes across an edge', () =>
+    expect(worst(pit(), strip(30, { umriss: [[4, -3, 98], [6, -3, 98], [6, 3, 98], [4, 3, 98]], boeschung: 0.2 }))).toBeLessThan(0.15))
+  it('gives a common edge to the later step and lets its image run on', () => {
+    const flat = (id: string, x0: number, x1: number, z: number) => ({ id, umriss: [[x0, 0, z], [x1, 0, z], [x1, 4, z], [x0, 4, z]] })
+    const owner = (...steps: object[]) => stepFaces(createGround(plot(...steps))!)
+      .filter((s) => s.faces.some((f) => f.corners.every((c) => Math.abs(c[0] - 5) < 0.01))).map((s) => s.id)
+    expect(owner(flat('a', 0, 5, 97), flat('b', 5, 9, 98))).toEqual(['b'])
+    expect(owner(flat('b', 5, 9, 98), flat('a', 0, 5, 97))).toEqual(['a'])
+    const { faces } = stepFaces(createGround(plot(flat('a', 0, 9, 97), flat('b', 3.25, 5, 98)))!)[0]!
+    const south = faces.filter((f) => f.corners.every((c) => Math.abs(c[1]) < 0.01))
+    expect(south.length).toBeGreaterThan(5)
+    for (const { corners, uv } of south) expect(uv.map((p) => p[0])).toEqual(corners.map((c) => expect.closeTo(c[0])))
   })
   it('lets the image run on around corners, and up from the height 0', () => {
     const { faces } = stepFaces(createGround(plot(pit()))!)[0]!

@@ -243,17 +243,33 @@ describe('models of neighbours', () => {
     expect(result.ok).toBe(true)
     expect(JSON.stringify(result)).not.toMatch(/Schlafzimmer|Parkett|Eiche/)
   })
-  it('has at most 1000 walls and openings', () => {
-    const detailed = (count: number) => {
+  it('has at most 1000 parts to draw', () => {
+    const line = { von: [1, 1] as [number, number], bis: [2, 1] as [number, number] }
+    // 8 walls, 2 openings, 2 storeys, 16 steps.
+    const with_ = (change: (h: ReturnType<typeof testHouse>) => void) => {
       const raw = testHouse()
-      const own = raw.geschosse.reduce((sum, g) => sum + g.waende!.length + (g.oeffnungen?.length ?? 0), 0)
-      const extra = Array.from({ length: count - own }, (_, i) => ({ id: `w${i}`, von: [1, 1] as [number, number], bis: [2, 1] as [number, number], staerke: 0.1 }))
-      raw.geschosse[0]!.waende!.push(...extra)
+      change(raw)
       return JSON.stringify(raw)
     }
-    expect(parseModel(detailed(1000)).ok).toBe(true)
-    expect(parseModel(detailed(1001))).toMatchObject({ ok: false, errors: [expect.stringMatching(/1000/)] })
-    expect(parseHouse(detailed(1001)).ok).toBe(true)
+    const many = (count: number) => Array.from({ length: count }, (_, i) => i)
+    const walls = (count: number) => with_((h) => h.geschosse[0]!.waende!.push(...many(count).map((i) => ({ id: `w${i}`, ...line, staerke: 0.1 }))))
+    expect(parseModel(walls(1000 - 28)).ok).toBe(true)
+    expect(parseModel(walls(1000 - 27))).toMatchObject({ ok: false, errors: [expect.stringMatching(/1000/)] })
+    expect(parseHouse(walls(1000)).ok).toBe(true)
+
+    const outside = (change: object) => with_((h) => (h.aussen = { terrassen: [], treppen: [], nebengebaeude: [], ...change }))
+    const garage = (count: number) => outside({ nebengebaeude: [{
+      id: 'g', name: 'G', umriss: footprint, hoehe_ok: 0, hoehe: 2, waende: many(count).map((i) => ({ id: `w${i}`, ...line, staerke: 0.1 })),
+      stuetzen: [{ id: 's', ort: [0, 0] }],
+    }] })
+    expect(parseModel(garage(1000 - 30)).ok).toBe(true)
+    expect(parseModel(garage(1000 - 29)).ok).toBe(false)
+    const stairs = (count: number) => outside({ treppen: many(count).map((i) => ({ id: `t${i}`, ...line, breite: 1, steigungen: 54, hoehe_von: 0, hoehe_bis: 1 })) })
+    expect(parseModel(stairs(18)).ok).toBe(true) // 28 + 18 × 54
+    expect(parseModel(stairs(19)).ok).toBe(false)
+    const terraces = (count: number) => outside({ terrassen: many(count).map((i) => ({ id: `t${i}`, name: 'T', umriss: footprint, hoehe_ok: 0 })) })
+    expect(parseModel(terraces(1000 - 28)).ok).toBe(true)
+    expect(parseModel(terraces(1000 - 27)).ok).toBe(false)
   })
   const model = (change: object = {}) => ({ name: 'Nachbar', modell: 'haus.json', ...change })
   it('takes looks for its parts', () =>

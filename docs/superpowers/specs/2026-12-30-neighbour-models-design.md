@@ -33,7 +33,7 @@ basements, hard drops in the ground.
 - A missing or wrong model is reported; the last valid one or the simple shape stays.
 - One function gives the ground for walking, hints and drawing. The drawing consists of layers, each cut exactly along the
   outlines, plus faces for the drops. A common edge of two steps is drawn once.
-- Limits in total: 20 steps with 200 corners and 2000 m of vertical edges, 1000 walls and openings for each model.
+- Limits in total: 20 steps with 200 corners and 2000 m of vertical edges, 1000 parts (walls, openings, storeys, terraces, posts, stair steps) for each model.
 - Rooms and floor build-ups of a model never reach the browser.
 - A drop higher than 0.6 m stops the walker from below, like every edge.
 

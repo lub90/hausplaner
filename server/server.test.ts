@@ -660,7 +660,21 @@ describe('models of neighbours', () => {
     expect(state.models.Nachbar!.name).toBe('Modell')
     expect(JSON.stringify(state)).not.toContain(MODEL)
   })
+  it('do not bring their rooms along', async () => {
+    const house = placed()
+    Object.assign(house.geschosse[0]!, { raeume: [{ id: 'r', name: 'Schlafzimmer', umriss: [[1, 1], [2, 1], [2, 2]], bodenaufbau: 'b' }] })
+    write(MODEL, { ...house, bodenaufbauten: [{ id: 'b', name: 'Parkett', schichten: [{ material: 'Eiche', dicke: 0.02 }] }] })
+    const { state } = await load()
+    expect(state.problems).toEqual([])
+    expect(state.models.Nachbar).toBeDefined()
+    expect(JSON.stringify(state)).not.toMatch(/Schlafzimmer|Parkett|Eiche/)
+  })
   it.each<[string, () => void, string, RegExp]>([
+    ['has too many parts', () => {
+      const house = placed()
+      house.geschosse[0]!.waende!.push(...Array.from({ length: 1000 }, (_, i) => ({ id: `w${i}`, von: [1, 1] as [number, number], bis: [2, 1] as [number, number], staerke: 0.1 })))
+      write(MODEL, house)
+    }, MODEL, /1000/],
     ['is missing', () => rmSync(join(root, MODEL)), MODEL, /fehlt/],
     ['is no house', () => write(MODEL, { ...placed(), geschosse: [] }), MODEL, /geschosse/],
     ['lies outside the project', () => {

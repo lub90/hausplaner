@@ -43,9 +43,12 @@ export interface Layer {
 
 export interface Ground {
   height: Terrain
+  /** The one piece of ground at a place; it also tells its height on its border, where the next piece begins. */
+  surface(p: Vec2): Terrain
   layers: Layer[]
   /** Outlines with a vertical edge. */
   edges: { id: string; outline: Vec2[] }[]
+  slopes: { outline: Vec2[]; slope: number }[]
 }
 
 /** The surveyed ground with its steps: first those with a slope, then those with a vertical edge; later ones win. */
@@ -69,13 +72,16 @@ export function createGround(plot: Pick<Plot, 'gelaende_hoehenpunkte' | 'gelaend
     natural,
   )
   const edges = steps.filter((s) => s.slope === 0)
+  const surface = (p: Vec2) => edges.findLast((s) => contains(s.outline, p))?.inner ?? smooth
   return {
-    height: (p) => (edges.findLast((s) => contains(s.outline, p))?.inner ?? smooth)(p),
+    height: (p) => surface(p)(p),
+    surface,
     layers: [
       { height: smooth, inside: null, outside: edges.map((s) => s.outline) },
       ...edges.map((s, i) => ({ height: s.inner, inside: s.outline, outside: edges.slice(i + 1).map((later) => later.outline) })),
     ],
     edges,
+    slopes: steps.filter((s) => s.slope > 0),
   }
 }
 
@@ -92,8 +98,10 @@ function meetings(a: Vec2, b: Vec2, outline: Vec2[]): number[] {
 }
 
 /** Vertical faces between the two heights of the ground along each edge. The image starts at the height 0. */
-export function stepFaces({ height, edges }: Ground): { id: string; faces: Quad[] }[] {
-  const BESIDE = 0.002
+export function stepFaces({ surface, edges, slopes }: Ground): { id: string; faces: Quad[] }[] {
+  const BESIDE = 1e-5
+  // Narrow slopes need shorter pieces.
+  const piece = Math.max(0.05, Math.min(0.5, ...slopes.map((s) => s.slope / 4)))
   return edges.map(({ id, outline }, index) => {
     const later = edges.slice(index + 1).map((e) => e.outline)
     const others = edges.filter((_, i) => i !== index).map((e) => e.outline)
@@ -105,17 +113,17 @@ export function stepFaces({ height, edges }: Ground): { id: string; faces: Quad[
       const start = way
       way += length
       const [nx, ny] = [((b[1] - a[1]) / length) * BESIDE, ((a[0] - b[0]) / length) * BESIDE]
-      // The ground beside the edge jumps where another step begins, so each part between is sampled for itself.
-      const stops = [0, length, ...others.flatMap((other) => meetings(a, b, other))].filter((s) => s >= 0 && s <= length).sort((s, t) => s - t)
+      // Where another step begins, the ground beside the edge jumps. Between two such stops each side is one piece of ground.
+      const stops = [0, length, ...[...others, ...slopes.map((s) => s.outline)].flatMap((other) => meetings(a, b, other))].filter((s) => s >= 0 && s <= length).sort((s, t) => s - t)
       return stops.slice(1).flatMap((end, k): Quad[] => {
         const begin = stops[k]!
-        if (end - begin < 2 * BESIDE) return []
+        if (end - begin < 0.001) return []
         // A common edge belongs to the later step.
         const half = along(a, b, (begin + end) / 2 / length)
         if (later.some((other) => distanceToOutline(other, half) < 0.001)) return []
-        const run = runAlong([along(a, b, begin / length), along(a, b, end / length)], Math.max(0.5, length / 200)).map(({ at, s }) => {
-          const [x, y] = along(a, b, Math.min(end - BESIDE, Math.max(begin + BESIDE, begin + s)) / length)
-          const sides = [height([x - nx, y - ny]), height([x + nx, y + ny])]
+        const grounds = [surface([half[0] - nx, half[1] - ny]), surface([half[0] + nx, half[1] + ny])]
+        const run = runAlong([along(a, b, begin / length), along(a, b, end / length)], Math.max(piece, length / 200)).map(({ at, s }) => {
+          const sides = grounds.map((ground) => ground(at))
           return { at, s: start + begin + s, low: Math.min(...sides), high: Math.max(...sides) }
         })
         return run.slice(1).flatMap((to, j) => {

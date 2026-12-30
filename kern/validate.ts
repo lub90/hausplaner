@@ -24,7 +24,7 @@ const EPS = 0.001
 /** Metres of fence the view can draw without a noticeable wait. */
 const MAX_FENCES = 5000
 const MAX_MODELS = 20
-/** Walls and openings of one neighbour. */
+/** Everything of one neighbour that is drawn for itself. */
 const MAX_PARTS = 1000
 /** Every corner is tested for every point of the ground on the screen. */
 const MAX_CORNERS = 200
@@ -63,7 +63,13 @@ export function parseModel(text: string): Result<House> {
   const result = parseHouse(text)
   if (!result.ok) return result
   const house = result.value
-  const parts = levels(house).reduce((sum, level) => sum + level.waende.length + level.oeffnungen.length, 0)
+  const { terrassen, treppen, nebengebaeude } = house.aussen
+  const flightsInside = house.geschosse.flatMap((g) => g.treppen.flatMap(flights))
+  const parts =
+    levels(house).reduce((sum, level) => sum + 1 + level.waende.length + level.oeffnungen.length, 0) +
+    nebengebaeude.reduce((sum, b) => sum + b.stuetzen.length, 0) +
+    terrassen.length +
+    [...flightsInside, ...treppen].reduce((sum, flight) => sum + flight.steigungen, 0)
   if (parts > MAX_PARTS) return { ok: false, errors: [texts.modelTooDetailed(MAX_PARTS)] }
   return { ok: true, value: { ...house, bodenaufbauten: [], geschosse: house.geschosse.map((g) => ({ ...g, raeume: [] })) } }
 }
