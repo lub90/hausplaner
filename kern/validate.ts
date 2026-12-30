@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { flights, levels, openableWalls, wallProfile } from './house.ts'
-import { along, bounds, distance, isRectangle, signedArea, type Vec2 } from './plane.ts'
+import { along, bounds, crossesItself, distance, isRectangle, signedArea, type Vec2 } from './plane.ts'
 import {
   houseSchema,
   plotSchema,
@@ -31,13 +31,15 @@ const MAX_CORNERS = 200
 /** Metres of vertical edges in the ground. */
 const MAX_EDGES = 2000
 
+export const duplicates = (ids: string[]) => [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))]
+
 /** Only the place of the mistake: the engine's own message quotes the file's content. */
 function jsonPlace({ message }: Error): string {
   const place = /line (\d+) column (\d+)/.exec(message)
   return place ? texts.jsonAt(place[1]!, place[2]!) : texts.jsonIncomplete
 }
 
-function parse<T>(schema: z.ZodType<T>, text: string, check: (value: T) => string[]): Result<T> {
+export function parse<T>(schema: z.ZodType<T>, text: string, check: (value: T) => string[]): Result<T> {
   if (text.trim() === '') return { ok: false, errors: [texts.emptyFile] }
   let raw: unknown
   try {
@@ -58,7 +60,7 @@ export const parsePlot = (text: string): Result<Plot> => parse(plotSchema, text,
 export const parseSurroundings = (text: string): Result<Surroundings> => parse(surroundingsSchema, text, checkSurroundings)
 export const parseHouse = (text: string): Result<House> => parse(houseSchema, text, checkHouse)
 
-/** A neighbour, seen from outside only: without what tells about its inside. */
+/** A neighbour, seen from outside only: without what tells about its inside. Its look comes from the surroundings. */
 export function parseModel(text: string): Result<House> {
   const result = parseHouse(text)
   if (!result.ok) return result
@@ -71,25 +73,30 @@ export function parseModel(text: string): Result<House> {
     terrassen.length +
     [...flightsInside, ...treppen].reduce((sum, flight) => sum + flight.steigungen, 0)
   if (parts > MAX_PARTS) return { ok: false, errors: [texts.modelTooDetailed(MAX_PARTS)] }
-  return { ok: true, value: { ...house, bodenaufbauten: [], geschosse: house.geschosse.map((g) => ({ ...g, raeume: [] })) } }
+  return { ok: true, value: { ...house, bodenaufbauten: [], materialien: [], geschosse: house.geschosse.map((g) => ({ ...g, raeume: [], moebel: [] })) } }
 }
 
-const hasArea = (polygon: Vec2[]) => Math.abs(signedArea(polygon)) > EPS
-
-const duplicates = (ids: string[]) => [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))].map(texts.duplicateId)
+/** What is wrong with an outline. Crossing sides would make areas come out too small. */
+function outlineErrors(name: string, outline: Vec2[]): string[] {
+  if (Math.abs(signedArea(outline)) <= EPS) return [texts.noArea(name)]
+  return crossesItself(outline) ? [texts.crossingSides(name)] : []
+}
 
 function checkPlot(plot: Plot): string[] {
-  const errors = plot.nachbargebaeude.filter((b) => !hasArea(b.grundriss)).map((b) => texts.noArea(b.name))
-  if (!hasArea(plot.grundstueck.grenze)) errors.push(texts.noArea('grenze'))
+  const errors = plot.nachbargebaeude.flatMap((b) => outlineErrors(b.name, b.grundriss))
+  errors.push(...outlineErrors('grenze', plot.grundstueck.grenze))
   if (!createTerrain(plot.gelaende_hoehenpunkte)) errors.push(texts.terrainInLine)
   const steps = plot.gelaende_stufen
-  errors.push(...duplicates(steps.map((s) => s.id)))
+  errors.push(...duplicates(steps.map((s) => s.id)).map(texts.duplicateId))
   if (steps.reduce((sum, s) => sum + s.umriss.length, 0) > MAX_CORNERS) errors.push(texts.tooManyCorners(MAX_CORNERS))
   const edges = steps.filter((s) => s.boeschung === 0).flatMap(({ umriss }) =>
     umriss.map(([x, y], i) => distance([x, y], [umriss.at(i - 1)![0], umriss.at(i - 1)![1]])))
   if (edges.reduce((sum, length) => sum + length, 0) > MAX_EDGES) errors.push(texts.edgesTooLong(MAX_EDGES))
   // Its height comes from triangles between the corners.
-  for (const s of steps) if (!hasArea(s.umriss.map(([x, y]) => [x, y])) || !createTerrain(s.umriss)) errors.push(texts.noArea(s.id))
+  for (const s of steps) {
+    const wrong = outlineErrors(s.id, s.umriss.map(([x, y]) => [x, y]))
+    errors.push(...(wrong.length || createTerrain(s.umriss) ? wrong : [texts.noArea(s.id)]))
+  }
   return errors
 }
 
@@ -97,9 +104,9 @@ function checkSurroundings(s: Surroundings): string[] {
   const ids = [...s.texturen, ...s.flaechen, ...s.zaeune, ...s.baeume, ...(s.himmel?.bilder ?? [])].map((part) => part.id)
   const names = s.gebaeude.map((b) => b.name)
   const errors = [
-    ...duplicates(ids),
-    ...duplicates(s.stufen.map((step) => step.id)),
-    ...[...new Set(names.filter((name, i) => names.indexOf(name) !== i))].map(texts.duplicateBuilding),
+    ...duplicates(ids).map(texts.duplicateId),
+    ...duplicates(s.stufen.map((step) => step.id)).map(texts.duplicateId),
+    ...duplicates(names).map(texts.duplicateBuilding),
   ]
   const parts = s.gebaeude.flatMap((b) => [b, ...b.seiten, b.dach, b.sockel, b.gauben]).filter((part) => part !== undefined)
   const looks = [s.boden, ...s.flaechen, ...s.zaeune, ...s.stufen, ...parts]
@@ -110,7 +117,7 @@ function checkSurroundings(s: Surroundings): string[] {
   }
   const fences = s.zaeune.flatMap((f) => f.verlauf.slice(1).map((p, i) => distance(p, f.verlauf[i]!)))
   if (fences.reduce((sum, length) => sum + length, 0) > MAX_FENCES) errors.push(texts.fencesTooLong(MAX_FENCES))
-  for (const area of s.flaechen) if (!hasArea(area.umriss)) errors.push(texts.noArea(area.id))
+  for (const area of s.flaechen) if (Math.abs(signedArea(area.umriss)) <= EPS) errors.push(texts.noArea(area.id))
   for (const fence of s.zaeune) {
     if (fence.verlauf.every((p) => distance(p, fence.verlauf[0]!) < EPS)) errors.push(texts.fenceWithoutLength(fence.id))
   }
@@ -121,47 +128,63 @@ function checkHouse(house: House): string[] {
   const errors: string[] = []
   const storeys = house.geschosse
   const ids = [
-    ...storeys.flatMap((g) => [g, ...g.waende, ...g.oeffnungen, ...g.raeume, ...g.treppen]),
+    ...storeys.flatMap((g) => [g, ...g.waende, ...g.oeffnungen, ...g.raeume, ...g.treppen, ...g.moebel]),
     ...house.bodenaufbauten,
+    ...house.materialien,
     ...house.aussen.terrassen,
     ...house.aussen.nebengebaeude.flatMap((b) => [b, ...b.waende, ...b.oeffnungen, ...b.stuetzen]),
     ...house.aussen.treppen,
     ...(house.dach ? [house.dach, ...house.dach.gauben, ...house.dach.aufbauten] : []),
   ].map((part) => part.id)
-  errors.push(...duplicates(ids))
+  for (const id of duplicates(ids)) errors.push(texts.duplicateId(id))
 
   storeys.forEach((storey, i) => {
     const below = storeys[i - 1]
     if (below && storey.hoehe_ok - storey.deckenstaerke <= below.hoehe_ok) errors.push(texts.storeysNotAscending(storey.id))
     for (const room of storey.raeume) {
-      if (!hasArea(room.umriss)) errors.push(texts.noArea(room.id))
+      errors.push(...outlineErrors(room.id, room.umriss))
       if (room.bodenaufbau && !house.bodenaufbauten.some((b) => b.id === room.bodenaufbau)) {
         errors.push(texts.unknownFloor(room.id, room.bodenaufbau))
       }
     }
     for (const stair of storey.treppen) {
       if (flights(stair).some((f) => distance(f.von, f.bis) < EPS)) errors.push(texts.stairWithoutLength(stair.id))
-      if (stair.podeste.some((p) => !hasArea(p.umriss))) errors.push(texts.noArea(stair.id))
+      errors.push(...stair.podeste.flatMap((p) => outlineErrors(stair.id, p.umriss)))
       const target = storeys.find((g) => g.id === stair.nach)
       if (!target) errors.push(texts.unknownStorey(stair.id, stair.nach))
       else if (target.hoehe_ok <= storey.hoehe_ok) errors.push(texts.stairNotUp(stair.id))
     }
   })
   for (const level of levels(house)) {
-    if (!hasArea(level.umriss)) errors.push(texts.noArea(level.id))
+    errors.push(...outlineErrors(level.id, level.umriss))
     for (const wall of level.waende) {
       if (distance(wall.von, wall.bis) < EPS) errors.push(texts.wallWithoutLength(wall.id))
     }
   }
-  for (const terrace of house.aussen.terrassen) if (!hasArea(terrace.umriss)) errors.push(texts.noArea(terrace.id))
+  for (const terrace of house.aussen.terrassen) errors.push(...outlineErrors(terrace.id, terrace.umriss))
   for (const stair of house.aussen.treppen) {
     if (distance(stair.von, stair.bis) < EPS) errors.push(texts.stairWithoutLength(stair.id))
+  }
+
+  for (const [part, material] of usedMaterials(house)) {
+    if (!house.materialien.some((m) => m.id === material)) errors.push(texts.unknownMaterial(part, material))
   }
 
   errors.push(...checkRoof(house))
   // Opening heights depend on sound storeys and roof.
   if (errors.length === 0) for (const level of levels(house)) errors.push(...checkOpenings(house, level))
   return errors
+}
+
+/** Every use of a material, as id of the part and id of the material. */
+function usedMaterials(house: House): [string, string][] {
+  const uses = house.geschosse.flatMap((g) => [
+    [g.id, g.boden],
+    ...g.raeume.map((r) => [r.id, r.boden]),
+    ...g.moebel.map((f) => [f.id, f.material]),
+  ])
+  const walls = levels(house).flatMap((l) => l.waende.flatMap((w) => [w.material, w.material_links, w.material_rechts].map((m) => [w.id, m])))
+  return [...uses, ...walls, [house.dach?.id, house.dach?.material]].filter((use): use is [string, string] => use[1] !== undefined)
 }
 
 function checkRoof(house: House): string[] {

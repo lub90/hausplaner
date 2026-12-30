@@ -68,6 +68,43 @@ describe('house errors', () => {
     ['opening of an outbuilding with a taken id', (h) => (h.aussen = { nebengebaeude: [{ id: 'n', ...shed, waende: [{ id: 'nw', von: [0, 0], bis: [3, 0], staerke: 0.1 }], oeffnungen: [{ id: 'tuer', wand: 'nw', art: 'tuer', abstand: 1, breite: 1, hoehe: 2 }] }] }), /„tuer“ kommt mehrfach/],
   ])('%s', (_, change, message) => expect(errors(change)).toMatch(message))
 
+  it('refuses layers that would give a wrong shell height', () => {
+    const layers = (schichten: unknown) => errors((h) => (h.bodenaufbauten = [{ id: 'b', name: 'B', schichten }]))
+    const layer = { material: 'Beton', dicke: 0.2, rohbau: true }
+    expect(layers(Array(50).fill(layer))).toBe('')
+    for (const wrong of [[], Array(51).fill(layer), [{ ...layer, rohbau: 'false' }], [{ ...layer, rohbau: 1 }], [{ ...layer, dicke: 0 }], [{ ...layer, dicke: -0.1 }]]) {
+      expect(layers(wrong)).toMatch(/schichten/)
+    }
+  })
+  it('takes up to 200 walls in a storey', () => {
+    // Surfaces are cut at every wall, in the page itself.
+    const walls = (count: number) => {
+      const house: any = testHouse()
+      const [wall] = house.geschosse[1].waende
+      while (house.geschosse[1].waende.length < count) house.geschosse[1].waende.push({ ...wall, id: `w${house.geschosse[1].waende.length}` })
+      return parseHouse(JSON.stringify(house))
+    }
+    expect(walls(200).ok).toBe(true)
+    expect(walls(201)).toEqual({ ok: false, errors: [expect.stringMatching(/waende/)] })
+  })
+  it('refuses outlines whose sides cross', () => {
+    const bow = [[0, 0], [10, 8], [10, 0], [0, 6]]
+    expect(errors((h) => (h.geschosse[0].umriss = bow))).toMatch(/eg.*überschneidet/)
+    expect(errors((h) => (h.geschosse[0].raeume = [{ id: 'r', name: 'R', umriss: bow }]))).toMatch(/„r“.*überschneidet/)
+    expect(errors((h) => (h.aussen = { terrassen: [{ id: 't', name: 'T', umriss: bow, hoehe_ok: 0 }] }))).toMatch(/„t“.*überschneidet/)
+    // Two parts that meet in one corner, once the outline has been there before.
+    expect(errors((h) => (h.geschosse[0].umriss = [[0, 0], [5, 4], [10, 0], [10, 8], [5, 4], [0, 8]]))).toMatch(/eg.*überschneidet/)
+    // A corner that touches the middle of another side, earlier in the list or later.
+    const touching = [[0, 0], [10, 0], [10, 8], [5, 0], [0, 8]]
+    for (let i = 0; i < touching.length; i++) {
+      expect(errors((h) => (h.geschosse[0].umriss = [...touching.slice(i), ...touching.slice(0, i)]))).toMatch(/eg.*überschneidet/)
+    }
+    // Points that repeat, also the first one at the end, are no mistake.
+    expect(errors((h) => (h.geschosse[0].umriss = [[0, 0], [10, 0], [10, 0], [10, 8], [0, 8], [0, 0]]))).toBe('')
+    const plot: any = testPlot()
+    plot.grundstueck.grenze = [[-20, -20], [30, 30], [30, -20], [-20, 25]]
+    expect(parsePlot(JSON.stringify(plot))).toEqual({ ok: false, errors: [expect.stringMatching(/grenze.*überschneidet/)] })
+  })
   it('allows a high window under the ridge', () => {
     expect(errors((h) => (h.geschosse[1].oeffnungen = [gable(3.35, 2.9)]))).toBe('')
   })
@@ -134,4 +171,14 @@ it('treats a project as confidential unless it says otherwise', () => {
   const base = { format: 1, name: 'P', grundstueck: 'g.json' }
   expect(parseProject(JSON.stringify(base))).toMatchObject({ value: { vertraulich: true } })
   expect(parseProject(JSON.stringify({ ...base, vertraulich: false }))).toMatchObject({ value: { vertraulich: false } })
+})
+
+it('takes the place for the sun as given, and assumes none', () => {
+  const place = (standort?: object) => parseProject(JSON.stringify({ format: 1, name: 'P', grundstueck: 'g.json', standort }))
+  expect(place()).toMatchObject({ value: { standort: null } })
+  for (const edge of [{ breite: -90, laenge: -180 }, { breite: 90, laenge: 180 }]) expect(place(edge)).toMatchObject({ ok: true })
+  for (const beyond of [{ breite: -91, laenge: 0 }, { breite: 0, laenge: -181 }]) expect(place(beyond)).toMatchObject({ ok: false })
+  expect(place({ breite: 48, laenge: 9 })).toMatchObject({ value: { standort: { breite: 48, laenge: 9, zeitzone: 'Europe/Berlin' } } })
+  for (const wrong of [{ breite: 91, laenge: 9 }, { breite: 48, laenge: 181 }, { breite: 48 }, { breite: 48, laenge: 9, hoehe: 3 }]) expect(place(wrong)).toMatchObject({ ok: false })
+  expect(place({ breite: 48, laenge: 9, zeitzone: 'Europa/Berlin' })).toMatchObject({ ok: false, errors: [expect.stringMatching(/standort.zeitzone: .*Europe\/Berlin/)] })
 })

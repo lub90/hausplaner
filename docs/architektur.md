@@ -16,7 +16,7 @@ Start mit einem Projektordner: `npm start -- --projekt ../mein-projekt`
 
 - `kern/`: Hausmodell, Geometrie, Flächen, Regelprüfung, Vergleich. Reine Funktionen ohne Oberfläche und Dateizugriff, mit Tests.
 - `server/`: läuft nur lokal. Liest und prüft Projektdateien, meldet Änderungen an den Browser, liest und schreibt git-Stände, erzeugt PDFs.
-- `web/`: 3D-Ansicht mit three.js, Varianten, Vergleich, Regeln und offene Punkte.
+- `web/`: 3D-Ansicht mit three.js, Tageslicht, Varianten, Vergleich, Regeln und offene Punkte.
 
 ## Umsetzung
 
@@ -37,12 +37,51 @@ Start mit einem Projektordner: `npm start -- --projekt ../mein-projekt`
 - **Stand:** ein Commit im Projekt. Benannte Stände sind git-Tags `stand/<name>`.
 - **Vergleich:** zwei beliebige Paare aus Variante und Stand. Alte Stände liest der Server mit `git show`, ohne den Arbeitsordner zu verändern.
 
-Verglichen werden Maße, Räume, Flächen und Regelergebnisse. In 3D schaltet man am selben Standort zwischen beiden um.
+Verglichen werden Lage, Maße, Räume, Flächen und Regelergebnisse. `kern/compare.ts` ordnet die Bauteile nach Art und `id` zu, die Seite rechnet selbst. Öffnungen zählen nach ihrem Ort im Haus, nicht nach dem Abstand auf der Wand. Ist die aktuelle Datei oder ein alter Stand ungültig, gibt es eine Meldung statt eines Vergleichs. In 3D schaltet man am selben Standort zwischen beiden um.
 
-Beim Speichern nimmt das Programm nur die Dateien der betroffenen Variante in den Commit. Wiederherstellen erzeugt einen neuen Commit, die Geschichte wird nie umgeschrieben.
+Beim Speichern nimmt das Programm nur die Dateien der betroffenen Variante in den Commit. Wiederherstellen erzeugt einen neuen Commit, die Geschichte wird nie umgeschrieben. Ungespeicherte Änderungen kommen vorher in einen eigenen Commit.
+
+- Der Projektordner muss ein eigenes git-Repository sein. Liegt er nur in einem anderen, speichert das Programm nichts.
+- Die Nachricht eines Tags nennt die Variante. Der Name erscheint nur bei ihr, von Hand gesetzte Tags bei allen.
+- Nur Projektordner von Leuten öffnen, denen du vertraust: Filter aus den git-Einstellungen des Projekts laufen schon beim Auflisten der Stände mit, Hooks beim Speichern und Wiederherstellen.
+- Ein alter Stand zeigt das alte Haus auf dem heutigen Grundstück.
+- `server/git.ts` kennt eine feste Liste von git-Befehlen, `server/states.ts` baut darauf Speichern, Liste, Ansehen und Wiederherstellen. Seite und `npm run stand` nutzen dasselbe.
+
+## Punkte und Gespräche
+
+Die Dateien bleiben der einzige Speicher, Seite und Claude Code ändern dieselben. `kern/notes.ts` liest sie und ändert beim Speichern nur, was anders ist: Kommentare und fremde Felder bleiben (Paket `yaml`). `server/points.ts` schreibt nur bekannte oder neue Dateien in `punkte/` und vergleicht vorher einen Fingerabdruck, damit keine fremde Änderung verloren geht. `kern/visit.ts` sucht zu einem Ort einen freien Standplatz mit Blick darauf. Die Liste für den Termin ist eine Druckansicht des Browsers.
+
+## Regeln
+
+Formeln stehen fest im Programm (`kern/measures.ts`), Grenzwerte nur in Dateien: im Projekt unter `regeln/` und je Bundesland unter `regelsaetze/`. `kern/rules.ts` prüft und vergleicht, die Seite rechnet für das gezeigte Haus, auch für alte Stände, mit den heutigen Regeln. Ein weiteres Bundesland ist eine weitere Datei, solange die Formel der Abstandsflächen passt. Flächen schneidet das Paket `clipper2-ts`.
+
+## Flächen
+
+`kern/living.ts` rechnet nach der Wohnflächenverordnung. Unter dem Dach schneidet es die Räume an den Linien mit 1 m und 2 m lichter Höhe, statt Punkte abzutasten. Seite, Vergleich und `npm run pruefen` nutzen dasselbe.
+
+## Fußböden
+
+`kern/floors.ts` rechnet aus den Schichten die Höhe des Rohfußbodens. In `haus.json` steht nur die fertige Höhe, damit es keine zwei Werte gibt, die sich widersprechen.
+
+## Grundrisse als PDF
+
+`kern/plan.ts` bestimmt, was ein Grundriss zeigt, `server/pdf.ts` setzt es mit `pdfkit` auf A3. Der Maßstab stimmt genau: Passt ein Geschoss nicht aufs Blatt, gibt es eine Meldung statt eines kleineren Plans. Entspricht die Variante dem letzten Stand, kommt das Haus aus diesem Commit, damit Beschriftung und Zeichnung zusammengehören. Der Server schickt die Datei nur an die eigene Seite und legt sie nirgends ab. Die Tests messen das fertige PDF mit einem zweiten Paket (`pdfjs-dist`) nach.
+
+## Materialien und Möbel
+
+- `kern/furniture.ts` macht aus jedem Möbel Quader innerhalb der genauen Maße und das Rechteck, das den Weg versperrt.
+- `kern/pieces.ts` teilt Böden nach Räumen, `web/materials.ts` zeichnet Muster und nutzt für Bilder denselben Weg wie die Umgebung (`web/looks.ts`).
+
+## Tageslicht
+
+- `kern/sun.ts` bestimmt den Sonnenstand aus Ort, Datum und Uhrzeit (Paket `suncalc`), `kern/sky.ts` die Helligkeit von Sonne und Himmel in Kilolux nach Formeln der IES und den Himmelsmodellen der CIE.
+- `web/charts.ts` legt auf jede Fläche ein Raster aus Messpunkten. `web/bake.ts` verfolgt von dort Strahlen (Paket `three-mesh-bvh`), bis sie im Himmel enden oder an einer Fläche, die ihr Licht weitergibt. Andere Lichtquellen gibt es nicht. Die Tests vergleichen mit bekannten Werten, etwa dem Formfaktor eines Fensters. `kern/pieces.ts` schneidet Böden, Decken und Wandflächen an den Wänden, damit jede Lichtfläche zu genau einem Raum gehört.
+- `web/rounds.ts` verteilt die Rechnung auf mehrere Hintergrundprozesse und auf Runden mit immer mehr Strahlen. Jede Runde bringt eine weitere Reflexion.
+- `web/daylight.ts` zeigt das Ergebnis und ergänzt die direkte Sonne mit Schatten aus der Grafikkarte.
+- Grenzen: keine Spiegelungen, Einzelheiten unter etwa 20 cm verschwimmen, Dämmerung und Lampen fehlen. Sehr große Modelle bekommen ein gröberes Raster.
 
 ## Schutz der Projektdaten
 
-- Der Server hört nur auf `127.0.0.1`. Er gibt nur die Oberfläche, das geprüfte Modell und die Bilder aus, die `umgebung.json` nennt, nie andere Dateien des Projekts.
+- Der Server hört nur auf `127.0.0.1`. Er gibt nur die Oberfläche, das geprüfte Modell und die Bilder aus, die `umgebung.json` nennt, nie andere Dateien des Projekts. Schreiben kann nur die eigene Seite, fremde Webseiten werden abgewiesen.
 - Es gibt keine Funktion zum Pushen.
 - Findet git im vertraulichen Projekt keinen `pre-push`-Hook (Push-Sperre), zeigt das Programm eine Warnung.

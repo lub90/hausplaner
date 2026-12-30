@@ -28,6 +28,10 @@ export function misplaced(model: House, footprint: Vec2[]): boolean {
   )
 }
 
+/** Materials of a house whose texture the surroundings do not have. */
+export const missingTextures = (house: House, surroundings: Surroundings | null): string[] =>
+  house.materialien.flatMap(({ id, textur }) => (textur === undefined || surroundings?.texturen.some((t) => t.id === textur) ? [] : [texts.missingTexture(id, textur)]))
+
 /** Null when the outline has no such edge. */
 function edgeLength(outline: Vec2[], index: number): number | null {
   const from = outline[index]

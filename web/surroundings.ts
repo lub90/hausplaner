@@ -14,6 +14,14 @@ function solid(geometry: THREE.BufferGeometry, material: THREE.Material) {
   return result
 }
 
+/** Something in the open with too many small faces for a light of its own: it gets the light of a wall in the open.
+ *  `blocks`: the shape that keeps light from others, false for none. */
+export function open(geometry: THREE.BufferGeometry, material: THREE.Material, blocks: THREE.BufferGeometry | false = geometry) {
+  const result = solid(geometry, material)
+  Object.assign(result.userData, { open: true, blocks })
+  return result
+}
+
 /** Quads from four corners each, with the place in the image in metres. */
 export function quads(parts: Quad[], size: [number, number]) {
   const geometry = new THREE.BufferGeometry()
@@ -35,7 +43,9 @@ export function fences(world: World, surroundings: Surroundings, looks: Looks) {
       material.alphaTest = 0.3
       material.alphaToCoverage = true
     }
-    group.add(solid(quads(fenceParts(fence, world.terrain), size), material))
+    // Through the gaps of a thin fence with an image, light passes.
+    const geometry = quads(fenceParts(fence, world.terrain), size)
+    group.add(open(geometry, material, fence.staerke === 0 && fence.textur !== undefined ? false : geometry))
   }
   return group
 }
@@ -71,6 +81,8 @@ export function dressedNeighbour(n: Neighbour, look: Surroundings['gebaeude'][nu
       const s = position.getX(k)
       uv.setXY(k, (mirrored ? length - s : s) / size[0], (position.getY(k) - ground) / size[1])
     }
+    // The front faces outwards, whichever way the outline turns.
+    if (mirrored) face.setIndex([...face.getIndex()!.array].reverse()).computeVertexNormals()
     const wall = solid(face, material)
     wall.position.set(a[0], 0, -a[1])
     wall.rotation.y = Math.atan2(b[1] - a[1], b[0] - a[0])
@@ -103,7 +115,7 @@ function roofPlane(face: Vec3[], { material, size }: Dressed) {
     return { corners: [p, face[next]!, upper[next]!, upper[i]!], uv: none }
   })
   const dark = new THREE.MeshStandardMaterial({ color: 0x3a3532, roughness: 1, side: THREE.DoubleSide })
-  group.add(solid(quads([{ corners: face, uv: none }, ...edges], [1, 1]), dark))
+  group.add(solid(quads([{ corners: [...face].reverse(), uv: none }, ...edges], [1, 1]), dark))
   return group
 }
 
@@ -128,9 +140,9 @@ export function trees(world: World, surroundings: Surroundings) {
     place.position.copy(toView([...tree.ort, world.terrain(tree.ort) - 0.05]))
     place.rotation.y = random() * Math.PI * 2
 
-    if (tree.art === 'kahl') place.add(solid(branches(height, width, random), leaves))
+    if (tree.art === 'kahl') place.add(open(branches(height, width, random), leaves, false))
     else if (tree.art === 'nadel') {
-      place.add(solid(new THREE.CylinderGeometry(height * 0.012, height * 0.022, height * 0.3, 6).translate(0, height * 0.15, 0), wood))
+      place.add(open(new THREE.CylinderGeometry(height * 0.012, height * 0.022, height * 0.3, 6).translate(0, height * 0.15, 0), wood, false))
       const LAYERS = 7
       const cones = Array.from({ length: LAYERS }, (_, i) => {
         const part = i / LAYERS
@@ -139,10 +151,10 @@ export function trees(world: World, surroundings: Surroundings) {
           .rotateY(random() * 3)
           .translate(0, height * (0.1 + part * 0.74) + size / 2, 0)
       })
-      place.add(solid(mergeGeometries(cones), leaves))
+      place.add(open(mergeGeometries(cones), leaves, new THREE.ConeGeometry(width / 2, height * 0.9, 9).translate(0, height * 0.55, 0)))
     } else {
       const trunk = tree.art === 'laub' ? height * 0.3 : 0
-      if (trunk) place.add(solid(new THREE.CylinderGeometry(height * 0.015, height * 0.025, trunk * 1.5, 6).translate(0, trunk * 0.75, 0), wood))
+      if (trunk) place.add(open(new THREE.CylinderGeometry(height * 0.015, height * 0.025, trunk * 1.5, 6).translate(0, trunk * 0.75, 0), wood, false))
       const crown = height - trunk
       const blobs = Array.from({ length: 40 }, (_, i) => {
         const turn = i * 2.4
@@ -154,7 +166,8 @@ export function trees(world: World, surroundings: Surroundings) {
           .scale(width * 0.5 * size, crown * 0.5 * size, width * 0.5 * size)
           .translate(Math.cos(turn) * out, trunk + crown * (0.5 + (random() - 0.5) * 0.75 * room), Math.sin(turn) * out)
       })
-      place.add(solid(mergeGeometries(blobs), leaves))
+      const round = new THREE.IcosahedronGeometry(1, 1).scale(width / 2, crown / 2, width / 2).translate(0, trunk + crown / 2, 0)
+      place.add(open(mergeGeometries(blobs), leaves, round))
     }
     group.add(place)
   }
@@ -192,22 +205,14 @@ function branches(height: number, width: number, random: () => number) {
 
 const FAR = 400
 
-/** Sky and photos of the distance. Moves along with the viewer, so it never comes closer. */
-export function sky(surroundings: Surroundings, looks: Looks): THREE.Group | null {
+/** Photos of the distance. They move along with the viewer, so they never come closer.
+ *  `userData.brightness` dims them all: a photo knows nothing of the hour. */
+export function pictures(surroundings: Surroundings, looks: Looks): THREE.Group | null {
   const description = surroundings.himmel
-  if (!description) return null
+  if (!description?.bilder.length) return null
   const group = new THREE.Group()
-  const dome = new THREE.SphereGeometry(FAR, 32, 24)
-  const [high, low] = [new THREE.Color(description.oben), new THREE.Color(description.unten)]
-  const position = dome.getAttribute('position')
-  const colours: number[] = []
-  for (let i = 0; i < position.count; i++) {
-    const part = Math.max(0, position.getY(i) / FAR)
-    colours.push(...low.clone().lerp(high, Math.min(1, part * 1.6)).toArray())
-  }
-  dome.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3))
+  const brightness = (group.userData.brightness = new THREE.Color(1, 1, 1))
   const flat = { depthWrite: false, fog: false, toneMapped: false }
-  group.add(new THREE.Mesh(dome, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, ...flat })))
 
   description.bilder.forEach((picture, order) => {
     const image = looks.image(picture.id, 'none')
@@ -230,6 +235,7 @@ export function sky(surroundings: Surroundings, looks: Looks): THREE.Group | nul
           }
         }))
         const material = new THREE.MeshBasicMaterial({ map, transparent: true, side: THREE.DoubleSide, ...flat })
+        material.color = brightness
         const mesh = new THREE.Mesh(quads(parts, [1, 1]), material)
         mesh.renderOrder = order - description.bilder.length
         group.add(mesh)

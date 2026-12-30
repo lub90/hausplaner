@@ -55,3 +55,13 @@ it('tells the ground height at the foot of outside stairs', () => {
   const w = world((h) => (h.aussen = { treppen: [{ id: 's', von: [4.5, -3], bis: [4.5, 0], breite: 1, steigungen: 3, hoehe_von: -0.3, hoehe_bis: 0 }] }))
   expect(stairFeet(w)).toEqual([{ id: 's', bottom: -0.3, ground: expect.closeTo(-0.3) }])
 })
+
+it('sees furniture in front of a door in a dormer', () => {
+  const change = (place: number) => (h: any) => {
+    h.dach.gauben = [{ id: 'gaube', seite: 'klein', abstand: 3, breite: 4, zurueck: 1, hoehe: 2.3, wandstaerke: 0.2, bis_boden: true }]
+    h.geschosse[1].oeffnungen = [{ id: 'austritt', wand: 'gaube', art: 'tuer', abstand: 1.5, breite: 1, hoehe: 2 }]
+    h.geschosse[1].moebel = [{ id: 'kiste', name: 'Kiste', art: 'block', ort: [5, place], breite: 0.5, tiefe: 0.4, hoehe: 0.7 }]
+  }
+  expect(found(change(1.5))).toMatch(/„kiste“.*„austritt“/)
+  expect(found(change(3))).not.toMatch(/kiste/)
+})

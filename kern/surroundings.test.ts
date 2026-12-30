@@ -252,18 +252,30 @@ describe('models of neighbours', () => {
       return JSON.stringify(raw)
     }
     const many = (count: number) => Array.from({ length: count }, (_, i) => i)
-    const walls = (count: number) => with_((h) => h.geschosse[0]!.waende!.push(...many(count).map((i) => ({ id: `w${i}`, ...line, staerke: 0.1 }))))
-    expect(parseModel(walls(1000 - 28)).ok).toBe(true)
-    expect(parseModel(walls(1000 - 27))).toMatchObject({ ok: false, errors: [expect.stringMatching(/1000/)] })
-    expect(parseHouse(walls(1000)).ok).toBe(true)
+    const walls = (count: number, rest = 0) => with_((h) => {
+      h.geschosse[0]!.waende!.push(...many(count).map((i) => ({ id: `w${i}`, ...line, staerke: 0.1 })))
+      h.aussen = { terrassen: many(rest).map((i) => ({ id: `t${i}`, name: 'T', umriss: footprint, hoehe_ok: 0 })), treppen: [], nebengebaeude: [] }
+    })
+    expect(parseModel(walls(150, 1000 - 28 - 150)).ok).toBe(true)
+    expect(parseModel(walls(151, 1000 - 28 - 150))).toMatchObject({ ok: false, errors: [expect.stringMatching(/1000/)] })
+    expect(parseHouse(walls(150, 1000)).ok).toBe(true)
 
     const outside = (change: object) => with_((h) => (h.aussen = { terrassen: [], treppen: [], nebengebaeude: [], ...change }))
-    const garage = (count: number) => outside({ nebengebaeude: [{
-      id: 'g', name: 'G', umriss: footprint, hoehe_ok: 0, hoehe: 2, waende: many(count).map((i) => ({ id: `w${i}`, ...line, staerke: 0.1 })),
-      stuetzen: [{ id: 's', ort: [0, 0] }],
-    }] })
-    expect(parseModel(garage(1000 - 30)).ok).toBe(true)
-    expect(parseModel(garage(1000 - 29)).ok).toBe(false)
+    // Five garages with a post and 180 walls each, and one more.
+    const garages = (count: number) => outside({ nebengebaeude: [...many(5).map(() => 180), count].map((walls, g) => ({
+      id: `g${g}`, name: 'G', umriss: footprint, hoehe_ok: 0, hoehe: 2, waende: many(walls).map((i) => ({ id: `w${g}-${i}`, ...line, staerke: 0.1 })),
+      stuetzen: [{ id: `s${g}`, ort: [0, 0] }],
+    })) })
+    expect(parseModel(garages(1000 - 28 - 5 * 182 - 2)).ok).toBe(true)
+    expect(parseModel(garages(1000 - 28 - 5 * 182 - 1)).ok).toBe(false)
+    // Each flight after a landing counts as well: 28 + 4 × 200 + 72 + 100.
+    const flights = (first: number) => with_((h) => {
+      const landing = { umriss: footprint, ...line, steigungen: 100 }
+      const stair = { ...h.geschosse[0]!.treppen![0]!, steigungen: 100 }
+      h.geschosse[0]!.treppen!.push(...many(4).map((i) => ({ ...stair, id: `x${i}`, podeste: [landing] })), { ...stair, id: 'last', steigungen: first, podeste: [landing] })
+    })
+    expect(parseModel(flights(72)).ok).toBe(true)
+    expect(parseModel(flights(73)).ok).toBe(false)
     const stairs = (count: number) => outside({ treppen: many(count).map((i) => ({ id: `t${i}`, ...line, breite: 1, steigungen: 54, hoehe_von: 0, hoehe_bis: 1 })) })
     expect(parseModel(stairs(18)).ok).toBe(true) // 28 + 18 × 54
     expect(parseModel(stairs(19)).ok).toBe(false)

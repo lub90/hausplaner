@@ -3,21 +3,33 @@
   "name": "Musterentwurf",
   "beispiel": true,
   "lage": { "bezugspunkt": [7, 9], "drehung": 4, "ok_eg_nn": 300.0 },
+  "materialien": [
+    { "id": "putz", "name": "Putz, warmweiß", "farbe": "#e9e2d3" },
+    { "id": "wandfarbe", "name": "Wandfarbe, weiß", "farbe": "#f2f0ea" },
+    { "id": "eiche", "name": "Eichendielen", "farbe": "#b98f60", "muster": "dielen", "masse": [2.0, 0.18] },
+    { "id": "fliesen-grau", "name": "Fliesen, hellgrau", "farbe": "#b9b7b1", "muster": "fliesen", "masse": [0.6, 0.6] },
+    { "id": "dachziegel", "name": "Dachziegel, anthrazit", "farbe": "#44474b", "muster": "ziegel", "masse": [0.3, 0.34] },
+    { "id": "stoff", "name": "Stoff, blaugrau", "farbe": "#5f7482" },
+    { "id": "holz-hell", "name": "Holz, hell", "farbe": "#cda878" },
+    { "id": "front", "name": "Küchenfront, weiß", "farbe": "#e6e6e3" }
+  ],
   "geschosse": [
     {
       "id": "eg",
       "name": "Erdgeschoss",
       "hoehe_ok": 0,
       "deckenstaerke": 0.45,
+      "vollgeschoss": true,
       "umriss": [[0, 0], [12, 0], [12, 9], [0, 9]],
+      "boden": "eiche",
       "waende": [
-        { "id": "eg-sued", "von": [0.2, 0.2], "bis": [11.8, 0.2], "staerke": 0.4, "tragend": "ja" },
-        { "id": "eg-ost", "von": [11.8, 0.2], "bis": [11.8, 8.8], "staerke": 0.4, "tragend": "ja" },
-        { "id": "eg-nord", "von": [11.8, 8.8], "bis": [0.2, 8.8], "staerke": 0.4, "tragend": "ja" },
-        { "id": "eg-west", "von": [0.2, 8.8], "bis": [0.2, 0.2], "staerke": 0.4, "tragend": "ja" },
-        { "id": "eg-mitte", "von": [0.4, 5.0], "bis": [11.6, 5.0], "staerke": 0.175, "tragend": "ja" },
-        { "id": "eg-bad", "von": [3.4, 5.0], "bis": [3.4, 8.6], "staerke": 0.115, "tragend": "nein" },
-        { "id": "eg-buero", "von": [9.0, 5.0], "bis": [9.0, 8.6], "staerke": 0.115, "tragend": "nein" }
+        { "id": "eg-sued", "von": [0.2, 0.2], "bis": [11.8, 0.2], "staerke": 0.4, "tragend": "ja", "material": "wandfarbe", "material_rechts": "putz" },
+        { "id": "eg-ost", "von": [11.8, 0.2], "bis": [11.8, 8.8], "staerke": 0.4, "tragend": "ja", "material": "wandfarbe", "material_rechts": "putz" },
+        { "id": "eg-nord", "von": [11.8, 8.8], "bis": [0.2, 8.8], "staerke": 0.4, "tragend": "ja", "material": "wandfarbe", "material_rechts": "putz" },
+        { "id": "eg-west", "von": [0.2, 8.8], "bis": [0.2, 0.2], "staerke": 0.4, "tragend": "ja", "material": "wandfarbe", "material_rechts": "putz" },
+        { "id": "eg-mitte", "von": [0.4, 5.0], "bis": [11.6, 5.0], "staerke": 0.175, "tragend": "ja", "material": "wandfarbe" },
+        { "id": "eg-bad", "von": [3.4, 5.0], "bis": [3.4, 8.6], "staerke": 0.115, "tragend": "nein", "material": "wandfarbe" },
+        { "id": "eg-buero", "von": [9.0, 5.0], "bis": [9.0, 8.6], "staerke": 0.115, "tragend": "nein", "material": "wandfarbe" }
       ],
       "oeffnungen": [
         { "id": "haustuer", "wand": "eg-nord", "art": "tuer", "abstand": 7.4, "breite": 1.0, "hoehe": 2.2 },
@@ -32,8 +44,8 @@
       ],
       "raeume": [
         { "id": "wohnen", "name": "Wohnen und Kochen", "umriss": [[0.4, 0.4], [11.6, 0.4], [11.6, 4.9125], [0.4, 4.9125]], "bodenaufbau": "boden-wohnen" },
-        { "id": "bad", "name": "Bad", "umriss": [[0.4, 5.0875], [3.3425, 5.0875], [3.3425, 8.6], [0.4, 8.6]] },
-        { "id": "diele", "name": "Diele", "umriss": [[3.4575, 5.0875], [8.9425, 5.0875], [8.9425, 8.6], [3.4575, 8.6]] },
+        { "id": "bad", "name": "Bad", "umriss": [[0.4, 5.0875], [3.3425, 5.0875], [3.3425, 8.6], [0.4, 8.6]], "boden": "fliesen-grau" },
+        { "id": "diele", "name": "Diele", "umriss": [[3.4575, 5.0875], [8.9425, 5.0875], [8.9425, 8.6], [3.4575, 8.6]], "boden": "fliesen-grau" },
         { "id": "buero", "name": "Büro", "umriss": [[9.0575, 5.0875], [11.6, 5.0875], [11.6, 8.6], [9.0575, 8.6]] }
       ],
       "treppen": [
@@ -41,6 +53,19 @@
           "id": "treppe-dg", "von": [4.6, 7.95], "bis": [6.6, 7.95], "breite": 1.0, "steigungen": 8, "nach": "dg",
           "podeste": [{ "umriss": [[6.6, 6.35], [7.6, 6.35], [7.6, 8.45], [6.6, 8.45]], "von": [6.6, 6.85], "bis": [4.6, 6.85], "steigungen": 8 }]
         }
+      ],
+      "moebel": [
+        { "id": "kuechenzeile", "name": "Küchenzeile", "art": "block", "ort": [1.95, 0.71], "breite": 3.0, "tiefe": 0.6, "hoehe": 0.9, "drehung": 180, "material": "front" },
+        { "id": "esstisch", "name": "Esstisch", "art": "tisch", "ort": [1.8, 3.3], "breite": 1.6, "tiefe": 0.9, "hoehe": 0.75, "material": "holz-hell" },
+        { "id": "stuhl-1", "name": "Stuhl", "art": "stuhl", "ort": [1.4, 4.0], "breite": 0.45, "tiefe": 0.5, "hoehe": 0.85, "material": "holz-hell" },
+        { "id": "stuhl-2", "name": "Stuhl", "art": "stuhl", "ort": [2.2, 4.0], "breite": 0.45, "tiefe": 0.5, "hoehe": 0.85, "material": "holz-hell" },
+        { "id": "stuhl-3", "name": "Stuhl", "art": "stuhl", "ort": [1.4, 2.6], "breite": 0.45, "tiefe": 0.5, "hoehe": 0.85, "drehung": 180, "material": "holz-hell" },
+        { "id": "stuhl-4", "name": "Stuhl", "art": "stuhl", "ort": [2.2, 2.6], "breite": 0.45, "tiefe": 0.5, "hoehe": 0.85, "drehung": 180, "material": "holz-hell" },
+        { "id": "sofa", "name": "Sofa", "art": "sofa", "ort": [8.2, 4.4], "breite": 2.3, "tiefe": 0.95, "hoehe": 0.8, "material": "stoff" },
+        { "id": "couchtisch", "name": "Couchtisch", "art": "tisch", "ort": [8.2, 3.3], "breite": 1.1, "tiefe": 0.6, "hoehe": 0.4, "material": "holz-hell" },
+        { "id": "regal", "name": "Regal", "art": "regal", "ort": [11.4, 4.25], "breite": 1.2, "tiefe": 0.35, "hoehe": 2.0, "drehung": -90, "material": "holz-hell" },
+        { "id": "schreibtisch", "name": "Schreibtisch", "art": "tisch", "ort": [11.2, 6.9], "breite": 1.4, "tiefe": 0.7, "hoehe": 0.75, "drehung": -90, "material": "holz-hell" },
+        { "id": "buerostuhl", "name": "Bürostuhl", "art": "stuhl", "ort": [10.65, 6.9], "breite": 0.5, "tiefe": 0.5, "hoehe": 0.95, "drehung": 90, "material": "stoff" }
       ]
     },
     {
@@ -49,13 +74,14 @@
       "hoehe_ok": 2.9,
       "deckenstaerke": 0.35,
       "umriss": [[0, 0], [12, 0], [12, 9], [0, 9]],
+      "boden": "eiche",
       "waende": [
-        { "id": "dg-sued", "von": [0.2, 0.2], "bis": [11.8, 0.2], "staerke": 0.4, "tragend": "ja" },
-        { "id": "dg-ost", "von": [11.8, 0.2], "bis": [11.8, 8.8], "staerke": 0.4, "tragend": "ja" },
-        { "id": "dg-nord", "von": [11.8, 8.8], "bis": [0.2, 8.8], "staerke": 0.4, "tragend": "ja" },
-        { "id": "dg-west", "von": [0.2, 8.8], "bis": [0.2, 0.2], "staerke": 0.4, "tragend": "ja" },
-        { "id": "dg-trennwand", "von": [6.0, 0.4], "bis": [6.0, 4.8], "staerke": 0.115, "tragend": "nein" },
-        { "id": "dg-flurwand", "von": [0.4, 4.8], "bis": [11.6, 4.8], "staerke": 0.115, "tragend": "nein" }
+        { "id": "dg-sued", "von": [0.2, 0.2], "bis": [11.8, 0.2], "staerke": 0.4, "tragend": "ja", "material": "wandfarbe", "material_rechts": "putz" },
+        { "id": "dg-ost", "von": [11.8, 0.2], "bis": [11.8, 8.8], "staerke": 0.4, "tragend": "ja", "material": "wandfarbe", "material_rechts": "putz" },
+        { "id": "dg-nord", "von": [11.8, 8.8], "bis": [0.2, 8.8], "staerke": 0.4, "tragend": "ja", "material": "wandfarbe", "material_rechts": "putz" },
+        { "id": "dg-west", "von": [0.2, 8.8], "bis": [0.2, 0.2], "staerke": 0.4, "tragend": "ja", "material": "wandfarbe", "material_rechts": "putz" },
+        { "id": "dg-trennwand", "von": [6.0, 0.4], "bis": [6.0, 4.8], "staerke": 0.115, "tragend": "nein", "material": "wandfarbe" },
+        { "id": "dg-flurwand", "von": [0.4, 4.8], "bis": [11.6, 4.8], "staerke": 0.115, "tragend": "nein", "material": "wandfarbe" }
       ],
       "oeffnungen": [
         { "id": "tuer-zimmer-west", "wand": "dg-flurwand", "art": "tuer", "abstand": 1.6, "breite": 0.9, "hoehe": 2.05 },
@@ -68,6 +94,10 @@
         { "id": "zimmer-west", "name": "Zimmer West", "umriss": [[0.4, 0.4], [5.9425, 0.4], [5.9425, 4.7425], [0.4, 4.7425]] },
         { "id": "zimmer-ost", "name": "Zimmer Ost", "umriss": [[6.0575, 0.4], [11.6, 0.4], [11.6, 4.7425], [6.0575, 4.7425]] },
         { "id": "flur-dg", "name": "Flur", "umriss": [[0.4, 4.8575], [11.6, 4.8575], [11.6, 8.6], [0.4, 8.6]] }
+      ],
+      "moebel": [
+        { "id": "bett", "name": "Bett", "art": "bett", "ort": [3.2, 1.48], "breite": 1.8, "tiefe": 2.1, "hoehe": 0.9, "drehung": 180, "material": "stoff" },
+        { "id": "tisch-ost", "name": "Tisch", "art": "tisch", "ort": [9.0, 0.8], "breite": 1.4, "tiefe": 0.7, "hoehe": 0.75, "drehung": 180, "material": "holz-hell" }
       ]
     }
   ],
@@ -79,13 +109,13 @@
         { "material": "Parkett", "dicke": 0.015 },
         { "material": "Heizestrich", "dicke": 0.065 },
         { "material": "Dämmung", "dicke": 0.12 },
-        { "material": "Bodenplatte", "dicke": 0.25 }
+        { "material": "Bodenplatte", "dicke": 0.25, "rohbau": true }
       ]
     }
   ],
   "dach": {
     "id": "dach", "form": "satteldach", "geschoss": "dg", "neigung": 35, "firstrichtung": "x",
-    "kniestock": 1.0, "ueberstand": 0.6, "dicke": 0.32, "deckung": "Ziegel, anthrazit",
+    "kniestock": 1.0, "ueberstand": 0.6, "dicke": 0.32, "deckung": "Ziegel, anthrazit", "material": "dachziegel",
     "gauben": [{ "id": "gaube-sued", "seite": "klein", "abstand": 1.5, "breite": 3.6, "zurueck": 0.6, "hoehe": 2.4 }]
   },
   "aussen": {

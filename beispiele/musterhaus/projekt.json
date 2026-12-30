@@ -4,7 +4,9 @@
   "beschreibung": "Frei erfundenes Projekt zum Ausprobieren und Testen",
   "vertraulich": false,
   "grundstueck": "grundstueck/grundstueck.json",
+  "standort": { "breite": 48, "laenge": 9 },
   "umgebung": "umgebung/umgebung.json",
   "varianten": "varianten",
-  "aktive_variante": "musterentwurf"
+  "aktive_variante": "musterentwurf",
+  "regelsatz": { "land": "bw", "gebiet": "allgemein" }
 }

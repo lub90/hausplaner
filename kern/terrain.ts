@@ -5,6 +5,12 @@ import { runAlong, type Quad } from './surroundings.ts'
 
 export type Terrain = (p: Vec2) => number
 
+/** Whether a place lies between the height points, so that its height is measured and not assumed. */
+export function measuredArea(points: Vec3[]): (p: Vec2) => boolean {
+  const outline = [...Delaunator.from(points).hull].map((i): Vec2 => [points[i]![0], points[i]![1]])
+  return (p) => contains(outline, p) || distanceToOutline(outline, p) < 0.001
+}
+
 /** Linear inside the triangles between the points; outside them the height of the closest edge point. */
 export function createTerrain(points: Vec3[]): Terrain | null {
   const { triangles, hull } = Delaunator.from(points)
@@ -43,6 +49,8 @@ export interface Layer {
 
 export interface Ground {
   height: Terrain
+  /** Whether the height is known here; elsewhere `height` assumes the closest one. */
+  measured(p: Vec2): boolean
   /** The one piece of ground at a place; it also tells its height on its border, where the next piece begins. */
   surface(p: Vec2): Terrain
   layers: Layer[]
@@ -72,9 +80,11 @@ export function createGround(plot: Pick<Plot, 'gelaende_hoehenpunkte' | 'gelaend
     natural,
   )
   const edges = steps.filter((s) => s.slope === 0)
+  const surveyed = measuredArea(plot.gelaende_hoehenpunkte)
   const surface = (p: Vec2) => edges.findLast((s) => contains(s.outline, p))?.inner ?? smooth
   return {
     height: (p) => surface(p)(p),
+    measured: (p) => surveyed(p) || steps.some((s) => contains(s.outline, p)),
     surface,
     layers: [
       { height: smooth, inside: null, outside: edges.map((s) => s.outline) },
@@ -99,6 +109,7 @@ function meetings(a: Vec2, b: Vec2, outline: Vec2[]): number[] {
 
 /** Vertical faces between the two heights of the ground along each edge. The image starts at the height 0. */
 export function stepFaces({ surface, edges, slopes }: Ground): { id: string; faces: Quad[] }[] {
+  // More than the distance up to which two edges count as one: the ground of a gap between them is not wanted.
   const BESIDE = 1e-5
   // Narrow slopes need shorter pieces.
   const piece = Math.max(0.05, Math.min(0.5, ...slopes.map((s) => s.slope / 4)))

@@ -1,15 +1,24 @@
 import { z } from 'zod'
+import { texts } from './texts.ts'
 
 // Keys are German because they are the project's file format (docs/projektformat.md).
 
 // The limits catch slips such as map coordinates among local ones; without them one typo can freeze the view.
-const place = z.number().min(-1000).max(1000)
+export const place = z.number().min(-1000).max(1000)
 const altitude = z.number().min(-500).max(9000)
 const level = z.number().min(-100).max(100)
 const size = z.number().positive().max(100)
 const steps = z.int().min(2).max(100)
+function isTimeZone(name: string): boolean {
+  try {
+    return Boolean(new Intl.DateTimeFormat('en', { timeZone: name }))
+  } catch {
+    return false
+  }
+}
 const point2 = z.tuple([place, place])
 const point3 = z.tuple([place, place, altitude])
+const colour = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Farbe als #rrggbb angeben')
 const polygon = z.array(point2).min(3).max(500)
 const id = z.string().min(1)
 
@@ -22,6 +31,19 @@ export const projectSchema = z.object({
   umgebung: z.string().nullable().default(null),
   varianten: z.string().default('varianten'),
   aktive_variante: z.string().nullable().default(null),
+  /** Share of terraces that counts as living area; the ordinance allows at most one half. */
+  terrassen_anteil: z.number().min(0).max(0.5).default(0.25),
+  /** For the position of the sun; missing means that it is unknown. */
+  standort: z
+    .strictObject({
+      breite: z.number().min(-90).max(90),
+      laenge: z.number().min(-180).max(180),
+      zeitzone: z.string().max(50).refine(isTimeZone, texts.timeZone).default('Europe/Berlin'),
+    })
+    .nullable()
+    .default(null),
+  /** Building rules of a German state that come with the program (regelsaetze/). */
+  regelsatz: z.strictObject({ land: z.string().min(1).max(50), gebiet: z.string().max(50).default('allgemein') }).nullable().default(null),
 })
 
 // Unknown fields (sources, notes, parcel numbers) are allowed in project and plot, but dropped here, so
@@ -60,6 +82,10 @@ const wall = z.strictObject({
   bis: point2,
   staerke: size,
   tragend: z.enum(['ja', 'nein', 'unbekannt']).default('unbekannt'),
+  /** Both sides; the other two win, seen from `von` to `bis`. */
+  material: id.optional(),
+  material_links: id.optional(),
+  material_rechts: id.optional(),
 })
 
 const opening = z.strictObject({
@@ -80,6 +106,10 @@ const room = z.strictObject({
   name: z.string(),
   umriss: polygon,
   bodenaufbau: id.optional(),
+  /** Material of the floor, instead of that of the storey. */
+  boden: id.optional(),
+  /** How the room counts as living area: fully, half (conservatory that cannot be heated) or not (cellar, heating, garage). */
+  wohnflaeche: z.enum(['voll', 'halb', 'keine']).default('voll'),
 })
 
 const stair = z.strictObject({
@@ -124,23 +154,61 @@ const rooftop = z.strictObject({
   hoehe: size.default(0.8),
 })
 
+export const FURNITURE = ['block', 'tisch', 'stuhl', 'sofa', 'bett', 'regal'] as const
+
+const furniture = z.strictObject({
+  id,
+  name: z.string(),
+  art: z.enum(FURNITURE),
+  /** Middle of the rectangle. */
+  ort: point2,
+  breite: size,
+  tiefe: size,
+  hoehe: size,
+  /** Counterclockwise; at 0 the back faces +y. */
+  drehung: z.number().min(-360).max(360).default(0),
+  unterkante: level.min(0).default(0),
+  material: id.optional(),
+})
+
+export const PATTERNS = ['glatt', 'dielen', 'fliesen', 'ziegel'] as const
+
+const material = z.strictObject({
+  id,
+  name: z.string(),
+  /** Also what counts for the light it reflects, whatever the pattern or image. */
+  farbe: colour,
+  /** Texture of umgebung.json; it takes the place of the pattern. */
+  textur: id.optional(),
+  muster: z.enum(PATTERNS).default('glatt'),
+  /** Length and width of one board, tile or brick. */
+  masse: z.tuple([z.number().min(0.01).max(10), z.number().min(0.01).max(10)]).optional(),
+})
+
 const storey = z.strictObject({
   id,
   name: z.string(),
   hoehe_ok: level,
   deckenstaerke: size,
+  /** Whether it counts as a full storey under building law; left out: unknown. */
+  vollgeschoss: z.boolean().optional(),
   umriss: polygon,
-  waende: z.array(wall).default([]),
+  /** Material of the floor. */
+  boden: id.optional(),
+  waende: z.array(wall).max(200).default([]),
   oeffnungen: z.array(opening).default([]),
-  raeume: z.array(room).default([]),
+  raeume: z.array(room).max(200).default([]),
   treppen: z.array(storeyStair).default([]),
+  moebel: z.array(furniture).max(500).default([]),
 })
 
 const overhang = z.number().min(0).max(10)
 
+export const ROOF_FORMS = ['satteldach', 'walmdach', 'flachdach'] as const
+
 const roof = z.strictObject({
   id,
-  form: z.enum(['satteldach', 'walmdach', 'flachdach']),
+  form: z.enum(ROOF_FORMS),
   geschoss: id,
   neigung: z.number().min(0).max(75),
   firstrichtung: z.enum(['x', 'y']).default('x'),
@@ -150,6 +218,8 @@ const roof = z.strictObject({
   ueberstand_giebel: z.union([overhang.transform((o): [number, number] => [o, o]), z.tuple([overhang, overhang])]).optional(),
   dicke: size,
   deckung: z.string().optional(),
+  /** Only for the picture; rules read `deckung`. */
+  material: id.optional(),
   gauben: z.array(dormer).max(20).default([]),
   aufbauten: z.array(rooftop).max(50).default([]),
 })
@@ -161,7 +231,7 @@ const outbuilding = z.strictObject({
   hoehe_ok: level,
   hoehe: size,
   dachstaerke: size.default(0.2),
-  waende: z.array(wall).default([]),
+  waende: z.array(wall).max(200).default([]),
   oeffnungen: z.array(opening).default([]),
   stuetzen: z.array(z.strictObject({ id, ort: point2, breite: z.number().min(0.02).max(2).default(0.12) })).max(100).default([]),
 })
@@ -177,15 +247,17 @@ export const houseSchema = z.strictObject({
       z.strictObject({
         id,
         name: z.string(),
-        schichten: z.array(z.strictObject({ material: z.string(), dicke: size })).min(1),
+        /** From top to bottom. `rohbau`: part of the shell, such as the slab. */
+        schichten: z.array(z.strictObject({ material: z.string(), dicke: size, rohbau: z.boolean().default(false) })).min(1).max(50),
       }),
     )
     .default([]),
+  materialien: z.array(material).max(200).default([]),
   dach: roof.nullable().default(null),
   aussen: z
     .strictObject({
       terrassen: z
-        .array(z.strictObject({ id, name: z.string(), umriss: polygon, hoehe_ok: level }))
+        .array(z.strictObject({ id, name: z.string(), umriss: polygon, hoehe_ok: level, wohnflaeche: z.boolean().default(true) }))
         .default([]),
       treppen: z
         .array(
@@ -206,7 +278,6 @@ export const houseSchema = z.strictObject({
     .default({ terrassen: [], treppen: [], nebengebaeude: [] }),
 })
 
-const colour = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Farbe als #rrggbb angeben')
 const look = { textur: id.optional(), farbe: colour.optional() }
 const image = { id, bild: z.string().min(1) }
 const edge = z.int().min(1).max(500)
@@ -299,13 +370,18 @@ export const surroundingsSchema = noted({
 })
 
 export type Project = z.infer<typeof projectSchema>
+export type Place = NonNullable<Project['standort']>
 export type Plot = z.infer<typeof plotSchema>
 export type Surroundings = z.infer<typeof surroundingsSchema>
 export type House = z.infer<typeof houseSchema>
 export type Storey = House['geschosse'][number]
 export type Wall = Storey['waende'][number]
 export type Opening = Storey['oeffnungen'][number]
+export type Stair = Storey['treppen'][number]
+export type Terrace = House['aussen']['terrassen'][number]
 export type Roof = NonNullable<House['dach']>
 export type Outbuilding = House['aussen']['nebengebaeude'][number]
 /** Anything with walls on one floor. */
 export type Level = Storey | Outbuilding
+export type Furniture = Storey['moebel'][number]
+export type Material = House['materialien'][number]
