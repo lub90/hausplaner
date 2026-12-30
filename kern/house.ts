@@ -268,7 +268,7 @@ export function railings(house: House): Railing[] {
       }
       return hole.flatMap((a, i) => {
         const b = hole[(i + 1) % hole.length]!
-        const parts = Math.max(1, Math.round(distance(a, b) / PART))
+        const parts = Math.min(400, Math.max(1, Math.round(distance(a, b) / PART)))
         const found: Railing[] = []
         let start: number | null = null
         for (let k = 0; k <= parts; k++) {
@@ -276,7 +276,7 @@ export function railings(house: House): Railing[] {
           if (guarded) start ??= k
           else if (start !== null) {
             // Too short ones are only gaps beside a wall.
-            if (k - start > 3) found.push({ from: along(a, b, start / parts), to: along(a, b, k / parts), height: top })
+            if (((k - start) / parts) * distance(a, b) > 3 * PART) found.push({ from: along(a, b, start / parts), to: along(a, b, k / parts), height: top })
             start = null
           }
         }

@@ -50,7 +50,7 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Broken or very large file | schema, last valid state, 5 MB limit; images 10 MB, a bad image is reported and the rest is shown |
 | Confidential project pushed by mistake | warning when git would run no `pre-push` hook (missing, or not executable outside Windows) |
 | Text from project files runs as code in the page | shown only as text or drawn on a canvas, only numbers reach the shader, CSP `script-src 'self'` (no test) |
-| Valid file with extreme sizes freezes the view | limits for coordinates, sizes, number of steps and parts of the surroundings, also in total for fences and images (`kern/validate.test.ts`, `kern/surroundings.test.ts`) |
+| Valid file with extreme sizes freezes the view | limits for coordinates, sizes, number of steps, dormers, landings and outbuildings and parts of the surroundings, also in total for fences and images (`kern/validate.test.ts`, `kern/surroundings.test.ts`) |
 | Private data or machine details in older commits of a branch | local git hooks; check the whole branch history before pushing, not only the final diff |
 | More data than needed reaches the browser | unknown fields are refused (house, surroundings) or dropped (project, plot); notes and image paths are removed |
 

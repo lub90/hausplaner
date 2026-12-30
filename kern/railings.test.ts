@@ -38,6 +38,11 @@ describe('railings', () => {
     const wall = (h: any) => h.geschosse[1].waende.push({ id: 'w', von: [1.95, 5], bis: [1.95, 7], staerke: 0.1 })
     expect(lines(wall)).not.toContainEqual([2, 6.5, 2, 5.5])
   })
+  it('are found quickly even around an absurdly large stair', () => {
+    const start = performance.now()
+    lines((h) => Object.assign(h.geschosse[0].treppen[0], { von: [-1000, 6], bis: [1000, 6] }))
+    expect(performance.now() - start).toBeLessThan(500)
+  })
   it('do not exist without a stair', () => expect(lines((h) => (h.geschosse[0].treppen = []))).toEqual([]))
 })
 

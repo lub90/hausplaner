@@ -374,7 +374,7 @@ function guards(house: House) {
   for (const rail of railings(house)) {
     const line = alongLine(rail.from, rail.to, rail.height)
     const length = distance(rail.from, rail.to)
-    const bars = Math.max(1, Math.ceil(length / GAP))
+    const bars = Math.min(200, Math.max(1, Math.ceil(length / GAP)))
     const add = (x: number, y: number, width: number, height: number, depth: number, material: THREE.Material) => {
       const piece = mesh(new THREE.BoxGeometry(width, height, depth), material)
       piece.position.set(x, y, 0)
