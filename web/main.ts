@@ -170,16 +170,17 @@ function show() {
   variantList.disabled = ids.length < 2
   drawingError = null
   showNotes()
-  modes.check()
-  if (!state.plot) return plan.update()
   try {
-    draw(state.plot)
-    pins.show(pinned(state.points, chosen))
+    if (state.plot) {
+      draw(state.plot)
+      pins.show(pinned(state.points, chosen))
+    }
   } catch (error) {
     console.error(error)
     drawingError = (error as Error).message
     showNotes()
   }
+  modes.check()
   showPinEntries()
   plan.update()
 }
@@ -328,7 +329,8 @@ const card = new NoteCard(byId('note'), {
   closed: () => canvas.focus(),
 })
 
-const canPin = () => !viewed && Boolean(world)
+/** The elements of an old state may no longer exist, and after an error the view still shows the design before. */
+const canPin = () => !viewed && !drawingError && Boolean(world && state?.plot)
 const release = () => document.pointerLockElement && document.exitPointerLock()
 const modes = new Modes({
   measuring, pinTool, pins, card, describe, measure, release,

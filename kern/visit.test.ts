@@ -267,7 +267,8 @@ describe('exact spots', () => {
     const w = turned((h) => (h.aussen = { terrassen: [{ id: 'terrasse', name: 'Terrasse', umriss: [[0, -4], [4, -4], [4, 0], [0, 0]], hoehe_ok: 0.8 }] }))
     expect(visit(w, { bauteil: 'terrasse', stelle: [2, 2, 1.5] })!.feet).toBeCloseTo(100.8, 2)
   })
-  it('never looks up steeper than the mouse can', () => {
+  it('never looks up or down steeper than the mouse can', () => {
+    expect(visit(turned(), { punkt: [-15, -15], hoehe: -60 })!.pitch).toBe(-85)
     expect(visit(turned(), { punkt: [-15, -15], hoehe: 60 })!.pitch).toBe(85)
   })
   it('sees dormers and parts on the roof from the entrance', () => {

@@ -97,11 +97,17 @@ describe('pinning', () => {
     t.modes.pin(null)
     expect(t.log).toEqual([])
   })
-  it('ends when an old state is shown, and only then', () => {
+  it('ends when an old state or no design is shown, and only then', () => {
     t.modes.pin(null)
     t.modes.check()
     expect(t.pinTool.active).toBe(true)
     t.shows.old = true
+    t.modes.check()
+    expect(t.pinTool.active).toBe(false)
+    t.shows.old = false
+    t.modes.pin(null)
+    // Such as after an error while drawing another variant.
+    t.shows.house = false
     t.modes.check()
     expect(t.pinTool.active).toBe(false)
   })

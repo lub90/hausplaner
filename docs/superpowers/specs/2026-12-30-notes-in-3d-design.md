@@ -22,6 +22,8 @@ A note is a point (#6), nothing new: same files, same list, same print list for 
 Finding the element: the scene marks what it draws with the element's id (picked), instead of searching the model for the
 element nearest to the place that was hit, which guesses wherever elements touch.
 
+What a click means (measuring, pinning, opening a note, catching the mouse) is decided in one place, `web/modes.ts`.
+
 ## Data
 
 `ort` gets optional fields:
@@ -55,7 +57,10 @@ side of the house's inside at 1.5 m, furniture on top, rooms in the middle at 1.
 - Clicking an icon opens a card with the note: settle, edit (form of the panel "Punkte"), move, detach. With a captured mouse, a cross in the
   middle aims, and the click releases the mouse.
 - Entry "Zettel in 3D zeigen" hides all icons and shows them again. Pinning switches them on.
-- While an old state is shown nothing can be pinned: its elements may no longer exist.
+- While an old state is shown nothing can be pinned: its elements may no longer exist. The same holds when the chosen design
+  cannot be drawn, because the view then still shows the one before.
+- A text that is being written is never replaced by another note. While a note is being saved, its card can be neither changed
+  nor closed; when saving fails it shows why and keeps the text.
 - The panel "Punkte" offers "Im 3D anheften" for every point. "Hingehen" goes to the exact spot and looks at it.
 - An element that no longer exists: the point stays in the list, and says there that its place is missing in this variant.
 

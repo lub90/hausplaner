@@ -91,6 +91,25 @@ describe('what lies under the pointer', () => {
     expect(down.part).toBe('kellertreppe')
     expect(down.point.y).toBeLessThan(98.5)
   })
+  it('is the stair for its landing, the terrace for its edge, and the ground also far away', () => {
+    const { hit, inView } = setUp((h) => {
+      h.geschosse[0].treppen = [{ id: 'treppe', von: [2, 7], bis: [4.16, 7], breite: 1, steigungen: 8, nach: 'dg', podeste: [{ umriss: [[4.16, 5.5], [5.16, 5.5], [5.16, 7.5], [4.16, 7.5]], von: [4.16, 6], bis: [2, 6], steigungen: 8 }] }]
+      h.aussen.terrassen[0].hoehe_ok = -0.8
+    })
+    expect(hit([8, 6.5, 1.8], [4.66, 6.5, 1.5])!.part).toBe('treppe')
+    const edge = hit([1, -1.5, 0], [3, -1.5, -0.5])!
+    expect(edge.part).toBe('terrasse')
+    expect(edge.point.distanceTo(inView([3, -1.5, -0.5]))).toBeLessThan(0.02)
+    const lawn = hit([-3, 3, 1.6], [-20, 3, -0.3])!
+    expect(lawn.point.distanceTo(inView([-20, 3, -0.3]))).toBeLessThan(0.05)
+  })
+  it('is the window for the railing in front of it', () => {
+    const { hit } = setUp((h) => (h.geschosse[1].oeffnungen = [{ id: 'austritt', wand: 'dg-o', art: 'fenster', abstand: 3, breite: 1.5, hoehe: 1.8, bruestung: 0, gelaender: true }]))
+    // The upper rail, outside before the glass.
+    const rail = hit([14, 3.9, 3.9], [10, 3.9, 3.9])!
+    expect(rail.part).toBe('austritt')
+    expect(rail.distance).toBeLessThan(4.1)
+  })
   it('is the storey for its ceiling even below a room, for its railing and its plinth', () => {
     const { hit } = setUp((h) => {
       h.geschosse[0].deckenstaerke = 0.1

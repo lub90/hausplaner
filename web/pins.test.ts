@@ -148,6 +148,24 @@ describe('icons on screen', () => {
     pins.frame()
     expect(sprites()[0]!.scale.x).toBeCloseTo(pixels(26, 400), 6)
   })
+  it('hang side by side when they are almost at the same place', () => {
+    const near: StoredPoint['ort'] = { geschoss: 'eg', punkt: [9.7, 4.03], hoehe: 1.5 }
+    const { sprites } = setUp([point('1', middle), point('2', near)])
+    const [a, b] = sprites().map((sprite) => sprite.center.x)
+    expect(Math.abs(a! - b!)).toBeGreaterThanOrEqual(1)
+  })
+  it('come into view when only the width of the window changes', () => {
+    // At 60° upwards 3.38 m are seen to each side of 5.85 m; twice the width shows this one at 5 m, too.
+    const { pins, camera, sprites } = setUp([point('1', { geschoss: 'eg', punkt: [6, 7], hoehe: 1.5 })])
+    camera.aspect = 0.5
+    camera.updateProjectionMatrix()
+    pins.frame()
+    expect(sprites()).toHaveLength(0)
+    camera.aspect = 3
+    camera.updateProjectionMatrix()
+    pins.frame()
+    expect(sprites()).toHaveLength(1)
+  })
   it('are drawn over the wall they hang on instead of half inside', () => {
     const [sprite] = setUp([point('1', middle)]).sprites()
     expect([sprite!.material.depthTest, sprite!.material.sizeAttenuation]).toEqual([false, false])

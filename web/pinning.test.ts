@@ -61,6 +61,16 @@ it('hangs notes in the air with the button or the shift key, as far away as the 
   tool.tap(...at, false)
   expect(air()).toBe(0.5)
 })
+it('shows the place at once when it starts again', () => {
+  const { tool, pins } = setUp()
+  tool.pointer = [...at]
+  for (let i = 0; i < 2; i++) {
+    tool.start(null)
+    tool.frame('a', false)
+    expect(pins.preview).toHaveBeenLastCalledWith(target)
+    tool.stop()
+  }
+})
 it('starts on surfaces again after a note in the air', () => {
   const { tool, pins, box } = setUp()
   const pressed = () => box.button('In die Luft').attributes.get('aria-pressed')

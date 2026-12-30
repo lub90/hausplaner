@@ -167,6 +167,13 @@ describe('an opened note', () => {
     await saving
     expect(box.textContent).toContain('Inzwischen geändert')
   })
+  it('says so when moving it fails, although the card was closed for that', async () => {
+    const { box, card } = setUp(async () => { throw new Error('Inzwischen geändert') })
+    await card.change(stored, { ort: place })
+    expect(box.hidden).toBe(false)
+    expect(box.textContent).toContain(stored.titel)
+    expect(box.textContent).toContain('Inzwischen geändert')
+  })
   it('uses the newest file, and closes when that is gone', async () => {
     const { app, box, card } = setUp()
     card.open(stored)

@@ -90,9 +90,9 @@ describe('a spot on an element', () => {
     expect(spotOf(next, pinTo(w, 'eg-s', at(w, [2.15, 0.3, 1.4])))).toEqual(near(at(next, [2.15, inside, 1.4])))
     expect(spotOf(next, pinTo(w, 'eg-s', at(w, [2.15, 0, 1.4])))).toEqual(near(at(next, [2.15, 0.15 - staerke / 2, 1.4])))
   })
-  it('stays in the reveal of a window, and at the end of a wall', () => {
+  it('stays in the reveal of a window, and at the ends and the top of a wall', () => {
     const w = world()
-    for (const place of [[7.15, 0.2, 1], [8.65, 0.2, 1], [7.9, 0.2, 2.2], [0, 0.2, 1]] as Vec3[]) expect(spotOf(w, pinTo(w, 'eg-s', at(w, place)))).toEqual(near(at(w, place)))
+    for (const place of [[7.15, 0.2, 1], [8.65, 0.2, 1], [7.9, 0.2, 2.2], [0, 0.2, 1], [10, 0.2, 1], [3, 0.2, 2.7]] as Vec3[]) expect(spotOf(w, pinTo(w, 'eg-s', at(w, place)))).toEqual(near(at(w, place)))
   })
   it('is nowhere when the element is gone, or the house', () => {
     const w = world()
@@ -128,6 +128,10 @@ describe('points without an exact spot', () => {
     [{ bauteil: 'eg-n' }, [5, 7.7, 1.5]],
     [{ bauteil: 'kueche' }, [2.65, 2.15, 1.5]],
     [{ bauteil: 'sofa' }, [2, 2, 0.9]],
+    // 1.5 m above its floor, which lies at -0.2 m.
+    [{ bauteil: 'carport' }, [13, 2.5, 1.3]],
+    // On the roof of the dormer: 3 + 2.3 m, a roof of 0.3 m, and 0.2 m above it.
+    [{ bauteil: 'gaube' }, [4, 0.5, 5.8]],
     [{ geschoss: 'eg', punkt: [6, 3] }, [6, 3, 1.5]],
   ]
   it.each(usual)('hang where they can be seen: %j', (ort, place) => {
