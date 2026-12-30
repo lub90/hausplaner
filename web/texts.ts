@@ -16,6 +16,7 @@ export const texts = {
   pinNote: 'Zettel anheften',
   pinNoteHint: 'Einen Zettel an ein Bauteil oder in die Luft hängen (Taste Z)',
   pinOldState: 'An einen alten Stand lässt sich nichts anheften.',
+  pinNoDesign: 'Der Entwurf kann gerade nicht gezeichnet werden.',
   pinHelp: 'Klick heftet an · Umschalt oder „In die Luft“ hängt frei, das Mausrad ändert den Abstand · Ziehen umsehen · W A S D gehen · Esc bricht ab',
   pinInAir: 'In die Luft',
   pinInAirHint: 'Der Zettel schwebt vor dir. Das Mausrad ändert den Abstand.',

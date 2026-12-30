@@ -20,7 +20,7 @@ import { Controls, stride } from './controls.ts'
 import { Daylight, type Progress } from './daylight.ts'
 import { button, byId, el } from './dom.ts'
 import { Looks, TextureStore } from './looks.ts'
-import { Modes } from './modes.ts'
+import { Modes, whyNoPin } from './modes.ts'
 import { NoteCard } from './notecard.ts'
 import { Panels } from './panels.ts'
 import { PinTool } from './pinning.ts'
@@ -197,6 +197,8 @@ function draw(plot: Plot) {
   const { surroundings, images, models } = state!
   const next = buildScene(nextWorld, surroundings, models, new Looks(surroundings, images, textures, () => daylight?.renewShadows()))
   textures.keepOnly(Object.values(images))
+  // Should something fail from here on, the next call draws again.
+  drawn = ''
   world = nextWorld
   if (shown) {
     scene.remove(shown.group)
@@ -329,12 +331,11 @@ const card = new NoteCard(byId('note'), {
   closed: () => canvas.focus(),
 })
 
-/** The elements of an old state may no longer exist, and after an error the view still shows the design before. */
-const canPin = () => !viewed && !drawingError && Boolean(world && state?.plot)
+const noPin = () => whyNoPin({ viewed, error: drawingError, plot: state?.plot, world })
 const release = () => document.pointerLockElement && document.exitPointerLock()
 const modes = new Modes({
   measuring, pinTool, pins, card, describe, measure, release,
-  possible: canPin,
+  possible: () => noPin() === null,
   shift: () => controls.run,
   toView() {
     if (plan.shown) showPlan(false)
@@ -355,8 +356,9 @@ pinsEntry.press(true)
 
 function showPinEntries() {
   pinsEntry.hidden = pinEntry.hidden = plan.shown
-  pinEntry.button.disabled = !canPin()
-  pinEntry.button.title = viewed ? texts.pinOldState : texts.pinNoteHint
+  const reason = noPin()
+  pinEntry.button.disabled = reason !== null
+  pinEntry.button.title = reason ?? texts.pinNoteHint
 }
 
 function showPins(on: boolean) {

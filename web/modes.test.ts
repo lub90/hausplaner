@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Modes } from './modes.ts'
+import { Modes, whyNoPin } from './modes.ts'
 
 const note = { id: '1' } as never
 const ort = { geschoss: 'eg', punkt: [1, 2] as [number, number], hoehe: 1.5 }
@@ -118,6 +118,13 @@ describe('pinning', () => {
   })
 })
 
+it('says why nothing can be pinned', () => {
+  const fine = { viewed: null, error: null, plot: {}, world: {} }
+  expect(whyNoPin(fine)).toBeNull()
+  expect(whyNoPin({ ...fine, viewed: {} })).toContain('alten Stand')
+  // The view still shows the design before.
+  for (const change of [{ error: 'kaputt' }, { plot: null }, { world: null }]) expect(whyNoPin({ ...fine, ...change }), JSON.stringify(change)).toContain('nicht gezeichnet')
+})
 it('never measures and pins at once', () => {
   t.modes.measure(true)
   expect(t.log).toEqual(['release mouse', 'measure'])

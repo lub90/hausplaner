@@ -3,13 +3,14 @@ import type { StoredPoint } from '../server/load.ts'
 import type { NoteCard } from './notecard.ts'
 import { pinKey, type PinTool } from './pinning.ts'
 import type { Pins, Target } from './pins.ts'
+import { texts } from './texts.ts'
 
 interface App {
   measuring: { readonly active: boolean; tap(x: number, y: number): void }
   pinTool: Pick<PinTool, 'active' | 'start' | 'stop' | 'tap'>
   pins: Pick<Pins, 'at'>
   card: Pick<NoteCard, 'busy' | 'remind' | 'close' | 'open' | 'change'> & { write(ort: Location, where: string): void }
-  /** Whether notes can be pinned: the elements of an old state may no longer exist. */
+  /** Whether notes can be pinned, see `whyNoPin`. */
   possible(): boolean
   describe(target: Target): string
   /** Whether the shift key is held. */
@@ -20,6 +21,12 @@ interface App {
   release(): void
   /** Shows the view with its notes, with a free mouse. */
   toView(): void
+}
+
+/** Why notes cannot be pinned, or null: an old state may have elements that no longer exist, and after an error the view shows the design before. */
+export function whyNoPin(shows: { viewed: unknown; error: string | null; plot: unknown; world: unknown }): string | null {
+  if (shows.viewed) return texts.pinOldState
+  return shows.error !== null || !shows.plot || !shows.world ? texts.pinNoDesign : null
 }
 
 /** What clicks and keys in the view do: measuring, pinning a note, or opening one. Only one of them at a time. */
