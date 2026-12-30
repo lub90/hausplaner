@@ -200,7 +200,7 @@ describe.concurrent('floor plans over HTTP', () => {
     expect(await app.send(PLAN)).toMatchObject({ status: 400, body: { error: expect.stringMatching(/ungültig/) } })
   })
   it.for([
-    ['/api/plan?massstab=100', /Anfrage/], ['/api/plan?variante=a', /Anfrage/], ['/api/plan?variante=a&massstab=1', /Maßstab/], ['/api/plan?variante=a&massstab=1e2', /Maßstab/],
+    ['/api/plan?massstab=100', /Anfrage/], ['/api/plan?variante=a', /Anfrage/], ['/api/plan?variante=a&massstab=1', /1:100 und 1:50/], ['/api/plan?variante=a&massstab=1e2', /1:100 und 1:50/],
     ['/api/plan?variante=..%2Fa&massstab=100', /Variante/], [`${PLAN}&stand=HEAD`, /Stand/], [`${PLAN}&stand=--all`, /Stand/], [`${PLAN}&stand=${'0'.repeat(40)}`, /Stand/],
   ] as const)('refuses %s', async ([path, message], { app }) => {
     expect(await app.send(path)).toMatchObject({ status: 400, body: { error: expect.stringMatching(message) } })

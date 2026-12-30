@@ -97,6 +97,13 @@ describe('sloping roof', () => {
     expect(plan(0).heights).toEqual([])
     expect(plan(1, (h) => (h.dach.kniestock = 0)).heights.map((h) => h.height)).toEqual([1, 1, 2, 2])
     expect(plan(1, (h) => (h.dach = null)).heights).toEqual([])
+    // A storey under another one has a flat ceiling, even if it is lower than 2 m.
+    const low = (h: any) => {
+      noOpenings(h)
+      h.geschosse[1].hoehe_ok = 1.9
+      h.dach.kniestock = 0
+    }
+    expect(plan(0, low).heights).toEqual([])
   })
   it('has four such lines under a hip roof', () => {
     expect(plan(1, (h) => (h.dach.form = 'walmdach')).heights).toHaveLength(4)
