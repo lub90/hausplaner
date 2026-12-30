@@ -386,6 +386,15 @@ describe('outbuildings, dormers and overhangs', () => {
     expect(value(w, 'grundflaeche_haus')).toBeCloseTo(80)
     expect(value(w, 'grundflaeche_mit_terrassen')).toBeCloseTo(98)
     expect(value(w, 'grz_mit_terrassen')).toBeCloseTo(98 / 2500)
+    expect(value(w, 'grz_haus')).toBeCloseTo(80 / 2500)
+  })
+  it('leaves an outbuilding out of the distance to the boundary', () => {
+    // 1 m beside the garage, 6 m beside the house.
+    const w = build((h, p) => {
+      h.aussen = { nebengebaeude: [garage] }
+      p.grundstueck.grenze = [[-20, -20], [16, -20], [16, 30], [-20, 30]]
+    })
+    expect(value(w, 'grenzabstand')).toBeCloseTo(6)
   })
   it('takes the largest overhang, and each gable its own in the outline of the roof', () => {
     const w = build((h) => (h.dach.ueberstand_giebel = [0.7, 0]))

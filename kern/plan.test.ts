@@ -290,6 +290,14 @@ describe('a storey under a roof with a dormer', () => {
     expect(area(plan(1).walls)).toBeCloseTo(10.44, 4)
     expect(plan(1).walls).toHaveLength(2)
   })
+  it('shows the raised outer wall and the cheeks of a dormer that rises from it', () => {
+    const low = (h: any) => {
+      h.dach.kniestock = 0.5
+      if (h.dach.gauben) h.dach.gauben = [{ ...dormer, zurueck: 0 }]
+    }
+    // The roof is 1 m high at 0.866 m. Outer wall of 4 × 0.3 m, cheeks from its inner face to there.
+    expect(area(attic([], low).walls) - area(plan(1, low).walls)).toBeCloseTo(4 * 0.3 + 2 * 0.2 * (Math.sqrt(3) / 2 - 0.3), 3)
+  })
   it.each([false, true])('shows the walls of the dormer where the roof is lower than the cut, with a gap for its window, front on the floor: %s', (bis_boden) => {
     const low = (h: any) => {
       h.dach.kniestock = 0
