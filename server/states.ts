@@ -145,8 +145,10 @@ export class States {
         await this.#replace(path, commit)
         await this.#commit(path, texts.restoreMessage(variant, state?.names[0] ?? commit.slice(0, 8)))
       } catch (error) {
-        const undone = await this.#replace(path, 'HEAD').then(
-          () => true,
+        // Git may report an error although every file is back, so look at the result.
+        await this.#replace(path, 'HEAD').catch(() => {})
+        const undone = await this.#isUnsaved(path).then(
+          (unsaved) => !unsaved,
           () => false,
         )
         throw new UserError(texts.restoreFailed((error as Error).message, undone, (backup ?? (await this.#head())).slice(0, 8)))
@@ -262,6 +264,7 @@ export class States {
       throw new UserError(texts.mergeOpen)
     }
     if (inside.some((entry) => entry.name.toLowerCase() === '.git')) throw new UserError(texts.nestedRepository)
+    if (inside.some((entry) => entry.isSymbolicLink())) throw new UserError(texts.linkInside)
     const house = `${path}/haus.json`
     if (entries(ignored).includes(house)) throw new UserError(texts.houseIgnored)
     // Windows and macOS see one folder where git sees two.
