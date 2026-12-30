@@ -40,7 +40,7 @@ can judge it. The program measures, it does not judge taste.
 
 ## Not included
 
-Prices, roof windows (not in the model), headroom above stairs, and a daylight factor from the light calculation (#11).
+Prices, headroom above stairs, and a daylight factor from the light calculation (#11).
 
 ## Approaches considered
 
