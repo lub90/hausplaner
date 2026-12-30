@@ -17,6 +17,8 @@ it('lets a visitor walk through the example house', async () => {
   const house = variants[0]!.house!
   const world = createWorld(plot!, house)
   expect(hints(world)).toEqual([])
+  expect(points).toHaveLength(3)
+  expect(store.state.talks).toHaveLength(1)
   for (const { id, ort } of points) expect(ort && visit(world, ort), `place of point ${id}`).not.toBeNull()
   let at = world.settle(startPose(world))
   const walkTo = (local: Vec2) => {

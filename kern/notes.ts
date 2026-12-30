@@ -1,13 +1,18 @@
-import { Document, isMap, parseDocument, visit, type ParsedNode } from 'yaml'
+import { Document, isMap, isNode, isScalar, parseDocument, visit, type ParsedNode } from 'yaml'
 import { z } from 'zod'
-import { place } from './schema.ts'
+import { place, type House } from './schema.ts'
 import { texts } from './texts.ts'
 import type { Result } from './validate.ts'
+import { hasPlace } from './visit.ts'
 
 // Open points and conversations: Markdown files with a YAML head. Keys are German (docs/projektformat.md).
 
 export const STATUSES = ['offen', 'wartet', 'geklaert', 'verworfen'] as const
 export const PRIORITIES = ['hoch', 'mittel', 'niedrig'] as const
+
+/** Size of a file, and of its head. The YAML reader gets slow with very many keys. */
+export const MAX_NOTE = 256 * 1024
+const MAX_HEAD = 64 * 1024
 
 const noteId = z.string().regex(/^[\p{L}\p{N}][\p{L}\p{N}_-]{0,59}$/u, texts.noteId)
 const line = z.string().trim().min(1).max(500)
@@ -38,7 +43,7 @@ const pointHead = z.object({
   ort: optional(location),
   angelegt: z.iso.date(),
 })
-export const pointSchema = pointHead.extend({ text: z.string().max(5_000_000) })
+export const pointSchema = pointHead.extend({ text: z.string().max(MAX_NOTE) })
 
 const talkHead = z.object({
   datum: z.iso.date(),
@@ -65,9 +70,10 @@ function split(file: string): { head: string; text: string } | null {
 const unify = (file: string) => file.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n')
 
 /** All values stay text, so that 001, dates or "ja" are what they look like. */
-const YAML = { schema: 'failsafe', prettyErrors: true, logLevel: 'silent' } as const
+const YAML = { schema: 'failsafe', resolveKnownTags: false, prettyErrors: true, logLevel: 'silent' } as const
 
 function readHead(head: string): Result<Document.Parsed<ParsedNode>> {
+  if (head.length > MAX_HEAD) return { ok: false, errors: [texts.headTooLong] }
   const document = parseDocument(head, YAML)
   // Only the place: the reader's own message quotes the file's content.
   const problem = document.errors[0] ?? document.warnings[0]
@@ -101,29 +107,73 @@ function written(value: unknown): unknown {
   return String(value)
 }
 
-/** The file with the point's values. Comments, unknown fields and everything unchanged stay as they are. */
-export function editPoint(file: string | null, point: Point): string {
-  const windows = file?.includes('\r\n') ?? false
-  const parts = file === null ? null : split(unify(file))
-  const before = file === null ? null : parsePoint(file)
-  if (file !== null && (!parts || !before?.ok)) throw new Error(texts.noHead)
-  const document: Document = parts ? parseDocument(parts.head, YAML) : new Document({}, YAML)
-  let changed = false
-  for (const key of Object.keys(pointHead.shape) as (keyof typeof pointHead.shape)[]) {
-    if (before?.ok && JSON.stringify(before.value[key]) === JSON.stringify(point[key])) continue
-    const single = key === 'mit' && point.mit.length === 1
-    const value = written(single ? point.mit[0] : point[key])
-    if (value === undefined) {
-      if (document.has(key)) document.delete(key)
-      else continue
-    } else {
-      document.set(key, document.createNode(value, { flow: true }))
+type Key = keyof typeof pointHead.shape
+const KEYS = Object.keys(pointHead.shape) as Key[]
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/** One field as a line without its line end; '' when it is left out. */
+function headLine(key: Key, point: Point): string {
+  const value = written(key === 'mit' && point.mit.length === 1 ? point.mit[0] : point[key])
+  if (value === undefined) return ''
+  const document = new Document({}, YAML)
+  document.set(key, document.createNode(value, { flow: true }))
+  return document.toString({ lineWidth: 0, blockQuote: false, flowCollectionPadding: false }).trimEnd()
+}
+
+/** Replaces the changed fields in the text itself, so that every other character stays. */
+function editHead(head: string, old: Point, point: Point): string {
+  const contents = parseDocument(head, YAML).contents
+  const pairs = isMap(contents) ? contents.items : []
+  const added: string[] = []
+  const cuts: { from: number; to: number; text: string }[] = []
+  for (const key of KEYS) {
+    if (same(old[key], point[key])) continue
+    const text = headLine(key, point)
+    const pair = pairs.find((p) => isScalar(p.key) && p.key.value === key)
+    if (!isScalar(pair?.key) || !pair.key.range) {
+      if (text) added.push(text)
+      continue
     }
-    changed = true
+    const from = pair.key.range[0]
+    const [start, valueEnd] = isNode(pair.value) && pair.value.range ? pair.value.range : [pair.key.range[1] + 1, pair.key.range[1] + 1]
+    // A folded text ends with its line end, which stays.
+    const to = head[valueEnd - 1] === '\n' ? valueEnd - 1 : valueEnd
+    const comment = /#.*/.exec(head.slice(pair.key.range[1], start))?.[0]
+    const lineEnd = head.indexOf('\n', to)
+    const rest = head.slice(to, lineEnd < 0 ? head.length : lineEnd)
+    if (text || comment || rest.trim()) cuts.push({ from, to, text: (text || `${key}:`) + (comment ? ` ${comment}` : '') + (rest.startsWith('#') ? ' ' : '') })
+    else cuts.push({ from, to: lineEnd < 0 ? head.length : lineEnd + 1, text: '' })
   }
-  const head = changed || !parts ? document.toString({ lineWidth: 0, flowCollectionPadding: false }).trimEnd() : parts.head
-  const result = `---\n${head}\n---\n${point.text.replaceAll('\r\n', '\n')}`
-  return windows ? result.replaceAll('\n', '\r\n') : result
+  let result = head
+  for (const { from, to, text } of cuts.sort((a, b) => b.from - a.from)) result = result.slice(0, from) + text + result.slice(to)
+  return [result.replace(/\n$/, ''), ...added].join('\n')
+}
+
+/** The same through the YAML writer: for unusual heads. It may change how other lines are laid out. */
+function rewriteHead(head: string, old: Point, point: Point): string {
+  const document = parseDocument(head, YAML)
+  for (const key of KEYS) {
+    if (same(old[key], point[key])) continue
+    const value = written(point[key])
+    if (value === undefined) document.delete(key)
+    else document.set(key, document.createNode(value, { flow: true }))
+  }
+  return document.toString({ lineWidth: 0, flowCollectionPadding: false }).trimEnd()
+}
+
+/** The file with the point's values. Everything unchanged stays as it is, also comments and unknown fields. */
+export function editPoint(file: string | null, point: Point): string {
+  const text = point.text.replaceAll('\r\n', '\n')
+  const whole = (head: string) => `---\n${head}\n---\n${text}`
+  if (file === null) return whole(KEYS.map((key) => headLine(key, point)).filter(Boolean).join('\n'))
+  const parts = split(unify(file))
+  const before = parsePoint(file)
+  if (!parts || !before.ok) throw new Error(texts.noHead)
+  let result = whole(editHead(parts.head, before.value, point))
+  const check = parsePoint(result)
+  if (!check.ok || KEYS.some((key) => !same(check.value[key], point[key]))) result = whole(rewriteHead(parts.head, before.value, point))
+  if (file.includes('\r\n')) result = result.replaceAll('\n', '\r\n')
+  return file.startsWith('\uFEFF') ? `\uFEFF${result}` : result
 }
 
 export interface PointFilter {
@@ -146,12 +196,20 @@ export const agenda = <T extends Point>(points: T[], contact: string): T[] =>
   )
 
 /** Links that lead nowhere; often a typo, but never an error. */
-export function noteHints(points: Point[], talks: (Talk & { file: string })[], variants: string[]): string[] {
+export function noteHints(points: Point[], talks: (Talk & { file: string })[], variants: { id: string; house: House | null }[]): string[] {
   const known = new Set(points.map((p) => p.id))
+  const names = new Set(variants.map((v) => v.id))
+  const misplaced = ({ id, ort, varianten }: Point): string[] => {
+    if (!ort) return []
+    const linked = variants.filter((v) => varianten.includes(v.id))
+    const houses = (linked.length ? linked : variants).flatMap((v) => v.house ?? [])
+    if (!houses.length || houses.some((house) => hasPlace(house, ort))) return []
+    return [texts.pointPlace(id, 'bauteil' in ort ? ort.bauteil : 'geschoss' in ort ? ort.geschoss : '')]
+  }
   return [
-    ...points.flatMap((p) => p.varianten.filter((v) => !variants.includes(v)).map((v) => texts.pointVariant(p.id, v))),
+    ...points.flatMap((p) => [...p.varianten.filter((v) => !names.has(v)).map((v) => texts.pointVariant(p.id, v)), ...misplaced(p)]),
     ...talks.flatMap((t) => [
-      ...(t.variante !== null && !variants.includes(t.variante) ? [texts.talkVariant(t.file, t.variante)] : []),
+      ...(t.variante !== null && !names.has(t.variante) ? [texts.talkVariant(t.file, t.variante)] : []),
       ...t.punkte.filter((id) => !known.has(id)).map((id) => texts.talkPoint(t.file, id)),
     ]),
   ]

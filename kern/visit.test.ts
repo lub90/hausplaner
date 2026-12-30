@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { houseToWorld, worldToHouse } from './house.ts'
-import { distance, type Vec2 } from './plane.ts'
+import { contains, distance, type Vec2 } from './plane.ts'
 import { testHouse, testPlot } from './testhouse.ts'
 import { parseHouse, parsePlot } from './validate.ts'
 import { placeHere, visit } from './visit.ts'
@@ -45,6 +45,69 @@ describe('visiting a place', () => {
       const [x, y] = worldToHouse(lage, [pose.x, pose.y])
       expect(x > 0.3 && x < 9.7 && y > 0.3 && y < 7.7).toBe(true)
     }
+  })
+
+  it('looks at walls and openings nearly straight on, however the house is turned', () => {
+    for (const drehung of [0, 30, 90, 200, 311]) {
+      const turned = build((h) => (h.lage.drehung = drehung))
+      for (const [bauteil, straight] of [['fenster', 270], ['eg-o', 0], ['eg-n', 90], ['giebel', 180]] as const) {
+        const pose = visit(turned, { bauteil })!
+        const angle = ((((pose.heading - drehung - straight) % 360) + 540) % 360) - 180
+        expect(Math.abs(angle), `${bauteil} at ${drehung}`).toBeLessThan(45)
+      }
+    }
+  })
+
+  /** Two rooms with a wall between them, and a small one. */
+  const split = (drehung = 30) => build((h) => {
+    h.lage.drehung = drehung
+    h.geschosse[0].treppen = []
+    h.geschosse[1].oeffnungen = []
+    h.geschosse[0].waende.push({ id: 'mitte', von: [5, 0.3], bis: [5, 7.7], staerke: 0.2 })
+    h.geschosse[0].oeffnungen = [{ id: 'west', wand: 'eg-s', art: 'fenster', abstand: 4, breite: 0.6, hoehe: 1, bruestung: 1 }]
+    h.geschosse[0].raeume = [
+      { id: 'links', name: 'L', umriss: [[0.3, 0.3], [4.9, 0.3], [4.9, 7.7], [0.3, 7.7]] },
+      { id: 'rechts', name: 'R', umriss: [[5.1, 0.3], [9.7, 0.3], [9.7, 7.7], [5.1, 7.7]] },
+    ]
+  })
+  it('never stands behind a wall that hides the place', () => {
+    for (const drehung of [0, 30, 90, 180, 200, 270]) {
+      const w = split(drehung)
+      const x = (location: Parameters<typeof visit>[1]) => {
+        const pose = visit(w, location)!
+        return worldToHouse(w.house!.lage, [pose.x, pose.y])[0]
+      }
+      expect(x({ bauteil: 'west' })).toBeLessThan(5)
+      for (const y of [0.35, 2, 7.65]) {
+        expect(x({ geschoss: 'eg', punkt: [4.85, y] })).toBeLessThan(4.9)
+        expect(x({ geschoss: 'eg', punkt: [5.15, y] })).toBeGreaterThan(5.1)
+      }
+    }
+  })
+  it('stays inside the house for a point close to the outer wall', () => {
+    const pose = visit(world, { geschoss: 'eg', punkt: [5, 0.32] })!
+    expect(worldToHouse(lage, [pose.x, pose.y])[1]).toBeGreaterThan(0.3)
+  })
+  it('stays on the floor beside a stairwell', () => {
+    const pose = visit(world, { geschoss: 'dg', punkt: [4, 6] })!
+    expect(pose.feet).toBeGreaterThan(103 - 0.35)
+  })
+  it('finds outside stairs', () => {
+    const w = build((h) => (h.aussen.treppen = [{ id: 'garten', von: [2, -6], bis: [2, -4], breite: 1, steigungen: 2, hoehe_von: -0.3, hoehe_bis: -0.2 }]))
+    const pose = visit(w, { bauteil: 'garten' })!
+    expect(distance([pose.x, pose.y], houseToWorld(lage, [2, -5]))).toBeLessThan(2.6)
+  })
+  it('stands inside an angled room', () => {
+    const corner: Vec2[] = [[0.3, 0.3], [8, 0.3], [8, 1.5], [1.5, 1.5], [1.5, 5], [0.3, 5]]
+    const w = build((h) => (h.geschosse[1].raeume = [{ id: 'winkel', name: 'W', umriss: corner }]))
+    const pose = visit(w, { bauteil: 'winkel' })!
+    expect(contains(corner, worldToHouse(lage, [pose.x, pose.y]))).toBe(true)
+  })
+  it('looks into a room without a free spot from beside it', () => {
+    const w = build((h) => (h.geschosse[1].raeume = [{ id: 'schacht', name: 'S', umriss: [[0.3, 3], [0.45, 3], [0.45, 5], [0.3, 5]] }]))
+    const pose = visit(w, { bauteil: 'schacht' })!
+    expect(pose.feet).toBeCloseTo(103)
+    expect(w.blocked(pose)).toBe(false)
   })
 
   it('finds a point in a storey and one on the plot', () => {

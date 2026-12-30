@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -65,16 +65,29 @@ describe.concurrent('states over HTTP', () => {
     expect(JSON.parse(kit.read('varianten/a/haus.json')).name).toBe('eins')
   })
 
-  it('creates and changes a point', async ({ kit, app }) => {
+  it('creates a point, changes it, and refuses the change of an old version', async ({ kit, app }) => {
     const punkt = { titel: 'Frage', status: 'offen', mit: ['architekt'], prioritaet: 'hoch', regeln: [], varianten: [], ort: { punkt: [1, 2] }, text: 'x' }
     const POINT = '/api/punkte/speichern'
     expect(await app.post(POINT, { datei: null, fassung: null, punkt })).toEqual({ status: 200, body: { file: 'punkte/001-frage.md', id: '001' } })
     expect(kit.read('punkte/001-frage.md')).toContain('titel: Frage')
+    const [created] = (await app.send('/api/stand')).body.points
+    const change = { datei: created.file, fassung: created.revision, punkt: { ...punkt, status: 'geklaert', text: 'y'.repeat(100_000) } }
+    expect((await app.post(POINT, change)).status).toBe(200)
+    expect(kit.read(created.file)).toContain('status: geklaert')
+    // The answer comes after loading, so the page never shows the old point again.
+    expect((await app.send('/api/stand')).body.points).toMatchObject([{ status: 'geklaert' }])
+    const after = kit.read(created.file)
+    expect(await app.post(POINT, change)).toMatchObject({ status: 400, body: { error: expect.stringMatching(/inzwischen geändert/) } })
+    expect((await app.post(POINT, { ...change, punkt: { ...punkt, text: 'x'.repeat(1024 * 1024) } })).status).toBe(413)
+    const projekt = kit.read('projekt.json')
     for (const wrong of [{ ...punkt, id: '9' }, { ...punkt, status: 'x' }, { ...punkt, mit: [] }, { ...punkt, ort: { punkt: [1, null] } }, null]) {
       expect((await app.post(POINT, { datei: null, fassung: null, punkt: wrong })).status).toBe(400)
     }
     expect((await app.post(POINT, { datei: '../projekt.json', fassung: null, punkt })).status).toBe(400)
     expect((await app.post(POINT, { datei: null, fassung: null, punkt }, { Origin: 'http://evil.example' })).status).toBe(403)
+    expect(kit.read(created.file)).toBe(after)
+    expect(kit.read('projekt.json')).toBe(projekt)
+    expect(readdirSync(join(kit.root, 'punkte'))).toEqual(['001-frage.md'])
   })
 
   it('answers a wrong request with a message, never with a crash', async ({ app }) => {

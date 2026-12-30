@@ -1,9 +1,10 @@
+import { isUtf8 } from 'node:buffer'
 import { execFile } from 'node:child_process'
 import { constants } from 'node:fs'
 import { access, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { createHash } from 'node:crypto'
-import { byId, noteHints, parsePoint, parseTalk, type Point, type Talk } from '../kern/notes.ts'
+import { byId, MAX_NOTE, noteHints, parsePoint, parseTalk, type Point, type Talk } from '../kern/notes.ts'
 import type { House, Plot, Project } from '../kern/schema.ts'
 import { parseHouse, parsePlot, parseProject, type Result } from '../kern/validate.ts'
 import { texts } from './texts.ts'
@@ -67,11 +68,14 @@ export async function resolveInside(root: string, reference: string): Promise<st
   return real
 }
 
-export async function readProjectFile(root: string, reference: string): Promise<Result<string>> {
+export async function readProjectFile(root: string, reference: string, max = MAX_BYTES): Promise<Result<string>> {
   try {
     const path = await resolveInside(root, reference)
-    if ((await stat(path)).size > MAX_BYTES) return { ok: false, errors: [texts.tooLarge] }
-    return { ok: true, value: await readFile(path, 'utf8') }
+    if ((await stat(path)).size > max) return { ok: false, errors: [texts.tooLarge(max)] }
+    const bytes = await readFile(path)
+    // Other encodings would lose their umlauts, for good once the file is written back.
+    if (!isUtf8(bytes)) return { ok: false, errors: [texts.notUtf8] }
+    return { ok: true, value: bytes.toString('utf8') }
   } catch (error) {
     const code = errorCode(error)
     if (code === 'ENOENT') return { ok: false, errors: [texts.missingFile] }
@@ -210,7 +214,7 @@ export class ProjectStore {
       talks,
       problems,
       warnings,
-      hints: noteHints(points, talks, variants.map((v) => v.id)),
+      hints: noteHints(points, talks, variants),
     }
   }
 
@@ -229,7 +233,7 @@ export class ProjectStore {
     if (names.length > MAX_NOTES) problems.push({ file: folder, messages: [texts.tooManyFiles(MAX_NOTES)], kept: false })
     for (const name of names.slice(0, MAX_NOTES)) {
       const file = `${folder}/${name}`
-      const text = await readProjectFile(this.root, file)
+      const text = await readProjectFile(this.root, file, MAX_NOTE)
       const note = text.ok ? parse(text.value) : text
       if (text.ok && note.ok) {
         result.set(file, { ...(note.value as T), file, revision: fingerprint(text.value), current: true })

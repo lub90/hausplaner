@@ -187,13 +187,14 @@ const places = {
     if (pose) stand(pose)
     return Boolean(pose)
   },
+  reload: load,
 }
 panels.add(comparePanel({ state: () => state, variant: () => chosen, view, viewed: () => viewed }))
 panels.add(pointsPanel(places))
 panels.add(talksPanel(places))
 
 let loading: Promise<void> = Promise.resolve()
-function load() {
+function load(): Promise<void> {
   // One after another, so an older answer never replaces a newer one.
   loading = loading.then(async () => {
     try {
@@ -209,6 +210,7 @@ function load() {
     show()
     panels.refresh()
   })
+  return loading
 }
 
 let before = performance.now()
@@ -243,7 +245,7 @@ if (renderer) {
   setUp(renderer)
   // Sends a message on connecting and after every change.
   const events = new EventSource('/api/ereignisse')
-  events.onmessage = load
+  events.onmessage = () => void load()
   events.onerror = () => {
     connected = false
     showNotes()

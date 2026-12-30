@@ -297,6 +297,19 @@ describe('check command', () => {
     expect(output).toMatch(/Hinweis +Tür „tuer“/)
     expect(status).toBe(0)
   })
+  it('counts points and conversations and mentions links that lead nowhere', () => {
+    mkdirSync(join(root, 'punkte'))
+    const head = 'id: 001\ntitel: T\nstatus: offen\nmit: x\nprioritaet: hoch\nangelegt: 2026-01-01'
+    writeFileSync(join(root, 'punkte/001.md'), `---\n${head}\nort: { bauteil: gibtesnicht }\n---\n`)
+    const good = check()
+    expect(good.output).toContain('1 Punkt, 0 Gespräche')
+    expect(good.output).toMatch(/Hinweis +Punkt 001: .*„gibtesnicht“/)
+    expect(good.status).toBe(0)
+    writeFileSync(join(root, 'punkte/002.md'), `---\n${head.replace('offen', 'fertig')}\n---\n`)
+    const bad = check()
+    expect(bad.output).toMatch(/FEHLER +punkte\/002\.md: status/)
+    expect(bad.status).toBe(1)
+  })
   it('fails without a project folder', () => {
     const { status, output } = check(join(base, 'fehlt'))
     expect(output).toContain('Projektordner nicht gefunden')
@@ -359,6 +372,7 @@ describe('server', () => {
       expect(headers['cross-origin-resource-policy']).toBe('same-origin')
       expect(headers['x-content-type-options']).toBe('nosniff')
       expect(headers['content-security-policy']).toContain("frame-ancestors 'none'")
+      expect(headers['content-security-policy']).toContain("script-src 'self';")
       expect(headers['access-control-allow-origin']).toBeUndefined()
     }
     for (const path of ['/api/ereignisse', '/api/stand']) {

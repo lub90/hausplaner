@@ -8,7 +8,8 @@ export const texts = {
   internal: (detail: string) => `Unerwarteter Fehler beim Laden: ${detail}`,
   missingFile: 'Die Datei fehlt.',
   unreadable: (detail: string) => `Die Datei ist nicht lesbar: ${detail}`,
-  tooLarge: 'Die Datei ist zu groß (mehr als 5 MB).',
+  tooLarge: (max: number) => `Die Datei ist zu groß (mehr als ${max < 1024 * 1024 ? `${max / 1024} KB` : `${max / 1024 / 1024} MB`}).`,
+  notUtf8: 'Die Datei ist nicht als UTF-8 gespeichert, Umlaute gingen verloren. Bitte im Editor mit der Kodierung UTF-8 speichern.',
   outside: 'Der Verweis führt aus dem Projektordner hinaus.',
   activeVariantMissing: (name: string) => `aktive_variante: Die Variante „${name}“ gibt es nicht.`,
   noPushLock:
@@ -30,6 +31,8 @@ export const texts = {
   unexpected: 'Unerwarteter Fehler. Einzelheiten stehen im Fenster, in dem das Programm läuft.',
   tooManyFiles: (max: number) => `Mehr als ${max} Dateien. Es werden nur die ersten ${max} gelesen.`,
   pointTwice: (id: string, file: string) => `id: Die Nummer „${id}“ gibt es schon in ${file}.`,
+  pointTitle: 'Der Titel fehlt.',
+  pointLink: 'Der Ordner punkte oder die Datei ist eine Verknüpfung. Dorthin schreibt das Programm nicht.',
   pointUnknown: 'Dieser Punkt ist nicht bekannt. Wurde er gelöscht?',
   pointChanged: 'Der Punkt wurde inzwischen geändert. Es wurde nichts gespeichert. Bitte neu öffnen und die Änderung noch einmal eintragen.',
   pointWrite: (code: string) => `Der Punkt lässt sich nicht speichern (${code}). Ist die Datei gerade in einem anderen Programm geöffnet?`,

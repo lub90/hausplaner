@@ -7,6 +7,8 @@ import type { States } from './states.ts'
 import { texts } from './texts.ts'
 
 const MAX_BODY = 64 * 1024
+/** A point's text may be longer than names and ids. */
+const MAX_BODIES: Record<string, number> = { '/api/punkte/speichern': 1024 * 1024 }
 
 /** What the interface offers besides the model itself. Keys are paths. */
 export interface Routes {
@@ -49,7 +51,10 @@ export function createRoutes(store: ProjectStore, states: States): Routes {
       },
       '/api/punkte/speichern': async (body) => {
         const { datei, fassung, punkt } = parse(pointBody, body)
-        return points.save(datei, fassung, punkt)
+        const saved = await points.save(datei, fassung, punkt)
+        // The page asks for the new state right after the answer.
+        await store.reload()
+        return saved
       },
     },
   }
@@ -67,12 +72,13 @@ export function refuseWrite(request: IncomingMessage): number | null {
 
 export class TooLarge extends UserError {}
 
-/** The JSON body. */
-export async function readBody(request: IncomingMessage): Promise<unknown> {
+/** The JSON body of a request to `path`. */
+export async function readBody(request: IncomingMessage, path: string): Promise<unknown> {
+  const max = MAX_BODIES[path] ?? MAX_BODY
   const parts: Buffer[] = []
   let size = 0
   for await (const part of request.iterator({ destroyOnReturn: false }) as AsyncIterable<Buffer>) {
-    if ((size += part.length) > MAX_BODY) throw new TooLarge(texts.requestTooLarge)
+    if ((size += part.length) > max) throw new TooLarge(texts.requestTooLarge)
     parts.push(part)
   }
   try {

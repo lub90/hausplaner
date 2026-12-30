@@ -3,6 +3,7 @@ import type { AppState, StoredPoint, StoredTalk } from '../server/load.ts'
 import type { PointInput } from '../server/points.ts'
 import { api } from './api.ts'
 import { button, byId, el } from './dom.ts'
+import { joinNames, splitNames } from './names.ts'
 import type { Panel } from './panels.ts'
 import { texts } from './texts.ts'
 
@@ -13,9 +14,10 @@ interface App {
   here(): Location | null
   /** False when the place does not exist in the variant shown. */
   visit(place: Location): boolean
+  /** Fetches the project again. */
+  reload(): Promise<void>
 }
 
-const words = (text: string) => text.split(',').map((w) => w.trim()).filter(Boolean)
 const field = (label: string, input: HTMLElement) => el('label', { className: 'field' }, el('span', { textContent: label }), input)
 const option = (value: string, text: string, chosen: string) => new Option(text, value, false, value === chosen)
 
@@ -42,6 +44,9 @@ function print(project: string, contact: string, points: Point[]) {
       ),
     ),
   )
+  // Only this list goes to the printer; without the class the browser's own printing shows the page.
+  document.body.classList.add('printing')
+  addEventListener('afterprint', () => document.body.classList.remove('printing'), { once: true })
   window.print()
 }
 
@@ -83,10 +88,10 @@ export function pointsPanel(app: App): Panel {
     const state = el('select', {}, ...STATUSES.map((s) => option(s, texts.statuses[s], point?.status ?? 'offen')))
     const urgency = el('select', {}, ...PRIORITIES.map((p) => option(p, texts.priorities[p], point?.prioritaet ?? 'mittel')))
     const known = el('datalist', { id: 'contacts' }, ...contacts(app.state()).map((c) => new Option(c)))
-    const people = el('input', { type: 'text', required: true, value: point?.mit.join(', ') ?? contact.value })
+    const people = el('input', { type: 'text', required: true, value: joinNames(point?.mit ?? (contact.value ? [contact.value] : [])) })
     people.setAttribute('list', 'contacts')
-    const variants = el('input', { type: 'text', value: (point?.varianten ?? [app.variant()].filter((v) => v !== null)).join(', ') })
-    const rules = el('input', { type: 'text', value: point?.regeln.join(', ') ?? '' })
+    const variants = el('input', { type: 'text', value: joinNames(point?.varianten ?? [app.variant()].filter((v) => v !== null)) })
+    const rules = el('input', { type: 'text', value: joinNames(point?.regeln ?? []) })
     const text = el('textarea', { rows: 8, value: point?.text ?? '' })
     const part = el('input', { type: 'text' })
     const where = el('span')
@@ -104,31 +109,36 @@ export function pointsPanel(app: App): Panel {
       form.replaceChildren()
       refresh()
     }
-    const save = el('button', { type: 'submit', textContent: texts.save })
     form.replaceChildren(
       el('h3', { textContent: point ? texts.pointNumber(point.id) : texts.newPoint }),
       field(texts.title, title), field(texts.contacts, people), known, field(texts.status, state), field(texts.priority, urgency),
       field(texts.variants, variants), field(texts.rules, rules), field(texts.part, part),
       el('div', { className: 'row' }, where, button(texts.placeHere, () => setPlace(app.here())), button(texts.noPlace, () => setPlace(null))),
       field(texts.text, text),
-      el('div', { className: 'row' }, save, button(texts.cancel, close)),
+      el('div', { className: 'row' }, el('button', { type: 'submit', textContent: texts.save }), button(texts.cancel, () => {
+        say('')
+        close()
+      })),
     )
     form.onsubmit = async (event) => {
       event.preventDefault()
       const input: PointInput = {
-        titel: title.value, status: state.value as Point['status'], mit: words(people.value), prioritaet: urgency.value as Point['prioritaet'],
-        varianten: words(variants.value), regeln: words(rules.value), ort: place, text: text.value,
+        titel: title.value, status: state.value as Point['status'], mit: splitNames(people.value), prioritaet: urgency.value as Point['prioritaet'],
+        varianten: splitNames(variants.value), regeln: splitNames(rules.value), ort: place, text: text.value,
       }
-      save.disabled = true
+      if (!input.titel.trim()) return say(texts.titleMissing, true)
+      if (!input.mit.length) return say(texts.contactMissing, true)
+      form.inert = true
       say(texts.working)
       try {
         const { id } = await api.savePoint(point?.file ?? null, point?.revision ?? null, input)
+        await app.reload()
         close()
         say(texts.pointSaved(id))
       } catch (error) {
         say((error as Error).message, true)
       } finally {
-        save.disabled = false
+        form.inert = false
       }
     }
     overview.hidden = list.hidden = true

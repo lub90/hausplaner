@@ -32,6 +32,16 @@ export function closestParameter(a: Vec2, b: Vec2, p: Vec2): number {
 
 export const along = (a: Vec2, b: Vec2, t: number): Vec2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
 
+/** Where the segment c→d crosses a→b, as a position along a→b (0 to 1). */
+export function crossing(a: Vec2, b: Vec2, c: Vec2, d: Vec2): number | null {
+  const [abx, aby, cdx, cdy] = [b[0] - a[0], b[1] - a[1], d[0] - c[0], d[1] - c[1]]
+  const det = abx * cdy - aby * cdx
+  if (Math.abs(det) < 1e-12) return null
+  const s = ((c[0] - a[0]) * cdy - (c[1] - a[1]) * cdx) / det
+  const t = ((c[0] - a[0]) * aby - (c[1] - a[1]) * abx) / det
+  return s >= 0 && s <= 1 && t >= 0 && t <= 1 ? s : null
+}
+
 export const distanceToSegment = (a: Vec2, b: Vec2, p: Vec2) => distance(along(a, b, closestParameter(a, b, p)), p)
 
 export const distanceToOutline = (polygon: Vec2[], p: Vec2) =>

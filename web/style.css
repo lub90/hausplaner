@@ -54,9 +54,9 @@ textarea { width: 100%; resize: vertical; }
 .priority-niedrig { border-left: 4px solid #8ec5ff; }
 #print { display: none; }
 @media print {
-  body { overflow: visible; color: #000; background: #fff; }
-  body > :not(#print) { display: none !important; }
-  #print { display: block; }
+  body.printing { overflow: visible; color: #000; background: #fff; }
+  body.printing > :not(#print) { display: none !important; }
+  body.printing > #print { display: block; }
   #print section { break-inside: avoid; border-top: 1px solid #999; }
   #print h1 { font-size: 1.4em; }
   #print h2 { font-size: 1.1em; margin: 8px 0 0; }

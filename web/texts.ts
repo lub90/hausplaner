@@ -80,6 +80,8 @@ export const texts = {
   noPlace: 'Ohne Ort',
   placeOf: (place: Exclude<Location, { bauteil: string }>) =>
     `${'geschoss' in place ? place.geschoss : 'Grundstück'} (${place.punkt.map((v) => format(v)).join('; ')})`,
+  titleMissing: 'Bitte einen Titel eintragen.',
+  contactMissing: 'Bitte eintragen, mit wem der Punkt zu klären ist.',
   placeMissing: 'Diese Stelle gibt es in der gezeigten Variante nicht, oder sie ist nicht erreichbar.',
   goThere: 'Hingehen',
   edit: 'Bearbeiten',

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { agenda, editPoint, filterPoints, noteHints, parsePoint, parseTalk, type Point } from './notes.ts'
+import { testHouse } from './testhouse.ts'
+import { parseHouse } from './validate.ts'
 
 const file = (head: string, body = 'Text') => `---\n${head}\n---\n${body}`
 const HEAD = 'id: 001\ntitel: Kniestock\nstatus: offen\nmit: architekt\nprioritaet: hoch\nangelegt: 2026-01-31'
@@ -52,15 +54,23 @@ describe('reading a point', () => {
     expect(errors(file(HEAD.replace(from, to))).join('\n')).toMatch(message)
   })
 
+  it('reads a head up to its limit', () => {
+    expect(errors(file(`${HEAD}\nintern: ${'x'.repeat(63_000)}`))).toEqual([])
+    expect(errors(file(`${HEAD}\nintern: ${'x'.repeat(64 * 1024)}`)).join()).toMatch(/Kopfdaten sind zu lang/)
+  })
+  it.each(['!!binary aGk=', '!!timestamp 2026-01-01', '!!set { a, b }', '!!omap [a: 1]', '!eigen x'])('refuses the type %s', (value) => {
+    expect(errors(file(`${HEAD}\nintern: ${value}`))).toEqual(['Die Kopfdaten sind in Zeile 8 nicht lesbar.'])
+  })
+
   it.each([
     ['', /leer/],
     ['nur Text', /Kopfdaten/],
     ['---\nid: 1\nohne Ende', /Kopfdaten/],
     [file('- a\n- b'), /Kopfdaten/],
-    [file('id: "offen'), /Zeile \d/],
-    [file(`${HEAD}\nid: 002`), /Zeile \d/],
+    [file('id: "offen'), /Zeile 2/],
+    [file(`${HEAD}\nid: 002`), /Zeile 8/],
     [file(`x: &a [1]\ntitel: *a\n${HEAD.replace('titel: Kniestock\n', '')}`), /Verweise/],
-    [file(`x: !!js/function "f"\n${HEAD}`), /Zeile \d/],
+    [file(`x: !!js/function "f"\n${HEAD}`), /Zeile 2/],
   ])('refuses %j', (text, message) => expect(errors(text).join('\n')).toMatch(message))
 
   it('does not quote the content of a broken head', () => expect(errors(file('id: "geheim')).join()).not.toContain('geheim'))
@@ -76,6 +86,9 @@ describe('reading a conversation', () => {
     expect(parseTalk(file('datum: 2026-03-01\nmit: architekt'))).toMatchObject({ ok: true, value: { variante: null, stand: null, punkte: [] } })
   })
   it('names the field that is wrong', () => expect(errors(file('mit: architekt'), parseTalk).join()).toMatch(/^datum: /))
+  it.each([['datum: 2026-02-30\nmit: x', /^datum: /], ['datum: 2026-03-01\nmit: ""', /^mit/], ['datum: 2026-03-01\nmit: x\npunkte: [../1]', /^punkte/]])(
+    'refuses %j', (head, message) => expect(errors(file(head), parseTalk).join()).toMatch(message),
+  )
 })
 
 describe('writing a point', () => {
@@ -88,6 +101,20 @@ describe('writing a point', () => {
   it('keeps Windows line ends', () => {
     const windows = old.replaceAll('\n', '\r\n')
     expect(editPoint(windows, { ...data, text: 'a\nb' })).toBe(windows.replace('\r\nAlter Text\r\n', 'a\r\nb'))
+  })
+  it('keeps a byte order mark', () => expect(editPoint('\uFEFF' + old, { ...data, status: 'wartet' })).toBe('\uFEFF' + old.replace('offen', 'wartet')))
+  it('leaves every other line alone, and the comment beside a changed value', () => {
+    const own = `---\nid:   001\ntitel: >\n  Ein\n  Titel\nstatus: offen   # Rückruf am Montag\nmit: # beide\n    - architekt\n    - statiker\nort: { bauteil: dach }\nprioritaet: 'hoch'\nangelegt: 2026-01-31\nregeln: # später\n---\nText`
+    const read = parsePoint(own)
+    if (!read.ok) throw new Error(read.errors.join())
+    const changed = editPoint(own, { ...read.value, status: 'wartet', mit: ['statiker', 'amt'], regeln: ['r1'] })
+    expect(changed).toBe(own.replace('status: offen', 'status: wartet').replace('mit: # beide\n    - architekt\n    - statiker', 'mit: [statiker, amt] # beide').replace('regeln: # später', 'regeln: [r1] # später'))
+    expect(editPoint(own, { ...read.value, titel: 'Neu', ort: null })).toBe(own.replace('titel: >\n  Ein\n  Titel', 'titel: Neu').replace('ort: { bauteil: dach }\n', ''))
+    expect(editPoint(changed, { ...read.value, status: 'wartet', mit: ['amt'], regeln: [] })).toContain('regeln: # später\n')
+  })
+  it('changes a head written as one line of braces', () => {
+    const own = `---\n{ ${HEAD.replaceAll('\n', ', ')} }\n---\nText`
+    expect(parsePoint(editPoint(own, { ...point(), status: 'wartet', regeln: ['r1'] }))).toEqual({ ok: true, value: { ...point(), status: 'wartet', regeln: ['r1'] } })
   })
   it('writes a new file that reads back equal, whatever the text', () => {
     for (const nasty of ['---', 'a: b # c', '"', "'", '- x', '{', '001', 'ja', '2026-01-01', ' x ', 'null', '~', '&a', '*a', '!x', '<script>alert(1)</script>', 'ä\u2028b', 'a\nb: c']) {
@@ -121,9 +148,25 @@ describe('lists', () => {
   })
   it('hints at links that lead nowhere', () => {
     const talk = { datum: '2026-03-01', mit: ['x'], teilnehmer: [], variante: 'weg', stand: null, punkte: ['1', '99'], text: '' }
-    const hints = noteHints([p('1', { varianten: ['a', 'fehlt'] })], [{ file: 'gespraeche/g.md', ...talk }], ['a'])
+    const hints = noteHints([p('1', { varianten: ['a', 'fehlt'] })], [{ file: 'gespraeche/g.md', ...talk }], [{ id: 'a', house: null }])
     expect(hints).toEqual([
       expect.stringMatching(/Punkt 1.*„fehlt“/), expect.stringMatching(/g\.md.*„weg“/), expect.stringMatching(/g\.md.*„99“/),
     ])
+  })
+  it('hints at places that no linked variant has', () => {
+    const parsed = parseHouse(JSON.stringify(testHouse()))
+    if (!parsed.ok) throw new Error()
+    const other = { ...parsed.value, geschosse: parsed.value.geschosse.slice(0, 1), dach: null }
+    const variants = [{ id: 'a', house: parsed.value }, { id: 'b', house: other }, { id: 'kaputt', house: null }]
+    const at = (ort: Point['ort'], varianten: string[] = []) => noteHints([p('1', { ort, varianten })], [], variants)
+    expect(at({ bauteil: 'dach' })).toEqual([])
+    expect(at({ bauteil: 'dach' }, ['a', 'b'])).toEqual([])
+    expect(at({ bauteil: 'dach' }, ['b'])).toEqual([expect.stringMatching(/Punkt 1.*„dach“/)])
+    expect(at({ bauteil: 'fehlt' })).toEqual([expect.stringMatching(/Punkt 1.*„fehlt“/)])
+    expect(at({ geschoss: 'dg', punkt: [1, 1] })).toEqual([])
+    expect(at({ geschoss: 'ug', punkt: [1, 1] })).toEqual([expect.stringMatching(/Punkt 1.*„ug“/)])
+    expect(at({ punkt: [1, 1] })).toEqual([])
+    // Nothing can be said while the house is not readable.
+    expect(at({ bauteil: 'fehlt' }, ['kaputt'])).toEqual([])
   })
 })

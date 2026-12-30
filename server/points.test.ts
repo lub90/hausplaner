@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -65,6 +65,39 @@ describe('loading', () => {
     expect(store.state).toMatchObject({ points: [], problems: [] })
   })
 
+  it('keeps all points while their folder leads elsewhere, and writes nothing there', async () => {
+    write('punkte/001.md', point('001'))
+    const { store, writer } = await open()
+    const [old] = store.state.points
+    renameSync(join(root, 'punkte'), join(base, 'fremd'))
+    symlinkSync(join(base, 'fremd'), join(root, 'punkte'), 'junction')
+    await store.reload()
+    expect(store.state.points).toMatchObject([{ id: '001', current: false }])
+    expect(store.state.problems).toMatchObject([{ file: 'punkte', kept: true }])
+    await expect(writer.save(old!.file, old!.revision, input())).rejects.toThrow(/aus dem Projektordner hinaus/)
+    expect(readFileSync(join(base, 'fremd', '001.md'), 'utf8')).toBe(point('001'))
+  })
+
+  it('reports a file that is not UTF-8 instead of damaging it', async () => {
+    const ansi = Buffer.from(point('001').replace('Text', 'Höhe'), 'latin1')
+    writeFileSync(join(root, 'punkte/001.md'), ansi)
+    const { store } = await open()
+    expect(store.state.points).toEqual([])
+    expect(store.state.problems).toEqual([{ file: 'punkte/001.md', messages: [expect.stringMatching(/UTF-8/)], kept: false }])
+  })
+
+  it('reads only the first 1000 files, and says so', async () => {
+    for (let i = 1; i <= 1001; i++) write(`punkte/${String(i).padStart(4, '0')}.md`, point(String(i)))
+    const { state } = (await open()).store
+    expect(state.points).toHaveLength(1000)
+    expect(state.problems).toMatchObject([{ file: 'punkte', messages: [expect.stringMatching(/Mehr als 1000/)] }])
+  })
+
+  it('refuses a point that is too long to be edited', async () => {
+    write('punkte/001.md', point('001') + 'x'.repeat(256 * 1024))
+    expect((await open()).store.state.problems[0]!.messages[0]).toMatch(/zu groß \(mehr als 256 KB\)/)
+  })
+
   it('reports a number that is used twice', async () => {
     write('punkte/001-a.md', point('001'))
     write('punkte/001-b.md', point('001'))
@@ -102,6 +135,61 @@ describe('saving', () => {
     rmSync(join(root, 'punkte'), { recursive: true })
     const { writer } = await open()
     expect((await writer.save(null, null, input({ titel: '???' }))).file).toBe('punkte/001-punkt.md')
+  })
+
+  it('counts numbers in file names and in heads', async () => {
+    write('punkte/kniestock.md', point('012'))
+    expect((await (await open()).writer.save(null, null, input())).id).toBe('013')
+  })
+
+  it('names the file after the title, also with split umlauts, and refuses an empty one', async () => {
+    const { writer } = await open()
+    expect((await writer.save(null, null, input({ titel: 'Ho\u0308he' }))).file).toBe('punkte/001-hoehe.md')
+    await expect(writer.save(null, null, input({ titel: ' \n ' }))).rejects.toThrow(/Titel/)
+    expect(readdirSync(join(root, 'punkte'))).toHaveLength(1)
+  })
+
+  it('does not write through a link to another folder of the project', async () => {
+    write('punkte/001.md', point('001'))
+    const { writer, store } = await open()
+    renameSync(join(root, 'punkte'), join(root, 'varianten/a/p'))
+    symlinkSync(join(root, 'varianten/a/p'), join(root, 'punkte'), 'junction')
+    await expect(writer.save(null, null, input())).rejects.toThrow(/Verknüpfung/)
+    await expect(writer.save('punkte/001.md', store.state.points[0]!.revision, input())).rejects.toThrow(/Verknüpfung/)
+    expect(readdirSync(join(root, 'varianten/a/p'))).toEqual(['001.md'])
+    expect(read('varianten/a/p/001.md')).toBe(point('001'))
+  })
+
+  it('keeps the old file and leaves nothing behind when writing fails', async () => {
+    write('punkte/001.md', point('001'))
+    const { writer, store } = await open()
+    // Windows refuses to replace a read-only file, other systems to write into a read-only folder.
+    const target = join(root, process.platform === 'win32' ? 'punkte/001.md' : 'punkte')
+    chmodSync(target, 0o555)
+    try {
+      await expect(writer.save('punkte/001.md', store.state.points[0]!.revision, input())).rejects.toThrow(/lässt sich nicht speichern/)
+    } finally {
+      chmodSync(target, 0o755)
+    }
+    expect(read('punkte/001.md')).toBe(point('001'))
+    expect(readdirSync(join(root, 'punkte'))).toEqual(['001.md'])
+  })
+
+  it('refuses a text that would make the file too large', async () => {
+    const { writer } = await open()
+    await expect(writer.save(null, null, input({ text: 'ä'.repeat(130 * 1024) }))).rejects.toThrow(/zu groß/)
+    expect(readdirSync(join(root, 'punkte'))).toEqual([])
+  })
+
+  it('lets only one of two edits at the same time win', async () => {
+    write('punkte/001.md', point('001'))
+    const { writer, store } = await open()
+    const { file, revision } = store.state.points[0]!
+    const results = await Promise.allSettled(['eins', 'zwei'].map((text) => writer.save(file, revision, input({ text }))))
+    expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected'])
+    const winner = results[0]!.status === 'fulfilled' ? 'eins' : 'zwei'
+    expect(read(file).endsWith(`---\n${winner}`)).toBe(true)
+    expect(results.find((r) => r.status === 'rejected')).toMatchObject({ reason: { message: expect.stringMatching(/inzwischen geändert/) } })
   })
 
   it('never reuses the number of a file that is faulty', async () => {
