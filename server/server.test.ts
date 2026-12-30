@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { request, type IncomingHttpHeaders } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -305,14 +305,17 @@ async function serve() {
 
 /** node:http, because fetch normalises paths and forbids setting Host. */
 const get = (port: number, path: string, options: { host?: string; method?: string; site?: string } = {}) =>
-  new Promise<{ status: number; body: string; headers: IncomingHttpHeaders }>((done, fail) => {
+  new Promise<{ status: number; body: string; data: Buffer; headers: IncomingHttpHeaders }>((done, fail) => {
     const headers = {
       Host: options.host ?? `127.0.0.1:${port}`,
       ...(options.site && { 'Sec-Fetch-Site': options.site }),
     }
     request({ host: '127.0.0.1', port, path, method: options.method ?? 'GET', headers }, (response) => {
-      let body = ''
-      response.on('data', (part) => (body += part)).on('end', () => done({ status: response.statusCode!, body, headers: response.headers }))
+      const parts: Buffer[] = []
+      response.on('data', (part) => parts.push(part)).on('end', () => {
+        const data = Buffer.concat(parts)
+        done({ status: response.statusCode!, body: data.toString(), data, headers: response.headers })
+      })
     })
       .on('error', fail)
       .end()
@@ -401,12 +404,27 @@ describe('surroundings', () => {
     head.writeUInt32BE(height, 20)
     return head
   }
-  /** With a comment block before the size, as cameras write it. */
-  const jpeg = (width: number, height: number) => {
-    const size = Buffer.from([0xff, 0xc2, 0, 11, 8, 0, 0, 0, 0, 1, 0, 0, 0])
+  /** A block of a JPEG with its length. */
+  const block = (marker: number, bytes: number) => {
+    const all = Buffer.alloc(bytes + 4, 1)
+    all.set([0xff, marker])
+    all.writeUInt16BE(bytes + 2, 2)
+    return all
+  }
+  /** With other blocks before the size, as cameras write it. */
+  const jpeg = (width: number, height: number, before = block(0xfe, 3), marker = 0xc2) => {
+    const size = Buffer.from([0xff, marker, 0, 11, 8, 0, 0, 0, 0, 1, 0, 0, 0])
     size.writeUInt16BE(height, 5)
     size.writeUInt16BE(width, 7)
-    return Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xfe, 0, 5, 1, 2, 3]), size])
+    return Buffer.concat([Buffer.from([0xff, 0xd8]), before, size])
+  }
+  /** FF 01 has no length. Read as one, it leads past the real size to a false one. */
+  const deceiving = () => {
+    const before = Buffer.alloc(2 + 0xfffe)
+    before.set([0xff, 0x01])
+    before.set(jpeg(9000, 9000).subarray(2), 2)
+    before.writeUInt16BE(0xfffe, 2)
+    return jpeg(10, 10, before)
   }
   const webp = (kind: 'VP8 ' | 'VP8L' | 'VP8X', width: number, height: number) => {
     const head = Buffer.alloc(30)
@@ -439,21 +457,25 @@ describe('surroundings', () => {
   it.each([
     ['image/png', PNG], ['image/jpeg', jpeg(8192, 8192)], ['image/webp', webp('VP8 ', 8192, 1)],
     ['image/webp', webp('VP8L', 8192, 1)], ['image/webp', webp('VP8X', 8192, 1)],
+    ['image/jpeg', jpeg(8192, 1, block(0xe1, 65_000))], ['image/jpeg', jpeg(8192, 1, block(0xc4, 20), 0xc0)],
+    ['image/jpeg', jpeg(8192, 1, Buffer.from([0xff, 0xff]), 0xcf)],
+    ['image/png', Buffer.concat([PNG, Buffer.alloc(10 * 1024 * 1024 - PNG.length, 7)])],
   ])('serves %s by its content', async (type, data) => {
     image('bild.dat', data)
     const { port, store } = await serve()
     expect(store.state.problems).toEqual([])
-    const { status, headers, body } = await get(port, store.state.images[ID]!)
-    expect([status, headers['content-type'], body.length > 0]).toEqual([200, type, true])
+    const { status, headers, data: body } = await get(port, store.state.images[ID]!)
+    expect([status, headers['content-type'], body.equals(data)]).toEqual([200, type, true])
     expect(headers['x-content-type-options']).toBe('nosniff')
     expect((await get(port, store.state.images[ID]!, { site: 'cross-site' })).status).toBe(403)
   })
 
   it('also serves the images of the sky', async () => {
     write('umgebung.json', {
-      format: 1, himmel: { oben: '#000000', unten: '#ffffff', bilder: [{ id: 'tal', bild: 'bild.dat', richtung: 0, breite: 90, horizont: 0.5 }] },
+      format: 1, himmel: { oben: '#000000', unten: '#ffffff', bilder: [{ id: 'tal', bild: 'bild.dat', richtung: 0, breite: 90, horizont: 0.5, hinweis: 'vertraulich' }] },
     })
     const { port, store } = await serve()
+    expect((await get(port, '/api/stand')).body).not.toMatch(/bild\.dat|vertraulich/)
     expect((await get(port, store.state.images['tal']!)).status).toBe(200)
   })
 
@@ -486,6 +508,10 @@ describe('surroundings', () => {
     ['a very large file', () => image('bild.dat', Buffer.concat([PNG, Buffer.alloc(10 * 1024 * 1024)])), /zu groß/],
     ['a picture with too many pixels', () => image('bild.dat', png(8193, 1)), /8192 Pixel/],
     ['a high JPEG', () => image('bild.dat', jpeg(1, 8193)), /8192 Pixel/],
+    ['a JPEG with a table before its size', () => image('bild.dat', jpeg(8193, 1, block(0xc4, 20))), /8192 Pixel/],
+    ['a JPEG that hides its real size', () => image('bild.dat', deceiving()), /JPEG, PNG oder WebP/],
+    ['a JPEG with an impossible block', () => image('bild.dat', jpeg(10, 10, Buffer.from([0xff, 0xe1, 0, 0]))), /JPEG, PNG oder WebP/],
+    ['a JPEG with its size too far back', () => image('bild.dat', jpeg(10, 10, Buffer.concat(Array(5).fill(block(0xe2, 60_000))))), /JPEG, PNG oder WebP/],
     ['a wide WebP', () => image('bild.dat', webp('VP8 ', 8193, 1)), /8192 Pixel/],
     ['a wide lossless WebP', () => image('bild.dat', webp('VP8L', 8193, 1)), /8192 Pixel/],
     ['a high extended WebP', () => image('bild.dat', webp('VP8X', 1, 8193)), /8192 Pixel/],
@@ -513,17 +539,44 @@ describe('surroundings', () => {
     expect(state.problems[0]!.messages[0]).toContain(ID)
   })
 
-  it('checks the file again when it is asked for', async () => {
+  it('shows only as many large images as the browser can hold', async () => {
+    // 64 million pixels each, 200 million altogether.
+    image('bild.dat', png(8000, 8000))
+    write('umgebung.json', textures(['a', 'bild.dat'], ['b', 'bild.dat'], ['c', 'bild.dat'], ['d', 'bild.dat']))
+    const { state } = await load()
+    expect(Object.keys(state.images)).toEqual(['a', 'b', 'c'])
+    expect(state.problems).toEqual([{ file: 'umgebung.json', messages: [expect.stringMatching(/„d“.*zusammen/)], kept: false }])
+  })
+
+  it.skipIf(process.platform === 'win32')('refuses a pipe without waiting for it', async () => {
+    rmSync(join(root, 'bild.dat'))
+    execFileSync('mkfifo', [join(root, 'bild.dat')])
+    const { state } = await load()
+    expect(state.problems).toMatchObject([{ messages: [expect.stringMatching(/JPEG, PNG oder WebP/)] }])
+  })
+
+  it.each<[string, () => void]>([
+    ['too large', () => image('bild.dat', Buffer.concat([PNG, Buffer.alloc(10 * 1024 * 1024)]))],
+    ['too wide', () => image('bild.dat', png(8193, 1))],
+    ['missing', () => rmSync(join(root, 'bild.dat'))],
+  ])('does not serve an image that is %s since loading', async (_, spoil) => {
+    const { port, store } = await serve()
+    spoil()
+    expect((await get(port, store.state.images[ID]!)).status).toBe(404)
+  })
+
+  it('does not serve other content put in place of the image', async () => {
     const { port, store } = await serve()
     image('bild.dat', 'geheim')
     const { status, body } = await get(port, store.state.images[ID]!)
     expect([status, body.includes('geheim')]).toEqual([404, false])
-    rmSync(join(root, 'bild.dat'))
-    expect((await get(port, store.state.images[ID]!)).status).toBe(404)
+  })
+
+  it('does not serve an image behind a link made after loading', async () => {
     mkdirSync(join(root, 'ordner'))
     image('ordner/bild.png', PNG)
     write('umgebung.json', textures([ID, 'ordner/bild.png']))
-    await store.reload()
+    const { port, store } = await serve()
     expect((await get(port, store.state.images[ID]!)).status).toBe(200)
     mkdirSync(join(base, 'fremd'))
     writeFileSync(join(base, 'fremd', 'bild.png'), PNG)
@@ -541,6 +594,22 @@ describe('surroundings', () => {
     await store.reload()
     expect(store.state.images[ID]).not.toBe(before[ID])
     expect(store.state.images['b']).toBe(before['b'])
+  })
+
+  it('gives a new address for the same size at another time, and for another file', async () => {
+    const store = await load()
+    const seen = [store.state.images[ID]]
+    const file = join(root, 'bild.dat')
+    utimesSync(file, 1_000_000, 1_000_000)
+    await store.reload()
+    seen.push(store.state.images[ID])
+    image('b.png', PNG)
+    utimesSync(join(root, 'b.png'), 1_000_000, 1_000_000)
+    expect(statSync(join(root, 'b.png')).mtimeMs).toBe(statSync(file).mtimeMs)
+    write('umgebung.json', textures([ID, 'b.png']))
+    await store.reload()
+    seen.push(store.state.images[ID])
+    expect(new Set(seen).size).toBe(3)
   })
 
   it('keeps the last valid description, and forgets it when the project no longer names one', async () => {

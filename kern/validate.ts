@@ -19,6 +19,8 @@ export type Result<T> = { ok: true; value: T } | { ok: false; errors: string[] }
 z.config(z.locales.de())
 
 const EPS = 0.001
+/** Metres of fence the view can draw without a noticeable wait. */
+const MAX_FENCES = 5000
 
 /** Only the place of the mistake: the engine's own message quotes the file's content. */
 function jsonPlace({ message }: Error): string {
@@ -64,6 +66,8 @@ function checkSurroundings(s: Surroundings): string[] {
   for (const name of new Set(looks.map((l) => l.textur))) {
     if (name !== undefined && !known.has(name)) errors.push(texts.unknownTexture(name))
   }
+  const fences = s.zaeune.flatMap((f) => f.verlauf.slice(1).map((p, i) => distance(p, f.verlauf[i]!)))
+  if (fences.reduce((sum, length) => sum + length, 0) > MAX_FENCES) errors.push(texts.fencesTooLong(MAX_FENCES))
   for (const area of s.flaechen) if (!hasArea(area.umriss)) errors.push(texts.noArea(area.id))
   for (const fence of s.zaeune) {
     if (fence.verlauf.every((p) => distance(p, fence.verlauf[0]!) < EPS)) errors.push(texts.fenceWithoutLength(fence.id))

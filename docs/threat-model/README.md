@@ -44,11 +44,11 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Project reference leaves the folder | realpath check on loading, for images again on every request |
 | Image route used to read other files | lookup by id among the named images, type recognised by content, regular files only |
 | Image file carries script | no SVG, nosniff, CSP |
-| Small image with huge dimensions freezes the browser | limit for width and height, read from the header |
+| Small image with huge dimensions freezes the browser | limit for width and height, read from the header; a JPEG with unusual blocks before its size is refused |
 | Broken or very large file | schema, last valid state, 5 MB limit; images 10 MB, a bad image is reported and the rest is shown |
 | Confidential project pushed by mistake | warning when git would run no `pre-push` hook (missing, or not executable outside Windows) |
 | Text from project files runs as code in the page | shown only as text or drawn on a canvas, only numbers reach the shader, CSP `script-src 'self'` (no test) |
-| Valid file with extreme sizes freezes the view | limits for coordinates, sizes and number of steps (`kern/validate.test.ts`) |
+| Valid file with extreme sizes freezes the view | limits for coordinates, sizes, number of steps and parts of the surroundings, also in total for fences and images (`kern/validate.test.ts`, `kern/surroundings.test.ts`) |
 | Private data or machine details in older commits of a branch | local git hooks; check the whole branch history before pushing, not only the final diff |
 | More data than needed reaches the browser | unknown fields are refused (house, surroundings) or dropped (project, plot); notes and image paths are removed |
 

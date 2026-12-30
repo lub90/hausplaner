@@ -34,6 +34,8 @@ function jpeg(data: Buffer): Picture | null {
       at++
       continue
     }
+    // These have no length or come after the size: whoever reads one here would jump past the real size.
+    if (marker <= 0x01 || (marker >= 0xd0 && marker <= 0xda)) return null
     // C4, C8 and CC are in the range of the size blocks, but hold tables.
     if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
       return { type: 'image/jpeg', width: data.readUInt16BE(at + 7), height: data.readUInt16BE(at + 5) }
@@ -56,6 +58,7 @@ export interface ImageFile {
   type: string
   size: number
   changed: number
+  pixels: number
   data: Buffer
 }
 
@@ -78,7 +81,7 @@ export async function readImage(path: string, part: 'head' | 'all'): Promise<Ima
     const found = picture(data.subarray(0, HEAD))
     if (!found) throw new Error(texts.noImage)
     if (Math.max(found.width, found.height) > MAX_PIXELS) throw new Error(texts.tooManyPixels(MAX_PIXELS))
-    return { type: found.type, size: info.size, changed: info.mtimeMs, data }
+    return { type: found.type, size: info.size, changed: info.mtimeMs, pixels: found.width * found.height, data }
   } finally {
     await file.close()
   }

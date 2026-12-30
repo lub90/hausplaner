@@ -49,7 +49,7 @@ Fast alles hat ein Aussehen aus `textur` (id aus `texturen`) und `farbe` (`#rrgg
 - `baeume[]`: `id`, `ort`, `hoehe`, `breite`, `art` (laub, kahl, nadel, busch), `farbe`
 - `himmel` (oder null): Farben `oben` und `unten`, `bilder[]` der Ferne mit `id`, `bild`, `richtung` der Bildmitte (0 Norden, 90 Osten), `breite` in Grad und `horizont` (Lage der Horizontlinie von oben, 0 bis 1)
 
-Bilder: JPEG, PNG oder WebP, höchstens 10 MB und 8192 Pixel je Seite. Jede `id` gilt für `texturen` und Himmelsbilder zusammen nur einmal. Wandbilder zeigen die Wand von außen, ihre Unterkante liegt auf dem höchsten Gelände an den Ecken. Durchsichtige Stellen (PNG, WebP) bleiben durchsichtig, etwa bei Zäunen.
+Bilder: JPEG, PNG oder WebP, höchstens 10 MB und 8192 Pixel je Seite, alle zusammen höchstens 200 Millionen Pixel (etwa 16 Handyfotos). Alle Zäune zusammen sind höchstens 5000 m lang. Jede `id` gilt für `texturen` und Himmelsbilder zusammen nur einmal. Wandbilder zeigen die Wand von außen, ihre Unterkante liegt auf dem höchsten Gelände an den Ecken. Durchsichtige Stellen (PNG, WebP) bleiben durchsichtig, etwa bei Zäunen.
 
 Vor dem Ablegen Personen und Kennzeichen entfernen und die Bilder ohne Aufnahmedaten (Ort, Zeit) speichern. Das Programm ändert die Bilder nicht.
 

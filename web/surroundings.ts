@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { distance, signedArea, type Vec2, type Vec3 } from '../kern/plane.ts'
 import type { Surroundings } from '../kern/schema.ts'
-import { gable, runAlong } from '../kern/surroundings.ts'
+import { fenceParts, gable, type Quad } from '../kern/surroundings.ts'
 import type { Neighbour, World } from '../kern/walk.ts'
 import type { Dressed, Looks } from './looks.ts'
 
@@ -15,7 +15,7 @@ function solid(geometry: THREE.BufferGeometry, material: THREE.Material) {
 }
 
 /** Quads from four corners each, with the place in the image in metres. */
-function quads(parts: { corners: Vec3[]; uv: Vec2[] }[], size: [number, number]) {
+function quads(parts: Quad[], size: [number, number]) {
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(parts.flatMap((p) => p.corners.flatMap((c) => toView(c).toArray())), 3))
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(parts.flatMap((p) => p.uv.flatMap(([u, v]) => [u / size[0], v / size[1]])), 2))
@@ -35,44 +35,7 @@ export function fences(world: World, surroundings: Surroundings, looks: Looks) {
       material.alphaTest = 0.3
       material.alphaToCoverage = true
     }
-    const parts: { corners: Vec3[]; uv: Vec2[] }[] = []
-    let way = 0
-    fence.verlauf.slice(1).forEach((b, i) => {
-      const a = fence.verlauf[i]!
-      const length = distance(a, b)
-      if (length === 0) return
-      const side: Vec2 = [((a[1] - b[1]) / length) * (fence.staerke / 2), ((b[0] - a[0]) / length) * (fence.staerke / 2)]
-      // Long fences get longer pieces.
-      const run = runAlong([a, b], Math.max(0.5, length / 200))
-      const place = ({ at }: (typeof run)[number], across: number, up: number): Vec3 => [
-        at[0] + side[0] * across, at[1] + side[1] * across, world.terrain(at) + up,
-      ]
-      run.slice(1).forEach((to, k) => {
-        const from = run[k]!
-        const [s, t] = [way + from.s, way + to.s]
-        for (const across of fence.staerke === 0 ? [0] : [1, -1]) {
-          parts.push({
-            corners: [place(from, across, 0), place(to, across, 0), place(to, across, fence.hoehe), place(from, across, fence.hoehe)],
-            uv: [[s, 0], [t, 0], [t, fence.hoehe], [s, fence.hoehe]],
-          })
-        }
-        if (fence.staerke === 0) return
-        parts.push({
-          corners: [place(from, -1, fence.hoehe), place(to, -1, fence.hoehe), place(to, 1, fence.hoehe), place(from, 1, fence.hoehe)],
-          uv: [[s, 0], [t, 0], [t, fence.staerke], [s, fence.staerke]],
-        })
-      })
-      if (fence.staerke > 0) {
-        for (const end of [run[0]!, run.at(-1)!]) {
-          parts.push({
-            corners: [place(end, -1, 0), place(end, 1, 0), place(end, 1, fence.hoehe), place(end, -1, fence.hoehe)],
-            uv: [[0, 0], [fence.staerke, 0], [fence.staerke, fence.hoehe], [0, fence.hoehe]],
-          })
-        }
-      }
-      way += length
-    })
-    group.add(solid(quads(parts, size), material))
+    group.add(solid(quads(fenceParts(fence, world.terrain), size), material))
   }
   return group
 }
@@ -85,8 +48,7 @@ export function dressedNeighbour(n: Neighbour, look: Surroundings['gebaeude'][nu
   const eaves = ground + (roof?.traufe ?? (top - ground) * 0.6)
   const ridgeEdge = (roof?.first_kante ?? 1) - 1
   // Mistakes in the description are reported; here they only cost the shape of the roof.
-  const pitched = roof?.form === 'satteldach' && eaves < top && ridgeEdge < outline.length
-  const shape = pitched ? gable(outline, ridgeEdge, eaves, top, roof.ueberstand) : null
+  const shape = roof?.form === 'satteldach' ? gable(outline, ridgeEdge, eaves, top, roof.ueberstand) : null
   // Images read from left to right as seen from outside.
   const mirrored = signedArea(outline) < 0
 
@@ -115,7 +77,7 @@ export function dressedNeighbour(n: Neighbour, look: Surroundings['gebaeude'][nu
     group.add(wall)
   })
 
-  const cover = looks.dress(roof ?? {}, pitched ? 0x4a4644 : 0x8f8f8c)
+  const cover = looks.dress(roof ?? {}, shape ? 0x4a4644 : 0x8f8f8c)
   cover.material.side = THREE.DoubleSide
   if (shape) group.add(...shape.roof.map((face) => roofPlane(face, cover)))
   else {

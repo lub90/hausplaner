@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { Vec2 } from './plane.ts'
-import { gable, runAlong, misfits } from './surroundings.ts'
+import { fenceParts, gable as anyGable, runAlong, misfits } from './surroundings.ts'
 import { testPlot } from './testhouse.ts'
 import { parsePlot, parseSurroundings } from './validate.ts'
 
+/** For outlines that surely have a roof. */
+const gable = (...args: Parameters<typeof anyGable>) => anyGable(...args)!
 const square: Vec2[] = [[0, 0], [4, 0], [4, 4]]
 const full = () => ({
   format: 1,
@@ -36,15 +38,36 @@ describe('format', () => {
     ['unknown texture on the ground', (s) => (s.boden.textur = 'x'), /Textur „x“/],
     ['unknown texture on an area', (s) => (s.flaechen[0].textur = 'x'), /Textur „x“/],
     ['unknown texture on a fence', (s) => (s.zaeune[0].textur = 'x'), /Textur „x“/],
+    ['unknown texture on a building', (s) => (s.gebaeude[0].textur = 'x'), /Textur „x“/],
     ['unknown texture on a side', (s) => (s.gebaeude[0].seiten[0].textur = 'x'), /Textur „x“/],
     ['unknown texture on a roof', (s) => (s.gebaeude[0].dach.textur = 'x'), /Textur „x“/],
+    ['duplicate id of area and fence', (s) => (s.flaechen[0].id = 'zaun'), /„zaun“ kommt mehrfach/],
+    ['duplicate id of tree and fence', (s) => (s.baeume[0].id = 'zaun'), /„zaun“ kommt mehrfach/],
     ['area without extent', (s) => (s.flaechen[0].umriss = [[0, 0], [1, 0], [2, 0]]), /„weg“ hat keine Fläche/],
     ['fence without length', (s) => (s.zaeune[0].verlauf = [[1, 1], [1, 1]]), /„zaun“ hat keine Länge/],
     ['colour that is no colour', (s) => (s.boden.farbe = 'red;}'), /boden\.farbe/],
+    ['sky colour that is no colour', (s) => (s.himmel.oben = 'blue'), /himmel\.oben/],
     ['texture without size', (s) => (s.texturen[0].breite = 0), /breite/],
   ])('refuses %s', (_, change, message) => {
     const result = parse(change)
     expect(result.ok ? '' : result.errors.join('\n')).toMatch(message)
+  })
+  const trees = (count: number) => Array.from({ length: count }, (_, i) => ({ id: `b${i}`, ort: [0, 0], hoehe: 1, breite: 1, art: 'busch' }))
+  const long: Vec2[] = [[0, 0], [1000, 0], [0, 0], [1000, 0], [0, 0], [1000, 0]]
+  it.each<[string, (s: any, value: any) => void, unknown, unknown]>([
+    ['height of a tree', (s, v) => (s.baeume[0].hoehe = v), 60, 60.1],
+    ['width of a tree', (s, v) => (s.baeume[0].breite = v), 40, 40.1],
+    ['number of trees', (s, v) => (s.baeume = v), trees(300), trees(301)],
+    ['height of a fence', (s, v) => (s.zaeune[0].hoehe = v), 20, 20.1],
+    ['thickness of a fence', (s, v) => (s.zaeune[0].staerke = v), 5, 5.1],
+    ['length of all fences', (s, v) => (s.zaeune[0].verlauf = v), long, [...long, [999, 0]]],
+    ['width of a sky image', (s, v) => (s.himmel.bilder[0].breite = v), 360, 361],
+    ['line of the horizon', (s, v) => (s.himmel.bilder[0].horizont = v), 1, 1.01],
+    ['overhang', (s, v) => (s.gebaeude[0].dach.ueberstand = v), 3, 3.1],
+    ['number of an edge', (s, v) => (s.gebaeude[0].seiten[0].kante = v), 1, 0],
+  ])('limits the %s', (_, set, most, tooMuch) => {
+    expect(parse((s) => set(s, most)).ok).toBe(true)
+    expect(parse((s) => set(s, tooMuch)).ok).toBe(false)
   })
   it('names neighbours and edges the plot does not have', () => {
     const plot = parsePlot(JSON.stringify(testPlot()))
@@ -55,11 +78,16 @@ describe('format', () => {
     }
     expect(check()).toEqual([])
     expect(check((s) => (s.gebaeude[0].name = 'Fremd'))).toEqual([expect.stringMatching(/„Fremd“/)])
+    expect(check((s) => (s.gebaeude[0].seiten[0].kante = 4))).toEqual([])
     expect(check((s) => (s.gebaeude[0].seiten[0].kante = 5))).toEqual([expect.stringMatching(/Kante 5/)])
     plot.value.nachbargebaeude[0]!.hoehe_m = 2
     expect(check()).toEqual([expect.stringMatching(/Traufe/)])
     plot.value.nachbargebaeude[0]!.hoehe_m = 2.1
     expect(check((s) => (s.gebaeude[0].dach.first_kante = 5))).toEqual([expect.stringMatching(/Kante 5/)])
+    // The first corner twice: edge 1 has no length.
+    plot.value.nachbargebaeude[0]!.grundriss.unshift([20, 0])
+    expect(check((s) => (s.gebaeude[0].dach.first_kante = 1))).toEqual([expect.stringMatching(/Kante 1 .*keine Länge/)])
+    expect(check()).toEqual([])
   })
 })
 
@@ -72,6 +100,31 @@ describe('gable', () => {
     expect(roof).toHaveLength(2)
     const heights = roof.flat().map((p) => p[2])
     expect([Math.min(...heights), Math.max(...heights)]).toEqual([3, 5])
+  })
+  const close = (points: number[][]) => points.map((p) => p.map((n) => expect.closeTo(n)))
+  it('puts both planes over the outline, with the overhang all around', () => {
+    const { roof } = gable([[0, 0], [10, 0], [10, 8], [0, 8]], 0, 3, 5, 1)
+    expect(roof).toEqual([
+      close([[-1, -1, 2.5], [11, -1, 2.5], [11, 4, 5], [-1, 4, 5]]),
+      close([[11, 9, 2.5], [-1, 9, 2.5], [-1, 4, 5], [11, 4, 5]]),
+    ])
+  })
+  it('turns the roof with the outline', () => {
+    const { walls, roof } = gable([[0, 0], [8, 6], [5, 10], [4.2, 9.4], [3.6, 10.2], [-3.6, 4.8]], 0, 3, 5, 0)
+    expect(roof).toEqual([
+      close([[0, 0, 3], [8, 6, 3], [6.2, 8.4, 5], [-1.8, 2.4, 5]]),
+      close([[4.4, 10.8, 3], [-3.6, 4.8, 3], [-1.8, 2.4, 5], [6.2, 8.4, 5]]),
+    ])
+    // The ridge is not in the middle of this wall.
+    expect(walls[1]!.top).toEqual(close([[0, 3], [3, 5], [5, 11 / 3]]))
+  })
+  it('gives no roof where none is possible', () => {
+    const outline: Vec2[] = [[0, 0], [0, 0], [10, 0], [10, 8], [0, 8]]
+    expect(anyGable(outline, 0, 3, 5, 0)).toBeNull()
+    expect(anyGable(outline, 5, 3, 5, 0)).toBeNull()
+    expect(anyGable(outline, 1, 5, 5, 0)).toBeNull()
+    const whole = anyGable(outline, 1, 3, 5, 0)!
+    expect([...whole.roof.flat(2), ...whole.walls.flatMap((w) => w.top.flat())].every(Number.isFinite)).toBe(true)
   })
   it('lowers the edge of the roof with the overhang', () => {
     const { roof } = gable([[0, 0], [10, 0], [10, 8], [0, 8]], 0, 3, 5, 1)
@@ -107,4 +160,30 @@ describe('line in steps', () => {
   })
   it('skips points that lie on each other', () =>
     expect(runAlong([[0, 0], [0, 0], [1, 0]], 1).map((p) => p.s)).toEqual([0, 1]))
+})
+
+describe('fence', () => {
+  const slope = ([x]: Vec2) => 100 + x / 10
+  const fence = { verlauf: [[0, 0], [1, 0], [1, 0], [1, 2]] as Vec2[], hoehe: 1.5, staerke: 0 }
+  it('follows the ground and runs on around the corner', () => {
+    const parts = fenceParts(fence, slope)
+    for (const { corners: [a, b, c, d], uv } of parts) {
+      expect([a![2], b![2]]).toEqual([slope([a![0], a![1]]), slope([b![0], b![1]])])
+      expect([d![2] - a![2], c![2] - b![2]]).toEqual([expect.closeTo(1.5), expect.closeTo(1.5)])
+      expect(uv).toEqual([[uv[0]![0], 0], [uv[1]![0], 0], [uv[1]![0], 1.5], [uv[0]![0], 1.5]])
+    }
+    parts.slice(1).forEach((part, i) => {
+      expect(part.corners[0]).toEqual(parts[i]!.corners[1])
+      expect(part.uv[0]![0]).toBeCloseTo(parts[i]!.uv[1]![0])
+    })
+    expect(parts[0]!.uv[0]![0]).toBe(0)
+    expect(parts.at(-1)!.uv[1]![0]).toBeCloseTo(3)
+  })
+  it('has two sides, a top and two ends when it is thick', () => {
+    const parts = fenceParts({ verlauf: [[0, 0], [0.4, 0]], hoehe: 1, staerke: 0.2 }, () => 100)
+    expect(parts).toHaveLength(5)
+    const points = parts.flatMap((p) => p.corners)
+    const range = (axis: number) => [Math.min(...points.map((p) => p[axis]!)), Math.max(...points.map((p) => p[axis]!))]
+    expect([range(0), range(1), range(2)]).toEqual([[0, 0.4], [-0.1, 0.1], [100, 101]])
+  })
 })

@@ -10,6 +10,8 @@ import { readImage, type ImageFile } from './images.ts'
 import { texts } from './texts.ts'
 
 const MAX_BYTES = 5 * 1024 * 1024
+/** All images are in the memory of the browser at once, with four bytes for each pixel. */
+const MAX_PIXELS_TOGETHER = 200_000_000
 const PROJECT_FILE = 'projekt.json'
 
 export interface FileProblem {
@@ -180,9 +182,12 @@ export class ProjectStore {
     const surroundings = this.#surroundings
     if (surroundings) {
       const messages = this.#plot ? misfits(surroundings, this.#plot) : []
+      let pixels = 0
       for (const { id, bild } of imagesOf(surroundings)) {
         try {
-          const { size, changed } = await readImage(await resolveInside(this.root, bild), 'head')
+          const { size, changed, ...found } = await readImage(await resolveInside(this.root, bild), 'head')
+          if (pixels + found.pixels > MAX_PIXELS_TOGETHER) throw new Error(texts.tooManyPixelsTogether)
+          pixels += found.pixels
           // Changes with the file, so the view loads exactly the changed images again.
           const version = createHash('sha256').update(JSON.stringify([bild, size, changed])).digest('hex').slice(0, 16)
           images.push([id, `/api/bild?${new URLSearchParams({ id, v: version })}`])
