@@ -1,17 +1,19 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { furnitureBoxes } from '../kern/furniture.ts'
-import { slabs, stairRuns, wallFace, wallShapes, type Slab, type WallShape } from '../kern/house.ts'
+import { floorHeightLines } from '../kern/heights.ts'
+import { houseToWorld, landings, platforms, railings, slabs, stairRuns, wallFace, wallShapes, type Slab, type WallShape } from '../kern/house.ts'
 import { facePieces, floorPieces, footprint, lidPieces, type Piece } from '../kern/pieces.ts'
-import { along, bounds, contains, distance, type Vec2, type Vec3 } from '../kern/plane.ts'
+import { along, bounds, contains, distance, middle, signedArea, type Vec2, type Vec3 } from '../kern/plane.ts'
 import { splitBy } from '../kern/area.ts'
-import { roofFaces } from '../kern/roof.ts'
+import { dormers, mainUnderside, ridgeHeight, roofFaces, roofParts, roofUnderside } from '../kern/roof.ts'
 import type { House, Surroundings } from '../kern/schema.ts'
+import { stepFaces, type Layer } from '../kern/terrain.ts'
 import type { World } from '../kern/walk.ts'
 import type { Soil } from './charts.ts'
 import { Looks, type Dressed } from './looks.ts'
 import { finishes, type Finish } from './materials.ts'
-import { dressedNeighbour, fences, pictures, trees } from './surroundings.ts'
+import { dressedNeighbour, fences, open, pictures, quads, trees } from './surroundings.ts'
 import { texts } from './texts.ts'
 
 // Model: x east, y north, z up. three.js: x east, y up, z south.
@@ -36,18 +38,70 @@ const materials = {
   // Only a trace of it: how much light it holds back is part of the calculation.
   glass: new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.08, depthWrite: false }),
   terrace: plain(0xb9b2a6),
+  curb: plain(0x9b9a96),
   stair: plain(0xa57c52),
   neighbour: plain(0xcfcac2),
   furniture: plain(0xa08a6c),
+  solar: plain(0x18202e, { roughness: 0.25, metalness: 0.3 }),
+  pane: plain(0x2b343b, { roughness: 0.15, metalness: 0.2 }),
   // Marks and things of unknown size: no light falls on them, and they cast no shadow.
   unknown: new THREE.MeshBasicMaterial({ color: 0xcfcac2, transparent: true, opacity: 0.45, toneMapped: false, fog: false }),
   post: new THREE.MeshBasicMaterial({ color: 0xc62828, toneMapped: false, fog: false }),
 }
-const shared = new Set<THREE.Material>(Object.values(materials))
+const LINES = [1, 2].map((height, i) => ({ height, material: new THREE.MeshBasicMaterial({ color: [0xe06c00, 0x1565c0][i]!, toneMapped: false, fog: false }) }))
+const shared = new Set<THREE.Material>([...Object.values(materials), ...LINES.map((l) => l.material)])
+
+/** What a house is made of, unless it names materials of its own. */
+interface Style {
+  wall: Dressed
+  /** Walls below the ground floor. */
+  basement: Dressed
+  plinth: Dressed
+  roof: Dressed
+  dormer: Dressed
+  /** Edges of the roofs: an image of tiles would be smeared there. */
+  edge: THREE.Material
+  soffit: THREE.Material
+  frame: THREE.Material
+  glass: THREE.Material
+  /** Null: doors stay open. */
+  door: THREE.Material | null
+}
+
+const undressed = (material: THREE.MeshStandardMaterial): Dressed => ({ material, size: [1, 1] })
+
+const ownStyle: Style = {
+  wall: undressed(materials.wall), basement: undressed(materials.wall), plinth: undressed(materials.plinth), roof: undressed(materials.roof),
+  dormer: undressed(materials.roof), edge: materials.roof, soffit: materials.wall, frame: materials.frame, glass: materials.glass, door: null,
+}
+
+/** Neighbours are closed: nobody knows their rooms. */
+function neighbourStyle(look: Surroundings['gebaeude'][number], looks: Looks): Style {
+  const wall = looks.dress(look, 0xcfcac2)
+  const basement = look.sockel ? looks.dress(look.sockel, 0x9b9a96) : wall
+  const roof = looks.dress(look.dach ?? {}, 0x4a4644)
+  return {
+    wall, basement, plinth: basement, roof,
+    edge: plain(new THREE.Color(look.dach?.farbe ?? '#4a4644').getHex()),
+    soffit: wall.material,
+    dormer: look.gauben ? looks.dress(look.gauben, 0x4a4644) : roof,
+    frame: plain(new THREE.Color(look.rahmen ?? '#e9e9e6').getHex(), { roughness: 0.6 }),
+    glass: materials.pane,
+    door: plain(new THREE.Color(look.tueren ?? '#5a5f63').getHex(), { roughness: 0.6 }),
+  }
+}
+
+/** Geometry measured in metres takes images of the given size. */
+function fitImage<T extends THREE.BufferGeometry>(geometry: T, [width, height]: [number, number]): T {
+  const uv = geometry.getAttribute('uv')
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / width, uv.getY(i) / height)
+  return geometry
+}
+
 
 function mesh(geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], shadow = true) {
   const result = new THREE.Mesh(geometry, material)
-  const mark = material === materials.unknown || material === materials.post
+  const mark = material === materials.unknown || material === materials.post || LINES.some((l) => l.material === material)
   result.userData.unlit = mark
   // Glass is switched as needed, see daylight.ts.
   result.castShadow = shadow && !mark && material !== materials.glass
@@ -64,17 +118,19 @@ const shape = (outline: Vec2[], holes: Vec2[][] = []) => {
 type FinishOf = ReturnType<typeof finishes>
 
 /** Surface whose uv is in metres, in its material or else the usual one. */
-function finished(geometry: THREE.BufferGeometry, finish: Finish | undefined, otherwise: THREE.Material) {
-  if (finish) {
-    const uv = geometry.getAttribute('uv')
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / finish.size[0], uv.getY(i) / finish.size[1])
-  }
-  return mesh(geometry, finish?.material ?? otherwise)
+function finished(geometry: THREE.BufferGeometry, finish: Finish | undefined, otherwise: Dressed) {
+  const { material, size } = finish ?? otherwise
+  return mesh(fitImage(geometry, size), material)
+}
+
+/** Many boxes of one material as one mesh: its faces in one plane share their light. */
+function boxes(parts: { size: Vec3; at: Vec3 }[], material: THREE.Material) {
+  return mesh(mergeGeometries(parts.map(({ size, at }) => new THREE.BoxGeometry(...size).translate(...at)))!, material)
 }
 
 /** Upright block over an outline. */
-function block(outline: Vec2[], bottom: number, top: number, material: THREE.Material) {
-  const geometry = new THREE.ExtrudeGeometry(shape(outline), { depth: top - bottom, bevelEnabled: false })
+function block(outline: Vec2[], bottom: number, top: number, material: THREE.Material, size: [number, number] = [1, 1]) {
+  const geometry = fitImage(new THREE.ExtrudeGeometry(shape(outline), { depth: top - bottom, bevelEnabled: false }), size)
   const result = mesh(geometry.rotateX(-Math.PI / 2), material)
   result.position.y = bottom
   return result
@@ -135,8 +191,8 @@ function turnOver(geometry: THREE.BufferGeometry) {
 function slabParts(slab: Slab, walls: WallShape[], below: WallShape[], finish: FinishOf) {
   const group = new THREE.Group()
   const { outline, holes, top, bottom } = slab
-  const add = (geometry: THREE.BufferGeometry, height: number, otherwise: THREE.Material, material?: string) => {
-    const part = finished(geometry.rotateX(-Math.PI / 2), finish(material), otherwise)
+  const add = (geometry: THREE.BufferGeometry, height: number, otherwise: THREE.MeshStandardMaterial, material?: string) => {
+    const part = finished(geometry.rotateX(-Math.PI / 2), finish(material), undressed(otherwise))
     part.position.y = height
     group.add(part)
   }
@@ -185,10 +241,16 @@ function terrainGrid(world: World) {
   return { x: box.minX - MARGIN, y: box.minY - MARGIN, cell, columns: Math.ceil(width / cell), rows: Math.ceil(depth / cell) }
 }
 
-/** All ground, or only an area of it. */
-function terrainMesh(world: World, { material, size }: Dressed, area?: { umriss: Vec2[]; drehung: number }) {
+/** One layer of the ground, or only an area of it. Null when they do not meet. */
+function terrainMesh(world: World, layer: Layer, { material, size }: Dressed, area?: { umriss: Vec2[]; drehung: number }) {
   const grid = terrainGrid(world)
-  const part = area && bounds(area.umriss)
+  const inside = [...(layer.inside ? [layer.inside] : []), ...(area ? [area.umriss] : [])]
+  const boxes = inside.map(bounds)
+  const part = boxes.length > 0 && {
+    minX: Math.max(...boxes.map((b) => b.minX)), maxX: Math.min(...boxes.map((b) => b.maxX)),
+    minY: Math.max(...boxes.map((b) => b.minY)), maxY: Math.min(...boxes.map((b) => b.maxY)),
+  }
+  if (part && (part.minX >= part.maxX || part.minY >= part.maxY)) return null
   const within = (value: number, most: number) => Math.min(most, Math.max(0, value))
   const { cell } = grid
   const left = part ? within(Math.floor((part.minX - grid.x) / cell), grid.columns) : 0
@@ -205,7 +267,7 @@ function terrainMesh(world: World, { material, size }: Dressed, area?: { umriss:
       const x = grid.x + (left + column) * cell
       const y = grid.y + (low + row) * cell
       uv.push((x * c + y * s) / size[0], (y * c - x * s) / size[1])
-      positions.push(x, world.terrain([x, y]), -y)
+      positions.push(x, layer.height([x, y]), -y)
       if (row < rows && column < columns) {
         const a = row * (columns + 1) + column
         const b = a + columns + 1
@@ -218,7 +280,7 @@ function terrainMesh(world: World, { material, size }: Dressed, area?: { umriss:
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
   geometry.setIndex(index)
   geometry.computeVertexNormals()
-  const tests = leaveOut(world.pits, area?.umriss)
+  const tests = leaveOut(world.pits, inside, layer.outside)
   const result = mesh(geometry, groundMaterial(material, tests, !area), !area)
   if (!area) {
     // Seen from below the ground is a back, yet it keeps the sun from cellar windows; the pits stay open.
@@ -239,8 +301,8 @@ const NO_REPEAT = `#ifdef USE_MAP
   diffuseColor.rgb *= 0.9 + 0.2 * patches;
 #endif`
 
-/** Leaves out the ground inside the pits and outside the area, exactly along their outlines. */
-function leaveOut(pits: World['pits'], area?: Vec2[]): string {
+/** Leaves out the ground inside the pits, outside `within` and inside `without`, exactly along their outlines. */
+function leaveOut(pits: World['pits'], within: Vec2[][], without: Vec2[][]): string {
   const number = (value: number) => {
     const text = value.toFixed(5)
     return value < 0 ? `(${text})` : text
@@ -256,7 +318,8 @@ function leaveOut(pits: World['pits'], area?: Vec2[]): string {
   }
   return [
     ...pits.map(({ outline, below }) => `{ ${inside(outline)} if (inside && p.z > ${number(below)}) discard; }`),
-    ...(area ? [`{ ${inside(area)} if (!inside) discard; }`] : []),
+    ...within.map((outline) => `{ ${inside(outline)} if (!inside) discard; }`),
+    ...without.map((outline) => `{ ${inside(outline)} if (inside) discard; }`),
   ].join('\n')
 }
 
@@ -290,7 +353,7 @@ function boundary(world: World) {
   return group
 }
 
-function label(text: string): THREE.Sprite {
+function label(text: string, height = 0.6): THREE.Sprite {
   const canvas = document.createElement('canvas')
   const context = canvas.getContext('2d')!
   const font = '600 44px system-ui, sans-serif'
@@ -306,36 +369,63 @@ function label(text: string): THREE.Sprite {
   const map = new THREE.CanvasTexture(canvas)
   map.colorSpace = THREE.SRGBColorSpace
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, toneMapped: false, fog: false }))
-  sprite.scale.set((canvas.width / canvas.height) * 0.6, 0.6, 1)
+  sprite.scale.set((canvas.width / canvas.height) * height, height, 1)
   return sprite
 }
 
 function groundMeshes(world: World, surroundings: Surroundings | null, looks: Looks) {
-  const meshes = [terrainMesh(world, looks.dress(surroundings?.boden ?? {}, GROUND))]
+  const { layers } = world.soil
+  // Each layer is cut differently, so each needs a material of its own.
+  const meshes = layers.map((layer) => terrainMesh(world, layer, looks.dress(surroundings?.boden ?? {}, GROUND)))
   surroundings?.flaechen.forEach((area, i) => {
-    const look = looks.dress(area, 0x9a958c)
-    // Same height as the ground: later ones win.
-    Object.assign(look.material, { polygonOffset: true, polygonOffsetFactor: -(i + 1), polygonOffsetUnits: -4 * (i + 1) })
-    meshes.push(terrainMesh(world, look, area))
+    for (const layer of layers) {
+      const look = looks.dress(area, 0x9a958c)
+      // Same height as the ground: later ones win.
+      Object.assign(look.material, { polygonOffset: true, polygonOffsetFactor: -(i + 1), polygonOffsetUnits: -4 * (i + 1) })
+      meshes.push(terrainMesh(world, layer, look, area))
+    }
   })
+  const found = meshes.filter((m) => m !== null)
   // They take part in the light through `soilOf`.
-  for (const part of meshes) part.userData.unlit = true
-  return meshes
+  for (const part of found) part.userData.unlit = true
+  return found
 }
 
-function neighbours(world: World, surroundings: Surroundings | null, looks: Looks) {
+/** The vertical edges in the ground. The ground of the light calculation is coarser than they are, so they get the light of the open. */
+function steps(world: World, surroundings: Surroundings | null, looks: Looks) {
   const group = new THREE.Group()
+  for (const { id, faces } of stepFaces(world.soil)) {
+    if (!faces.length) continue
+    const { material, size } = looks.dress(surroundings?.stufen.find((s) => s.id === id) ?? {}, 0x9b9a96)
+    material.side = THREE.DoubleSide
+    group.add(open(quads(faces, size), material, false))
+  }
+  return group
+}
+
+function neighbours(world: World, surroundings: Surroundings | null, models: Record<string, House>, looks: Looks) {
+  const group = new THREE.Group()
+  const drawn = new Set<string>()
   for (const n of world.neighbours) {
     const unknown = n.certainty === 'unknown'
-    const look = unknown ? undefined : surroundings?.gebaeude.find((b) => b.name === n.name)
-    const body = look ? dressedNeighbour(n, look, looks) : block(n.outline, n.base - 0.3, n.top, unknown ? materials.unknown : materials.neighbour)
+    const described = surroundings?.gebaeude.find((b) => b.name === n.name)
+    const look = unknown ? undefined : described
+    // A model has one place, even if several neighbours share its name.
+    const model = Object.hasOwn(models, n.name) && !drawn.has(n.name) ? models[n.name] : undefined
+    if (model) drawn.add(n.name)
+    const body = model && described
+      ? houseGroup(world, model, looks, neighbourStyle(described, looks))
+      : look
+        ? dressedNeighbour(n, look, looks)
+        : block(n.outline, n.base - 0.3, n.top, unknown ? materials.unknown : materials.neighbour)
     // Coarser light than in the house.
     body.traverse((part) => (part.userData.texel = 1))
     group.add(body)
     const note = { known: '', estimated: ` (${texts.estimated})`, unknown: ` (${texts.unknown})` }[n.certainty]
     const sprite = label(n.name + note)
     // Above the front edge: over the middle the building itself would hide it.
-    sprite.position.copy(toView([...n.front, n.top + 0.5]))
+    const top = model ? Math.max(n.top, model.lage.ok_eg_nn + (ridgeHeight(model) ?? 0)) : n.top
+    sprite.position.copy(toView([...n.front, top + 0.5]))
     group.add(sprite)
   }
   return group
@@ -349,14 +439,15 @@ function alongLine(from: Vec2, to: Vec2, height: number) {
   return group
 }
 
-function walls(house: House, finish: FinishOf) {
+function walls(house: House, finish: FinishOf, style: Style) {
   const group = new THREE.Group()
   const shapes = wallShapes(house)
   for (const part of shapes) {
     const { wall, storey, openings } = part
     const line = alongLine(wall.von, wall.bis, storey.hoehe_ok)
     const beside = shapes.filter((s) => s.storey === storey)
-    line.add(finished(wallEdges(part, beside), finish(wall.material), materials.wall))
+    const plain = storey.hoehe_ok < 0 && house.geschosse.some((g) => g === storey) ? style.basement : style.wall
+    line.add(finished(wallEdges(part, beside), finish(wall.material), plain))
     for (const side of [1, -1] as const) {
       const material = finish((side > 0 ? wall.material_rechts : wall.material_links) ?? wall.material)
       for (const piece of facePieces(part, side, beside)) {
@@ -364,25 +455,39 @@ function walls(house: House, finish: FinishOf) {
         // From behind, a picture would be mirrored.
         const uv = face.getAttribute('uv')
         for (let i = 0; i < uv.count; i++) uv.setX(i, side * uv.getX(i))
-        line.add(finished(face, material, materials.wall))
+        line.add(finished(face, material, plain))
       }
     }
 
     for (const o of openings) {
       if (o.art === 'durchgang') continue
-      const bar = 0.06
-      const add = (x: number, y: number, width: number, height: number, depth: number, material: THREE.Material) => {
+      const bar = 0.04
+      const add = (x: number, y: number, width: number, height: number, depth: number, material: THREE.Material, z = 0) => {
         const piece = mesh(new THREE.BoxGeometry(width, height, depth), material)
-        piece.position.set(o.abstand + x, o.bruestung + y, 0)
+        piece.position.set(o.abstand + x, o.bruestung + y, z)
         line.add(piece)
       }
       const depth = Math.min(0.08, wall.staerke)
-      add(bar / 2, o.hoehe / 2, bar, o.hoehe, depth, materials.frame)
-      add(o.breite - bar / 2, o.hoehe / 2, bar, o.hoehe, depth, materials.frame)
-      add(o.breite / 2, o.hoehe - bar / 2, o.breite, bar, depth, materials.frame)
+      add(bar / 2, o.hoehe / 2, bar, o.hoehe, depth, style.frame)
+      add(o.breite - bar / 2, o.hoehe / 2, bar, o.hoehe, depth, style.frame)
+      add(o.breite / 2, o.hoehe - bar / 2, o.breite, bar, depth, style.frame)
       if (o.art === 'fenster') {
-        add(o.breite / 2, bar / 2, o.breite, bar, depth, materials.frame)
-        add(o.breite / 2, o.hoehe / 2, o.breite - 2 * bar, o.hoehe - 2 * bar, 0.02, materials.glass)
+        add(o.breite / 2, bar / 2, o.breite, bar, depth, style.frame)
+        for (let i = 1; i < o.fluegel; i++) add((o.breite * i) / o.fluegel, o.hoehe / 2, 2 * bar, o.hoehe - 2 * bar, depth, style.frame)
+      }
+      const filling = o.art === 'fenster' ? style.glass : style.door
+      if (filling) add(o.breite / 2, o.hoehe / 2, o.breite - 2 * bar, o.hoehe - 2 * bar, o.art === 'fenster' ? 0.02 : 0.05, filling)
+      if (o.gelaender) {
+        const reach = wall.staerke / 2 + 0.04
+        const [ux, uy] = [(wall.bis[0] - wall.von[0]) / part.length, (wall.bis[1] - wall.von[1]) / part.length]
+        const centre = along(wall.von, wall.bis, (o.abstand + o.breite / 2) / part.length)
+        // Positive z of the line is on the right of the wall.
+        const right = contains(storey.umriss, [centre[0] + uy * (reach + 0.1), centre[1] - ux * (reach + 0.1)])
+        const z = right ? -reach : reach
+        const bars = Math.min(100, Math.ceil(o.breite / 0.12))
+        const rails = [0.08, 0.9].map((y) => ({ size: [o.breite, 0.03, 0.03] as Vec3, at: [o.abstand + o.breite / 2, o.bruestung + y, z] as Vec3 }))
+        const rods = Array.from({ length: bars + 1 }, (_, i) => ({ size: [0.015, 0.82, 0.015] as Vec3, at: [o.abstand + (o.breite * i) / bars, o.bruestung + 0.49, z] as Vec3 }))
+        line.add(boxes([...rails, ...rods], style.frame))
       }
     }
     group.add(line)
@@ -406,6 +511,7 @@ function stairs(house: House) {
     }
     group.add(line)
   }
+  for (const { outline, height } of landings(house)) group.add(block(outline, height - 0.2, height, materials.stair))
   return group
 }
 
@@ -425,49 +531,199 @@ function planeThrough(face: Vec3[]): (p: Vec2) => number {
   return ([x, y]) => a![2] - (n.x * (x - a![0]) + n.y * (y - a![1])) / n.z
 }
 
-/** Metres along the eaves and up the slope for each corner of a face. */
-function slopePlaces(face: Vec3[]): Vec2[] {
+/** Where a point of a face lies in an image: metres along the eaves and up the slope. */
+function slopePlace(face: Vec3[]): (p: Vec3) => Vec2 {
   const n = normalOf(face)
   const eaves = Math.hypot(n.x, n.y) < 1e-6 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(-n.y, n.x, 0).normalize()
   const up = n.clone().cross(eaves)
-  return face.map((p): Vec2 => [eaves.dot(new THREE.Vector3(...p)), up.dot(new THREE.Vector3(...p))])
+  return (p) => [eaves.dot(new THREE.Vector3(...p)), up.dot(new THREE.Vector3(...p))]
 }
 
-function roof(house: House, finish: FinishOf) {
+/** Sloping plate over an outline, with straight sides along the edge and around holes. The underside is cut at the walls below it,
+ *  like floors and ceilings. */
+function plate(outline: Vec2[], holes: Vec2[][], under: (p: Vec2) => number, thickness: number, walls: Vec2[][], cover: Dressed, edge: THREE.Material, soffit: THREE.Material) {
+  const place = slopePlace(outline.map((p): Vec3 => [...p, under(p)]))
+  /** Lays a flat piece onto the slope. */
+  const laid = (piece: Piece, above: number, over: boolean) => {
+    const geometry = flat(piece, over)
+    const [position, uv] = [geometry.getAttribute('position'), geometry.getAttribute('uv')]
+    for (let i = 0; i < position.count; i++) {
+      const [x, y] = [position.getX(i), position.getY(i)]
+      const p: Vec3 = [x, y, under([x, y]) + above]
+      uv.setXY(i, ...place(p))
+      position.setXYZ(i, x, p[2], -y)
+    }
+    geometry.computeVertexNormals()
+    return geometry
+  }
+  const triangles = [outline, ...holes].flatMap((ring, index) => {
+    // Sides look away from the plate: outwards at the edge, inwards at holes.
+    const sides = signedArea(ring) > 0 === (index === 0) ? ring : ring.toReversed()
+    return sides.flatMap((p, i) => {
+      const q = sides[(i + 1) % sides.length]!
+      const [a, b, c, d] = [toView([...p, under(p)]), toView([...q, under(q)]), toView([...q, under(q) + thickness]), toView([...p, under(p) + thickness])]
+      return [a, b, c, a, c, d]
+    })
+  })
+  const edges = new THREE.BufferGeometry().setFromPoints(triangles)
+  edges.computeVertexNormals()
+  return [
+    mesh(fitImage(laid({ outline, holes }, thickness, false), cover.size), cover.material),
+    mesh(edges, edge),
+    ...splitBy(outline, holes, walls).map((piece) => mesh(laid(piece, 0, true), soffit)),
+  ]
+}
+
+/** Group on the slope over a part of the roof: x along the eaves, y up the slope, z away from it. */
+function onSlope(outline: Vec2[], height: (p: Vec2) => number) {
+  const [a, b, c, d] = outline.map((p) => toView([...p, height(p)])) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3]
+  // Seen from outside the first corner has to be on the left.
+  const mirrored = signedArea(outline) < 0
+  const [start, end, up] = mirrored ? [b, a, c] : [a, b, d]
+  const x = end.clone().sub(start).normalize()
+  const y = up.clone().sub(start).normalize()
   const group = new THREE.Group()
-  if (!house.dach) return group
-  const thickness = house.dach.dicke / Math.cos((house.dach.form === 'flachdach' ? 0 : house.dach.neigung) * (Math.PI / 180))
+  group.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)))
+  group.position.copy(start)
+  return group
+}
+
+function rooftop(part: ReturnType<typeof roofParts>[number], cover: (p: Vec2) => number, style: Style) {
+  const { outline, width, length } = part
+  if (part.kind === 'schornstein') {
+    const heights = outline.map(cover)
+    return block(outline, Math.min(...heights) - 0.3, Math.max(...heights) + part.height, materials.plinth)
+  }
+  const group = onSlope(outline, cover)
+  if (part.kind === 'solar') {
+    const [GAP, THICK] = [0.02, 0.04]
+    // Usual size of a module, upright or lying, whichever fits the field better.
+    const fit = (size: number, module: number) => Math.max(1, Math.round(size / module))
+    const misfit = ([w, l]: Vec2) => Math.abs(Math.log(width / fit(width, w) / w)) + Math.abs(Math.log(length / fit(length, l) / l))
+    const [wide, long] = misfit([1.13, 1.75]) < misfit([1.75, 1.13]) ? [1.13, 1.75] : [1.75, 1.13]
+    const [columns, rows] = [fit(width, wide), fit(length, long)]
+    const [w, l] = [width / columns, length / rows]
+    const panels = Array.from({ length: columns * rows }, (_, i) => ({
+      size: [w - Math.min(GAP, w / 2), l - Math.min(GAP, l / 2), THICK] as Vec3, at: [((i % columns) + 0.5) * w, (Math.floor(i / columns) + 0.5) * l, 0.1] as Vec3,
+    }))
+    group.add(boxes(panels, materials.solar))
+    return group
+  }
+  const bar = Math.min(0.07, width / 4, length / 4)
+  const add = (x: number, y: number, w: number, l: number, thick: number, material: THREE.Material) => {
+    const piece = mesh(new THREE.BoxGeometry(w, l, thick), material)
+    piece.position.set(x, y, 0)
+    group.add(piece)
+  }
+  for (const x of [bar / 2, width - bar / 2]) add(x, length / 2, bar, length, 0.1, materials.frame)
+  for (const y of [bar / 2, length - bar / 2]) add(width / 2, y, width, bar, 0.1, materials.frame)
+  add(width / 2, length / 2, width - 2 * bar, length - 2 * bar, 0.02, style.glass)
+  return group
+}
+
+function roof(house: House, finish: FinishOf, style: Style) {
+  const group = new THREE.Group()
+  const under = mainUnderside(house)
+  if (!house.dach || !under) return group
+  const { dicke, form, neigung } = house.dach
+  const thickness = dicke / Math.cos((form === 'flachdach' ? 0 : neigung) * (Math.PI / 180))
   const material = finish(house.dach.material)
   const walls = wallShapes(house).filter(({ storey }) => storey.id === house.dach!.geschoss).map(footprint)
+  const raised = dormers(house)
+  const parts = roofParts(house)
+  const openings = [...raised, ...parts.filter((p) => p.kind === 'dachfenster')].map((p) => p.outline)
   for (const face of roofFaces(house)) {
-    const lower = face.map(toView)
-    const upper = face.map(([x, y, z]) => toView([x, y, z + thickness]))
-    const places = slopePlaces(face)
-    const [covering, uv, triangles]: [THREE.Vector3[], number[], THREE.Vector3[]] = [[], [], []]
-    for (let i = 1; i < face.length - 1; i++) {
-      covering.push(upper[0]!, upper[i]!, upper[i + 1]!)
-      uv.push(...places[0]!, ...places[i]!, ...places[i + 1]!)
-    }
-    lower.forEach((a, i) => {
-      const next = (i + 1) % lower.length
-      triangles.push(a, lower[next]!, upper[next]!, a, upper[next]!, upper[i]!)
-    })
-    const top = new THREE.BufferGeometry().setFromPoints(covering).setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-    top.computeVertexNormals()
-    const edges = new THREE.BufferGeometry().setFromPoints(triangles)
-    edges.computeVertexNormals()
-    group.add(finished(top, material, materials.roof), mesh(edges, material?.plain ?? materials.roof))
-    // The underside is cut at the walls below it, like floors and ceilings.
+    const outline = face.map(([x, y]): Vec2 => [x, y])
     const height = planeThrough(face)
-    for (const piece of splitBy(face.map(([x, y]): Vec2 => [x, y]), [], walls)) {
-      const under = flat(piece, true)
-      const position = under.getAttribute('position')
-      for (let i = 0; i < position.count; i++) position.setXYZ(i, position.getX(i), height([position.getX(i), position.getY(i)]), -position.getY(i))
-      under.computeVertexNormals()
-      group.add(mesh(under, materials.roof))
+    const holes = openings.filter((hole) => contains(outline, along(hole[0]!, hole[2]!, 0.5)))
+    group.add(...plate(outline, holes, height, thickness, walls, material ?? style.roof, material?.plain ?? style.edge, style.soffit))
+  }
+  for (const d of raised) {
+    const eave = 0.15
+    const cover = [d.at(d.from - eave, d.front - eave), d.at(d.to + eave, d.front - eave), d.at(d.to + eave, d.back), d.at(d.from - eave, d.back)]
+    const outline = signedArea(cover) > 0 ? cover : cover.toReversed()
+    group.add(...plate(outline, [], () => d.ceiling, dicke, walls, style.dormer, style.dormer.material, style.soffit))
+  }
+  for (const part of parts) group.add(rooftop(part, (p) => under(p) + thickness, style))
+  return group
+}
+
+/** Where the clear height under the roof reaches 1 m and 2 m: on the floor and on the slope. */
+function heightMarks(house: House) {
+  const group = new THREE.Group()
+  const { hoehe_ok: floor, umriss } = house.geschosse.at(-1)!
+  const centre = middle(umriss)
+  const under = roofUnderside(house)
+  for (const { height, material } of LINES) {
+    for (const [a, b] of floorHeightLines(house, height)) {
+      const length = distance(a, b)
+      const mark = (z: number) => {
+        const line = alongLine(a, b, z)
+        const strip = mesh(new THREE.BoxGeometry(length + 0.04, 0.012, 0.04), material, false)
+        strip.position.x = length / 2
+        line.add(strip)
+        group.add(line)
+      }
+      mark(floor + 0.004 + 0.002 * height)
+      const half = along(a, b, 0.5)
+      if (Math.abs(under!(half) - floor - height) < 0.01) mark(floor + height)
+      // One label for each longer piece.
+      if (length < 1) continue
+      const sprite = label(texts.clearHeight(height), 0.13)
+      // A little towards the middle of the house, or a wall on the line hides it.
+      const aside: Vec2 = [((a[1] - b[1]) / length) * 0.25, ((b[0] - a[0]) / length) * 0.25]
+      const [p, q] = [1, -1].map((side): Vec2 => [half[0] + side * aside[0], half[1] + side * aside[1]]) as [Vec2, Vec2]
+      sprite.position.copy(toView([...(distance(p, centre) < distance(q, centre) ? p : q), floor + 0.14]))
+      group.add(sprite)
     }
   }
   return group
+}
+
+function guards(house: House) {
+  const group = new THREE.Group()
+  const [HEIGHT, BAR, GAP] = [0.9, 0.02, 0.12]
+  for (const rail of railings(house)) {
+    const line = alongLine(rail.from, rail.to, rail.height)
+    const length = distance(rail.from, rail.to)
+    const bars = Math.min(200, Math.max(1, Math.ceil(length / GAP)))
+    line.add(boxes([{ size: [length, 0.04, 0.05], at: [length / 2, HEIGHT, 0] }], materials.stair))
+    line.add(boxes(Array.from({ length: bars + 1 }, (_, i) => ({ size: [BAR, HEIGHT, BAR], at: [(length * i) / bars, HEIGHT / 2, 0] })), materials.frame))
+    group.add(line)
+  }
+  return group
+}
+
+function outbuildings(house: House) {
+  const group = new THREE.Group()
+  for (const { umriss, hoehe_ok, hoehe, dachstaerke, stuetzen } of house.aussen.nebengebaeude) {
+    const under = hoehe_ok + hoehe
+    group.add(block(umriss, under, under + dachstaerke, materials.slab))
+    for (const { ort, breite } of stuetzen) {
+      const post = mesh(new THREE.BoxGeometry(breite, hoehe, breite), materials.stair)
+      post.position.copy(toView([...ort, hoehe_ok + hoehe / 2]))
+      group.add(post)
+    }
+  }
+  return group
+}
+
+/** Closes the sides where the ground around a paved place is higher than its floor. */
+function curb(world: World, { lage }: House, outline: Vec2[], floor: number) {
+  // Seen from the paved place, so the faces look inwards.
+  const points = outlinePoints(signedArea(outline) > 0 ? outline.toReversed() : outline)
+  const ground = points.map((p) => world.terrain(houseToWorld(lage, p)) - lage.ok_eg_nn)
+  const triangles = points.flatMap((a, i) => {
+    const next = (i + 1) % points.length
+    const [high, nextHigh] = [ground[i]!, ground[next]!].map((z) => Math.max(z, floor)) as [number, number]
+    if (high === floor && nextHigh === floor) return []
+    const b = points[next]!
+    const [p, q, r, s] = [toView([...a, floor]), toView([...b, floor]), toView([...b, nextHigh]), toView([...a, high])]
+    return [p, q, r, p, r, s]
+  })
+  const geometry = new THREE.BufferGeometry().setFromPoints(triangles)
+  geometry.computeVertexNormals()
+  return open(geometry, materials.curb, false)
 }
 
 function furniture(house: House, finish: FinishOf) {
@@ -487,30 +743,39 @@ function furniture(house: House, finish: FinishOf) {
   return group
 }
 
-function houseGroup(world: World, house: House, looks: Looks) {
+/** A house in the plot; neighbours have a style of their own and are only seen from outside. */
+function houseGroup(world: World, house: House, looks: Looks, style = ownStyle) {
   const group = new THREE.Group()
   const finish = finishes(house.materialien, looks)
   const { lage } = house
+  const own = style === ownStyle
   group.position.copy(toView([...lage.bezugspunkt, lage.ok_eg_nn]))
   group.rotation.y = (lage.drehung * Math.PI) / 180
 
-  /** Lowest ground along an outline in world coordinates, as height in the house. */
-  const lowestGround = (outline: Vec2[]) => Math.min(...outlinePoints(outline).map(world.terrain)) - lage.ok_eg_nn - 0.3
+  /** Lowest ground along an outline, as height in the house. */
+  const lowestGround = (outline: Vec2[]) =>
+    outlinePoints(outline).reduce((lowest, p) => Math.min(lowest, world.terrain(houseToWorld(lage, p))), Infinity) - lage.ok_eg_nn - 0.3
 
   const floors = slabs(house)
   const all = wallShapes(house)
   const wallsOf = (slab?: Slab) => all.filter((w) => w.storey === slab?.storey)
   floors.forEach((slab, i) => {
-    group.add(slabParts(slab, wallsOf(slab), wallsOf(floors[i - 1]), finish))
+    if (own) group.add(slabParts(slab, wallsOf(slab), wallsOf(floors[i - 1]), finish))
+    else {
+      // From outside its edge belongs to the wall.
+      const { material, size } = slab.top < 0 ? style.basement : style.wall
+      group.add(block(slab.outline, slab.bottom, slab.top, material, size))
+    }
     if (i > 0) return
-    const ground = lowestGround(world.pits[0]!.outline)
-    if (ground < slab.bottom) group.add(block(slab.outline, ground, slab.bottom, materials.plinth))
+    const ground = lowestGround(slab.outline)
+    if (ground < slab.bottom) group.add(block(slab.outline, ground, slab.bottom, style.plinth.material, style.plinth.size))
   })
-  house.aussen.terrassen.forEach((terrace, i) => {
-    const bottom = Math.min(lowestGround(world.pits[floors.length + i]!.outline), terrace.hoehe_ok - 0.2)
-    group.add(block(terrace.umriss, bottom, terrace.hoehe_ok, materials.terrace))
-  })
-  group.add(walls(house, finish), stairs(house), roof(house, finish), furniture(house, finish))
+  for (const { umriss, hoehe_ok } of platforms(house)) {
+    const bottom = Math.min(lowestGround(umriss), hoehe_ok - 0.2)
+    group.add(block(umriss, bottom, hoehe_ok, materials.terrace), curb(world, house, umriss, hoehe_ok))
+  }
+  group.add(walls(house, finish, style), stairs(house), roof(house, finish, style), outbuildings(house))
+  if (own) group.add(guards(house), furniture(house, finish))
   return group
 }
 
@@ -522,19 +787,26 @@ export interface Built {
   /** Photos of the distance; they have to follow the viewer and take no part in the light. */
   distance: THREE.Group | null
   surroundings: Surroundings | null
+  /** Lines of clear height; can be hidden. */
+  heights: THREE.Group | null
 }
 
-export function buildScene(world: World, surroundings: Surroundings | null, looks: Looks): Built {
+export function buildScene(world: World, surroundings: Surroundings | null, models: Record<string, House>, looks: Looks): Built {
   const group = new THREE.Group()
   const grounds = groundMeshes(world, surroundings, looks)
-  group.add(...grounds, boundary(world), neighbours(world, surroundings, looks))
+  group.add(...grounds, steps(world, surroundings, looks), boundary(world), neighbours(world, surroundings, models, looks))
   if (surroundings) group.add(fences(world, surroundings, looks), trees(world, surroundings))
-  if (world.house) group.add(houseGroup(world, world.house, looks))
+  const heights = world.house && heightMarks(world.house)
+  if (world.house) {
+    const house = houseGroup(world, world.house, looks)
+    if (heights) house.add(heights)
+    group.add(house)
+  }
   const glass: THREE.Mesh[] = []
   group.traverse((part) => {
     if (part instanceof THREE.Mesh && part.material === materials.glass) glass.push(part)
   })
-  return { group, grounds, glass, distance: surroundings && pictures(surroundings, looks), surroundings }
+  return { group, grounds, glass, distance: surroundings && pictures(surroundings, looks), surroundings, heights }
 }
 
 /** Frees the graphics memory of a scene that is no longer shown. */
