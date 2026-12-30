@@ -110,6 +110,9 @@ describe('hints', () => {
     const screen = (h: any) => h.geschosse[0].waende.push({ id: 'schirm', von: [3, 0.6], bis: [7, 0.6], staerke: 0.1 })
     expect(found({ ort: [5, 1], tiefe: 0.4 }, 0, screen)).toEqual([])
     expect(found({ ort: [5, 0.43], tiefe: 0.2 }, 0, screen)).toEqual([expect.stringMatching(/Tür „tuer“/)])
+    // Inside another wall that ends in the doorway: only that wall.
+    const across = (h: any) => h.geschosse[0].waende.push({ id: 'steg', von: [4.65, 0.2], bis: [4.65, 4], staerke: 0.4 })
+    expect(found({ ort: [4.65, 0.6], breite: 0.2, tiefe: 0.2 }, 0, across)).toEqual([expect.stringMatching(/Wand „steg“/)])
     // In the doorway itself: the door, not the wall. Higher than the door, it is in the wall as well.
     expect(found({ ort: [4.65, 0.15], breite: 0.5, tiefe: 0.2 })).toEqual([expect.stringMatching(/Tür „tuer“/)])
     expect(found({ ort: [4.65, 0.15], breite: 0.5, tiefe: 0.2, hoehe: 2.4 })).toEqual([expect.stringMatching(/Wand „eg-s“/), expect.stringMatching(/Tür „tuer“/)])

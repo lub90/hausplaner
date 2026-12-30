@@ -212,6 +212,15 @@ describe('materials and furniture', () => {
     for (const [x, y] of [[0, 0.1], [0, 7.9], [10, 0.1], [10, 7.9]] as const) expect(at([x ? 13 : -3, y, 101], [x, y, 101]), `${x} ${y}`).toBe('ff0000')
     expect(at([8, 1, 101], [8, 3, 101])).toBe('00ff00')
   })
+  it('keep the end of a wall at a corner that is not square, also when a thinner wall meets there', () => {
+    const a = { id: 'a', von: [4, 3], bis: [6, 3], staerke: 0.3, material: 'gruen' }
+    const b = { id: 'b', von: [6, 3], bis: [8, 5], staerke: 0.3, material: 'gruen' }
+    for (const more of [[], [{ id: 'c', von: [6, 3], bis: [6, 5], staerke: 0.1, material: 'gruen' }]]) {
+      const { built } = build({ house: (h) => { h.materialien = materialien; h.geschosse[0].waende.push(a, b, ...more) } })
+      const [hit] = new THREE.Raycaster(new THREE.Vector3(9, 101, -2.87), new THREE.Vector3(-1, 0, 0)).intersectObject(built.group, true)
+      expect(hit!.point.x).toBeCloseTo(6.15, 3)
+    }
+  })
   it('lie upright and unmirrored on both sides and at the ends of a wall', () => {
     const { built } = build({ house: (h) => {
       h.materialien = [{ id: 'z', name: 'Z', farbe: '#00ff00', muster: 'fliesen', masse: [1, 1] }]
@@ -295,6 +304,12 @@ describe('materials and furniture', () => {
     const found = triangles((h) => Object.assign(h.dach, { form, firstrichtung, material: 'z', neigung: form === 'flachdach' ? 0 : 30 }))
     trueSize(found)
     // Up the slope, 1 m of the picture climbs half a metre at 30°; along the eaves nothing.
+    // Seen from outside, the picture is not mirrored: it turns the same way as the triangle seen against its normal.
+    for (const [a, b, c] of found as [any, any, any][]) {
+      const normal = b.p.clone().sub(a.p).cross(c.p.clone().sub(a.p))
+      expect(normal.z).toBeGreaterThan(0)
+      expect(b.uv.clone().sub(a.uv).cross(c.uv.clone().sub(a.uv))).toBeGreaterThan(0)
+    }
     if (form !== 'flachdach') for (const t of found) for (const c of t) expect(c.p.z - t[0]!.p.z).toBeCloseTo((c.uv.y - t[0]!.uv.y) / 2, 3)
   })
   it('furniture turns counterclockwise, with its back at +y before', () => {
