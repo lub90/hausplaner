@@ -80,6 +80,8 @@ const storey = z.strictObject({
   name: z.string(),
   hoehe_ok: level,
   deckenstaerke: size,
+  /** Whether it counts as a full storey under building law; left out: unknown. */
+  vollgeschoss: z.boolean().optional(),
   umriss: polygon,
   waende: z.array(wall).default([]),
   oeffnungen: z.array(opening).default([]),
@@ -87,9 +89,11 @@ const storey = z.strictObject({
   treppen: z.array(stair).default([]),
 })
 
+export const ROOF_FORMS = ['satteldach', 'walmdach', 'flachdach'] as const
+
 const roof = z.strictObject({
   id,
-  form: z.enum(['satteldach', 'walmdach', 'flachdach']),
+  form: z.enum(ROOF_FORMS),
   geschoss: id,
   neigung: z.number().min(0).max(75),
   firstrichtung: z.enum(['x', 'y']).default('x'),

@@ -123,6 +123,7 @@ function parts(house: House): Part[] {
         text(labels.name, storey.name),
         metres(labels.level, storey.hoehe_ok),
         metres(labels.slab, storey.deckenstaerke),
+        text(labels.fullStorey, storey.vollgeschoss === undefined ? labels.unmarked : storey.vollgeschoss ? 'ja' : 'nein'),
       ],
       outline: storey.umriss,
     })

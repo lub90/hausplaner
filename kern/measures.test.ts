@@ -125,7 +125,7 @@ describe('distance to the boundary', () => {
 
 describe('setback', () => {
   const rule: Setback = {
-    faktor: 0.4, mindestens: 2.5, schmale_wand: { bis: 5, mindestens: 2 }, giebel_anteil: 0.25, ueberstand_bis: 1.5,
+    faktor: 1, mindestens: 2.5, schmale_wand: { bis: 5, mindestens: 2 }, giebel_anteil: 0.25, ueberstand_bis: 1.5,
     dach: [{ ueber: 70, anteil: 1 }, { ueber: 45, anteil: 0.25 }],
   }
   const eaves = 0.3 + 4 + 0.3 / Math.cos(Math.PI / 6)
@@ -139,9 +139,9 @@ describe('setback', () => {
 
   it('is the free depth minus the needed one, at the side with the smallest reserve', () => {
     // 4 m to the south boundary: the eaves side.
-    expect(reserve(at(0, -16))).toBeCloseTo(4 - Math.max(2.5, 0.4 * eaves))
+    expect(reserve(at(0, -16))).toBeCloseTo(4 - Math.max(2.5, eaves))
     // 4 m to the east boundary: the gable side counts a quarter of the gable.
-    expect(reserve(at(16, 0))).toBeCloseTo(4 - 0.4 * (eaves + rise / 4))
+    expect(reserve(at(16, 0))).toBeCloseTo(4 - (eaves + rise / 4))
   })
   it('never needs less than the minimum, which is smaller for narrow walls', () => {
     const low = { ...rule, faktor: 0.01 }
@@ -157,7 +157,7 @@ describe('setback', () => {
     const steep = (neigung: number) => reserve(at(0, -16, (h) => (h.dach.neigung = neigung)))
     const need = (neigung: number, share: number) => {
       const r = (neigung * Math.PI) / 180
-      return 4 - 0.4 * (0.3 + 4 + 0.3 / Math.cos(r) + share * 4 * Math.tan(r))
+      return 4 - (0.3 + 4 + 0.3 / Math.cos(r) + share * 4 * Math.tan(r))
     }
     expect(steep(45)).toBeCloseTo(need(45, 0))
     expect(steep(46)).toBeCloseTo(need(46, 0.25))
@@ -167,30 +167,31 @@ describe('setback', () => {
   it('takes the mean terrain at both ends of the wall', () => {
     // The east wall runs from y = 0 (99.8 m) to y = 8 (100.12 m).
     const h = 100 + 4 + 0.3 / Math.cos(Math.PI / 6) - (99.8 + 100.12) / 2
-    expect(reserve(at(16, 0, slope))).toBeCloseTo(4 - 0.4 * (h + rise / 4))
+    expect(reserve(at(16, 0, slope))).toBeCloseTo(4 - (h + rise / 4))
   })
   it('measures along the whole wall, straight ahead', () => {
     // The boundary runs aslant: 6 m in front of one end, 4 m in front of the other.
     const w = at(0, -14, (_, p) => (p.grundstueck.grenze = [[-20, -24], [30, -14], [30, 30], [-20, 30]]))
     const y = (x: number) => -24 + (x + 20) / 5
-    expect(reserve(w)).toBeCloseTo(-14 - y(10) - Math.max(2.5, 0.4 * eaves))
+    expect(reserve(w)).toBeCloseTo(-14 - y(10) - Math.max(2.5, eaves))
     // A boundary corner beside the wall does not lie in front of it.
     const beside = at(0, -14, (_, p) => (p.grundstueck.grenze = [[-20, -20], [-0.5, -20], [-0.5, -14.2], [-0.4, -14.2], [-0.4, -20], [30, -20], [30, 30], [-20, 30]]))
-    expect(reserve(beside)).toBeLessThan(0)
+    expect(reserve(beside)).toBeCloseTo(6 - eaves)
   })
   it('counts each storey, also one that sticks out below', () => {
     const w = at(0, -14, (h) => {
       h.geschosse[0].umriss = [[0, -2], [10, -2], [10, 8], [0, 8]]
     })
     // 4 m in front of the lower storey, which ends at the floor above.
-    expect(reserve(w)).toBeCloseTo(Math.min(4 - Math.max(2.5, 0.4 * 3.3), 6 - 0.4 * eaves))
+    expect(reserve(w)).toBeCloseTo(Math.min(4 - Math.max(2.5, 3.3), 6 - eaves))
   })
   it('measures to another line when the rule names one', () => {
     const line: [number, number][] = [[-20, -30], [30, -30], [30, 30], [-20, 30]]
-    expect(measure(at(0, -16), 'abstandsflaeche_reserve', rule, line).value).toBeCloseTo(14 - Math.max(2.5, 0.4 * eaves))
+    expect(measure(at(0, -16), 'abstandsflaeche_reserve', rule, line).value).toBeCloseTo(14 - Math.max(2.5, eaves))
   })
   it('reports the whole need where a wall lies outside', () => {
-    expect(reserve(at(0, -21))).toBeCloseTo(-Math.max(2.5, 0.4 * eaves))
+    // The gable sides reach across the boundary and need the most.
+    expect(reserve(at(0, -21))).toBeCloseTo(-(eaves + rise / 4))
   })
   it('is unclear without a roof, and with a wide overhang', () => {
     expect(measure(at(0, 0, (h) => (h.dach = null)), 'abstandsflaeche_reserve', rule)).toMatchObject({ value: null, reason: /./ })

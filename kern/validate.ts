@@ -11,13 +11,15 @@ z.config(z.locales.de())
 
 const EPS = 0.001
 
+export const duplicates = (ids: string[]) => [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))]
+
 /** Only the place of the mistake: the engine's own message quotes the file's content. */
 function jsonPlace({ message }: Error): string {
   const place = /line (\d+) column (\d+)/.exec(message)
   return place ? texts.jsonAt(place[1]!, place[2]!) : texts.jsonIncomplete
 }
 
-function parse<T>(schema: z.ZodType<T>, text: string, check: (value: T) => string[]): Result<T> {
+export function parse<T>(schema: z.ZodType<T>, text: string, check: (value: T) => string[]): Result<T> {
   if (text.trim() === '') return { ok: false, errors: [texts.emptyFile] }
   let raw: unknown
   try {
@@ -56,7 +58,7 @@ function checkHouse(house: House): string[] {
     ...house.aussen.treppen,
     ...(house.dach ? [house.dach] : []),
   ].map((part) => part.id)
-  for (const id of new Set(ids.filter((id, i) => ids.indexOf(id) !== i))) errors.push(texts.duplicateId(id))
+  for (const id of duplicates(ids)) errors.push(texts.duplicateId(id))
 
   storeys.forEach((storey, i) => {
     const below = storeys[i - 1]

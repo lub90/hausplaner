@@ -153,7 +153,7 @@ describe('reading rule files', () => {
       { ...base, id: 'c', typ: 'auf_linie', linie: 'grundstueck:a.b' },
     )
     expect(result).toMatchObject({ ok: true, value: [{ offene_punkte: [], soll: false }, { typ: 'hinweis' }, { toleranz: 0.01 }] })
-    expect(result.ok && result.value[1]).not.toHaveProperty('notiz')
+    expect(JSON.stringify(result)).not.toContain('intern')
   })
   it.each<[object, RegExp]>([
     [{ typ: 'max', wert: 'quatsch', grenze: 1 }, /^regeln\.0\.wert: /],
@@ -172,7 +172,7 @@ describe('reading rule files', () => {
     [{ typ: 'max', wert: 'grz_haus', grenze: 1, status: 'geraten' }, /^regeln\.0\.status: /],
     [{ typ: 'max', wert: 'grz_haus', grenze: 1, quelle: '' }, /^regeln\.0\.quelle: /],
     [{ typ: 'min', wert: 'abstandsflaeche_reserve', grenze: 0 }, /^regeln\.0\.abstandsflaeche: /],
-    [{ typ: 'max', wert: 'grz_haus', grenze: 1, abstandsflaeche: { faktor: 0.4, mindestens: 2 } }, /^regeln\.0\.abstandsflaeche: /],
+    [{ typ: 'max', wert: 'grz_haus', grenze: 1, abstandsflaeche: { faktor: 0.4, mindestens: 2, giebel_anteil: 0, ueberstand_bis: 1 } }, /^regeln\.0\.abstandsflaeche: /],
   ])('names the field that is wrong in %j', (change, message) => {
     const result = parse({ ...base, ...change })
     expect(result.ok ? [] : result.errors).toEqual(expect.arrayContaining([expect.stringMatching(message)]))
@@ -184,7 +184,7 @@ describe('reading rule files', () => {
     expect(parseRules('').ok).toBe(false)
   })
   it('reads a rule set and picks the kind of area', () => {
-    const set = { format: 1, land: 'xx', name: 'Land', fassung: '2026', gebiete: { a: 'A', b: 'B' }, regeln: [
+    const set: any = { format: 1, land: 'xx', name: 'Land', fassung: '2026', gebiete: { a: 'A', b: 'B' }, regeln: [
       { ...base, typ: 'hinweis', text: 'nur a', gebiete: ['a'] }, { ...base, typ: 'hinweis', text: 'nur b', gebiete: ['b'] }, { ...base, id: 'r2', typ: 'hinweis', text: 'immer' },
     ] }
     const texts = (gebiet: string) => {
