@@ -19,7 +19,7 @@ import { plansPanel } from './plans.ts'
 import { PlanView, viewerIn } from './planview.ts'
 import { rulesPanel } from './rules.ts'
 import { buildScene, disposeScene, toView, type Built } from './scene.ts'
-import { statesPanel, type ViewedState } from './states.ts'
+import { houseOnScreen, statesPanel, type ViewedState } from './states.ts'
 import { texts } from './texts.ts'
 
 const EYES = 1.65
@@ -130,7 +130,7 @@ function show() {
   plan.update()
 }
 
-const currentHouse = () => viewed?.house ?? state?.variants.find((v) => v.id === chosen)?.house ?? null
+const currentHouse = () => houseOnScreen(state?.variants, chosen, viewed)
 
 /** What is on screen; the light need not be calculated again while it stays the same. */
 let drawn = ''
