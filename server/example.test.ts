@@ -43,16 +43,24 @@ it('lets a visitor walk through the example house', async () => {
     return at.feet - house.lage.ok_eg_nn
   }
 
-  expect(walkTo([4.45, 7.65])).toBeCloseTo(0) // hall, through the front door
+  expect(walkTo([3.9, 7.65])).toBeCloseTo(0) // hall, through the front door
   expect(walkTo([2, 7.65])).toBeCloseTo(0) // bathroom
-  expect(walkTo([3.9, 7.65])).toBeCloseTo(0)
-  expect(walkTo([3.9, 5.65])).toBeCloseTo(0)
-  expect(walkTo([9.2, 5.65])).toBeCloseTo(2.9) // up the stairs
-  expect(walkTo([9.85, 3])).toBeCloseTo(2.9) // east room
-  expect(walkTo([9.85, 5.65])).toBeCloseTo(2.9)
-  expect(walkTo([3.9, 5.65])).toBeCloseTo(0) // down again
+  expect(walkTo([3.95, 7.9])).toBeCloseTo(0)
+  const climb: Vec2[] = [[7.1, 7.9], [7.1, 6.85], [4, 6.85]]
+  expect(climb.map(walkTo)).toEqual([expect.closeTo(1.45), expect.closeTo(1.45), expect.closeTo(2.9)])
+  expect(walkTo([2.45, 5.8])).toBeCloseTo(2.9)
+  expect(walkTo([1.95, 1.2])).toBeCloseTo(2.9) // west room, under the dormer, beside the bed
+  expect(walkTo([2.45, 5.8])).toBeCloseTo(2.9)
+  expect(walkTo([4, 6.85])).toBeCloseTo(2.9)
+  const down: Vec2[] = [[7.1, 6.85], [7.1, 7.9], [3.95, 7.9]]
+  expect(down.map(walkTo)).toEqual([expect.closeTo(1.45), expect.closeTo(1.45), expect.closeTo(0)])
+  expect(walkTo([3.92, 5.9])).toBeCloseTo(0)
   expect(walkTo([3.92, 3])).toBeCloseTo(0) // living room
   expect(walkTo([7.2, 1.5])).toBeCloseTo(0)
   expect(walkTo([7.2, -2])).toBeCloseTo(-0.02) // terrace
   expect(walkTo([7, -7.5])).toBeLessThan(-1.5) // garden
+  expect(walkTo([14.2, -1])).toBeLessThan(-0.6)
+  expect(walkTo([14.2, 4])).toBeCloseTo(-0.6) // garage, through the back door
+  expect(walkTo([14.2, 9.5])).toBeCloseTo(-0.3) // carport
+  expect(walkTo([14.2, 13.5])).toBeGreaterThan(-0.4) // out at the other end
 })

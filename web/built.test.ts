@@ -39,7 +39,9 @@ function build({ house, plot, around, single }: Change) {
   if (!p.ok || !h.ok || s?.ok === false) throw new Error(JSON.stringify([p, h, s]).slice(0, 500))
   const world = createWorld(p.value, house === null ? null : h.value)
   const surroundings = s?.ok ? s.value : null
-  const built = buildScene(world, surroundings, new Looks(surroundings, {}, new TextureStore()))
+  const built = buildScene(world, surroundings, {}, new Looks(surroundings, {}, new TextureStore()))
+  // Rays cannot meet the labels at these lines without a camera.
+  built.heights?.removeFromParent()
   built.group.updateMatrixWorld(true)
   return { world, built, soil: soilOf(world, surroundings) }
 }

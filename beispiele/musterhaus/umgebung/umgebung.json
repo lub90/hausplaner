@@ -11,7 +11,11 @@
   ],
   "gebaeude": [
     { "name": "Nachbar West", "farbe": "#e8e0cf", "dach": { "form": "satteldach", "traufe": 4.2, "first_kante": 2, "farbe": "#96503c" } },
-    { "name": "Nachbar Ost", "farbe": "#d9d4cc", "dach": { "form": "satteldach", "traufe": 3.2, "first_kante": 1, "farbe": "#96503c" } }
+    { "name": "Nachbar Ost", "farbe": "#e6e1d8", "dach": { "form": "satteldach", "traufe": 3.2, "first_kante": 1, "farbe": "#96503c" },
+      "modell": "umgebung/gebaeude/nachbar-ost.json", "sockel": { "farbe": "#b3aea4" }, "gauben": { "farbe": "#f2f0ea" }, "tueren": "#5f4632" }
+  ],
+  "stufen": [
+    { "id": "garten-ost", "farbe": "#a39d92" }
   ],
   "baeume": [
     { "id": "apfelbaum", "ort": [4, 4], "hoehe": 5, "breite": 4.5, "art": "laub" },

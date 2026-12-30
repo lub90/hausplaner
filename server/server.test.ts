@@ -703,6 +703,92 @@ describe('surroundings', () => {
   })
 })
 
+describe('models of neighbours', () => {
+  const MODEL = 'nachbar.json'
+  const placed = (change: object = {}) => ({ ...testHouse(), name: 'Modell', lage: { bezugspunkt: [20, 0], drehung: 0, ok_eg_nn: 101 }, ...change })
+  const buildings = (...paths: string[]) => ({ format: 1, gebaeude: paths.map((modell) => ({ name: 'Nachbar', modell })) })
+  beforeEach(() => {
+    const plot = testPlot()
+    plot.nachbargebaeude![0]!.grundriss = [[20, 0], [30, 0], [30, 8], [20, 8]]
+    write('grundstueck.json', plot)
+    write('projekt.json', project({ umgebung: 'umgebung.json' }))
+    write('umgebung.json', buildings(MODEL))
+    write(MODEL, placed())
+  })
+
+  it('come with the state by name, without their path', async () => {
+    const { state } = await load()
+    expect(state.problems).toEqual([])
+    expect(state.models.Nachbar!.name).toBe('Modell')
+    expect(JSON.stringify(state)).not.toContain(MODEL)
+  })
+  it('do not bring their rooms along', async () => {
+    const house = placed()
+    Object.assign(house.geschosse[0]!, { raeume: [{ id: 'r', name: 'Schlafzimmer', umriss: [[1, 1], [2, 1], [2, 2]], bodenaufbau: 'b' }] })
+    write(MODEL, { ...house, bodenaufbauten: [{ id: 'b', name: 'Parkett', schichten: [{ material: 'Eiche', dicke: 0.02 }] }] })
+    const { state } = await load()
+    expect(state.problems).toEqual([])
+    expect(state.models.Nachbar).toBeDefined()
+    expect(JSON.stringify(state)).not.toMatch(/Schlafzimmer|Parkett|Eiche/)
+  })
+  it.each<[string, () => void, string, RegExp]>([
+    ['has too many parts', () => {
+      const house = placed()
+      house.aussen = { terrassen: Array.from({ length: 1000 }, (_, i) => ({ id: `t${i}`, name: 'T', umriss: house.geschosse[0]!.umriss, hoehe_ok: 0 })), treppen: [], nebengebaeude: [] }
+      write(MODEL, house)
+    }, MODEL, /1000/],
+    ['is missing', () => rmSync(join(root, MODEL)), MODEL, /fehlt/],
+    ['is no house', () => write(MODEL, { ...placed(), geschosse: [] }), MODEL, /geschosse/],
+    ['lies outside the project', () => {
+      writeFileSync(join(base, 'fremd.json'), JSON.stringify(placed()))
+      write('umgebung.json', buildings('../fremd.json'))
+    }, '../fremd.json', /hinaus/],
+  ])('are reported and left out when the file %s', async (_, change, file, message) => {
+    change()
+    const { state } = await load()
+    expect(state.problems).toEqual([{ file, messages: [expect.stringMatching(message)], kept: false }])
+    expect(state.models).toEqual({})
+    expect(state.surroundings).not.toBeNull()
+  })
+  it('keep the last valid state', async () => {
+    const store = await load()
+    write(MODEL, '{')
+    await store.reload()
+    expect(store.state.models.Nachbar!.name).toBe('Modell')
+    expect(store.state.problems).toMatchObject([{ file: MODEL, kept: true }])
+    write(MODEL, placed({ name: 'Neu' }))
+    await store.reload()
+    expect(store.state.models.Nachbar!.name).toBe('Neu')
+    expect(store.state.problems).toEqual([])
+  })
+  it('can share one file', async () => {
+    const plot = testPlot()
+    const grundriss: [number, number][] = [[20, 0], [30, 0], [30, 8], [20, 8]]
+    plot.nachbargebaeude = ['A', 'B'].map((name) => ({ name, grundriss, hoehe_m: null }))
+    write('grundstueck.json', plot)
+    write('umgebung.json', { format: 1, gebaeude: ['A', 'B'].map((name) => ({ name, modell: MODEL })) })
+    const { state } = await load()
+    expect(state.problems).toEqual([])
+    expect(Object.keys(state.models)).toEqual(['A', 'B'])
+  })
+  it('disappear when no longer named', async () => {
+    const store = await load()
+    write('umgebung.json', { format: 1 })
+    await store.reload()
+    expect(store.state.models).toEqual({})
+    write(MODEL, '{')
+    write('umgebung.json', buildings(MODEL))
+    await store.reload()
+    expect(store.state.models).toEqual({})
+  })
+  it('are shown but reported when they stand beside their footprint', async () => {
+    write(MODEL, placed({ lage: { bezugspunkt: [50, 0], drehung: 0, ok_eg_nn: 101 } }))
+    const { state } = await load()
+    expect(state.models.Nachbar).toBeDefined()
+    expect(state.problems).toEqual([{ file: 'umgebung.json', messages: [expect.stringMatching(/„Nachbar“.*Grundriss/)], kept: false }])
+  })
+})
+
 describe('arguments', () => {
   it('takes folder and port', () => {
     expect(readArgs(['--projekt', root, '--port', '5000'])).toEqual({ project: root, port: 5000 })

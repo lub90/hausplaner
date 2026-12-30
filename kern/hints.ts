@@ -1,6 +1,8 @@
 import { areaInside, areaOutside, areaWithout, splitBy } from './area.ts'
 import { furnitureOutline, passageZone } from './furniture.ts'
-import { houseToWorld, isPassage, stairRuns, stairsFromBelow, storeyAbove, wallHeight, wallOutlines, wallShapes } from './house.ts'
+import {
+  flights, houseToWorld, isPassage, openableWalls, platforms, stairRuns, stairsFromBelow, stairwell, storeyAbove, wallHeight, wallOutlines, wallShapes,
+} from './house.ts'
 import { along, contains, distance, strip, type Vec2 } from './plane.ts'
 import type { House, Storey, Wall } from './schema.ts'
 import { texts } from './texts.ts'
@@ -13,6 +15,7 @@ const TOLERANCE = 0.02
 /** Free depth wanted before and behind a stair. */
 const LANDING = 0.8
 const GROUND_GAP = 0.25
+const SOIL = 0.05
 const DOOR_STEP = 0.6
 /** Free depth wanted before and behind a door. */
 const DOOR_DEPTH = 0.6
@@ -61,25 +64,31 @@ function stairHints(house: House): string[] {
   return house.geschosse.flatMap((storey) =>
     storey.treppen.flatMap((stair) => {
       const upper = house.geschosse.find((g) => g.id === stair.nach)!
-      const area = strip(stair.von, stair.bis, stair.breite - 2 * TOLERANCE)
+      const parts = flights(stair)
+      const areas = [...parts.map((f) => strip(f.von, f.bis, stair.breite - 2 * TOLERANCE)), ...stair.podeste.map((p) => p.umriss)]
       const crossing = [storey, upper].flatMap((level) =>
         level.waende
-          .filter((wall) => samples(wall.von, wall.bis).some((p) => contains(area, p) && inWall(level, wall, p)))
+          .filter((wall) => samples(wall.von, wall.bis).some((p) => areas.some((area) => contains(area, p)) && inWall(level, wall, p, TOLERANCE)))
           .map((wall) => texts.wallInStair(wall.id, stair.id)),
       )
       if (crossing.length) return crossing
 
-      const length = distance(stair.von, stair.bis)
+      const [first, last] = [parts[0]!, parts.at(-1)!]
+      const [a, b] = [first, last].map((f) => Math.atan2(f.bis[1] - f.von[1], f.bis[0] - f.von[0])) as [number, number]
+      // Same limit as for the hole in the slab.
+      const slanted = Math.max(Math.abs(Math.cos(a - b)), Math.abs(Math.sin(a - b))) < 0.999
       const free = (level: Storey, from: Vec2, to: Vec2) => {
+        const length = distance(from, to)
         for (let d = 1e-6; d < LANDING; d += 0.01) {
           const p = along(from, to, 1 + d / length)
           if (level.waende.some((wall) => inWall(level, wall, p))) return d
         }
         return LANDING
       }
-      const below = free(storey, stair.bis, stair.von)
-      const above = free(upper, stair.von, stair.bis)
+      const below = free(storey, first.bis, first.von)
+      const above = free(upper, last.von, last.bis)
       return [
+        ...(slanted ? [texts.slantedStair(stair.id)] : []),
         ...(below < LANDING - 0.01 ? [texts.tightStair(stair.id, 'unten', below)] : []),
         ...(above < LANDING - 0.01 ? [texts.tightStair(stair.id, 'oben', above)] : []),
       ]
@@ -99,11 +108,12 @@ function roomHints(house: House): string[] {
   )
 }
 
-function doorHints(world: World, house: House): string[] {
-  return house.geschosse.flatMap((storey) =>
-    storey.oeffnungen.filter(isPassage).flatMap((door) => {
-      const wall = storey.waende.find((w) => w.id === door.wand)!
-      const length = distance(wall.von, wall.bis)
+/** Outer doors far above or below the ground, windows in the soil. */
+function openingHints(world: World, house: House): string[] {
+  return house.geschosse.flatMap((storey) => {
+    const walls = openableWalls(house, storey)
+    return storey.oeffnungen.flatMap((door) => {
+      const { wall, length } = walls.find((w) => w.wall.id === door.wand)!
       const middle = along(wall.von, wall.bis, (door.abstand + door.breite / 2) / length)
       const reach = wall.staerke / 2 + 0.4
       const normal: Vec2 = [((wall.bis[1] - wall.von[1]) / length) * reach, ((wall.von[0] - wall.bis[0]) / length) * reach]
@@ -113,21 +123,28 @@ function doorHints(world: World, house: House): string[] {
       if (!outside) return []
       const floor = house.lage.ok_eg_nn + storey.hoehe_ok
       const [x, y] = houseToWorld(house.lage, outside)
+      if (!isPassage(door)) {
+        // A terrace replaces the ground, also where it lies deeper.
+        const paved = platforms(house).filter((t) => contains(t.umriss, outside)).map((t) => house.lage.ok_eg_nn + t.hoehe_ok)
+        const depth = (paved.length ? Math.max(...paved) : world.terrain([x, y])) - floor - door.bruestung
+        return depth > SOIL ? [texts.windowInSoil(door.id, depth)] : []
+      }
       const difference = world.settle({ x, y, feet: floor }).feet - floor
       return Math.abs(difference) > DOOR_STEP ? [texts.doorStep(door.id, difference)] : []
-    }),
-  )
+    })
+  })
 }
 
 function furnitureHints(house: House): string[] {
   return house.geschosse.flatMap((storey) => {
     if (!storey.moebel.length) return []
     const walls = wallOutlines(house, storey)
+    const openable = openableWalls(house, storey).map((w) => w.wall)
     const doors = storey.oeffnungen.filter(isPassage).map((o) => {
-      const wall = storey.waende.find((w) => w.id === o.wand)!
+      const wall = openable.find((w) => w.id === o.wand)!
       const zone = (depth: number) => passageZone(wall, o.abstand, o.abstand + o.breite, depth)
       // What another wall hides from the door is not in its way.
-      const free = splitBy(zone(DOOR_DEPTH), [], walls.filter((w) => w.wall !== wall).map((w) => w.outline))
+      const free = splitBy(zone(DOOR_DEPTH), [], walls.filter((w) => w.wall.id !== wall.id).map((w) => w.outline))
         .filter((p) => p.layer === 0 && areaInside([p.outline], zone(0)) > SMALL)
       return { o, wall, free: free.map((p) => p.outline) }
     })
@@ -140,15 +157,15 @@ function furnitureHints(house: House): string[] {
       return [
         ...walls
           .filter(({ wall, outline: solid }) => {
-            const gaps = under.filter((d) => d.wall === wall).map(({ o }) => passageZone(wall, o.abstand, o.abstand + o.breite, TOLERANCE))
-            return areaWithout([solid], gaps, inner) > SMALL
+            const gaps = under.filter((d) => d.wall.id === wall.id).map(({ o }) => passageZone(wall, o.abstand, o.abstand + o.breite, TOLERANCE))
+            return areaWithout([solid], gaps, [inner]) > SMALL
           })
           .map(({ wall }) => texts.furnitureInWall(f.id, wall.id)),
         ...doors
           .filter(({ o, free }) => top > FLAT && f.unterkante < o.hoehe && areaInside(free, inner) > SMALL)
           .map(({ o }) => texts.furnitureAtDoor(f.id, o.id, DOOR_DEPTH)),
         ...stairsFromBelow(house, storey)
-          .filter(({ stair }) => f.unterkante < BODY && areaInside([inner], strip(stair.von, stair.bis, stair.breite)) > SMALL)
+          .filter(({ stair }) => f.unterkante < BODY && areaInside([inner], stairwell(stair)) > SMALL)
           .map(({ stair }) => texts.furnitureOverStair(f.id, stair.id)),
         ...(areaOutside([inner], storey.umriss) > SMALL ? [texts.furnitureOutside(f.id)] : []),
         ...(roofed && top > free + TOLERANCE ? [texts.furnitureTooHigh(f.id, free)] : []),
@@ -178,7 +195,7 @@ export function hints(world: World): string[] {
     ...outlineHints(house),
     ...stairHints(house),
     ...roomHints(house),
-    ...doorHints(world, house),
+    ...openingHints(world, house),
     ...furnitureHints(house),
     ...stairFeet(world)
       .filter((s) => Math.abs(s.bottom - s.ground) > GROUND_GAP && !onTerrace(s.id))

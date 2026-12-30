@@ -7,8 +7,9 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { byId, MAX_NOTE, noteHints, parsePoint, parseTalk, type Point, type Talk } from '../kern/notes.ts'
 import { parseRules, parseRuleSet, reference, references, ruleHints, type LoadedRule, type Rule, type RuleSet } from '../kern/rules.ts'
 import type { House, Place, Plot, Project, Surroundings } from '../kern/schema.ts'
-import { misfits, missingTextures } from '../kern/surroundings.ts'
-import { parseHouse, parsePlot, parseProject, parseSurroundings, type Result } from '../kern/validate.ts'
+import { misfits, misplaced, missingTextures } from '../kern/surroundings.ts'
+import { texts as checkTexts } from '../kern/texts.ts'
+import { parseHouse, parseModel, parsePlot, parseProject, parseSurroundings, type Result } from '../kern/validate.ts'
 import { readImage, type ImageFile } from './images.ts'
 import { texts } from './texts.ts'
 
@@ -57,6 +58,8 @@ export interface AppState {
   plot: Plot | null
   /** Without the paths of the images. */
   surroundings: Surroundings | null
+  /** Detailed neighbours by their name. */
+  models: Record<string, House>
   /** Address of every image that can be shown, by its id. */
   images: Record<string, string>
   /** `current` is false while an earlier valid house stands in for a file that is invalid now. */
@@ -141,6 +144,7 @@ const imagesOf = (surroundings: Surroundings) => [...surroundings.texturen, ...(
 
 const withoutPaths = (surroundings: Surroundings): Surroundings => ({
   ...surroundings,
+  gebaeude: surroundings.gebaeude.map((b) => ({ ...b, modell: undefined })),
   texturen: surroundings.texturen.map((t) => ({ ...t, bild: '' })),
   himmel: surroundings.himmel && {
     ...surroundings.himmel,
@@ -158,6 +162,8 @@ export class ProjectStore {
   #plot: Plot | null = null
   #surroundings: Surroundings | null = null
   #houses = new Map<string, House | null>()
+  /** By path. */
+  #models = new Map<string, House | null>()
   /** The plot file with everything in it: rules name drawings there. */
   #rawPlot: unknown = null
   #points = new Map<string, Kept<Point>>()
@@ -169,6 +175,7 @@ export class ProjectStore {
     name: null,
     plot: null,
     surroundings: null,
+    models: {},
     images: {},
     variants: [],
     activeVariant: null,
@@ -296,9 +303,20 @@ export class ProjectStore {
     const { rules, ruleSet, knownRuleSets } = await this.#allRules(project, problems)
 
     const images: [string, string][] = []
+    const models: [string, House][] = []
     const surroundings = this.#surroundings
+    const paths = new Set(surroundings?.gebaeude.flatMap((b) => b.modell ?? []))
+    for (const path of [...this.#models.keys()]) if (!paths.has(path)) this.#models.delete(path)
+    for (const path of paths) this.#models.set(path, await read(path, parseModel, this.#models.get(path) ?? null))
     if (surroundings) {
       const messages = this.#plot ? misfits(surroundings, this.#plot) : []
+      for (const { name, modell } of surroundings.gebaeude) {
+        const model = modell === undefined ? null : this.#models.get(modell)
+        if (!model) continue
+        models.push([name, model])
+        const footprint = this.#plot?.nachbargebaeude.find((b) => b.name === name)?.grundriss
+        if (footprint && misplaced(model, footprint)) messages.push(checkTexts.misplacedModel(name))
+      }
       let pixels = 0
       for (const { id, bild } of imagesOf(surroundings)) {
         try {
@@ -327,6 +345,7 @@ export class ProjectStore {
       name: project?.name ?? null,
       plot: this.#plot,
       surroundings: surroundings && withoutPaths(surroundings),
+      models: Object.fromEntries(models),
       images: Object.fromEntries(images),
       variants,
       activeVariant: variants.some((v) => v.id === wanted) ? wanted! : (variants[0]?.id ?? null),

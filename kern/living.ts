@@ -1,6 +1,6 @@
 import { areaInside, areaOutside, areaWithout, unionArea } from './area.ts'
-import { stairwells, storeyAbove, wallStrips } from './house.ts'
-import { bounds, signedArea, strip, type Vec2 } from './plane.ts'
+import { flights, stairAreas, stairwells, storeyAbove, wallStrips } from './house.ts'
+import { bounds, signedArea, type Vec2 } from './plane.ts'
 import { roofZone } from './roof.ts'
 import type { House, Storey, Terrace } from './schema.ts'
 import { format, texts } from './texts.ts'
@@ -50,8 +50,8 @@ export interface HouseAreas {
 
 const sum = (values: (number | null)[]) => values.reduce((all, v) => (all === null || v === null ? null : all + v), 0 as number | null)
 
-/** Where the clear height is at least `height`: everywhere, nowhere or inside an outline; null when unknown. */
-function zone(house: House, storey: Storey, height: number): 'all' | 'none' | Vec2[] | null {
+/** Where the clear height is at least `height`: everywhere, nowhere or inside outlines; null when unknown. */
+function zone(house: House, storey: Storey, height: number): 'all' | 'none' | Vec2[][] | null {
   const above = storeyAbove(house, storey)
   if (above) return above.hoehe_ok - above.deckenstaerke - storey.hoehe_ok >= height - 1e-9 ? 'all' : 'none'
   return roofZone(house, storey.hoehe_ok + height)
@@ -67,14 +67,14 @@ function near(first: Vec2[], outlines: Vec2[][]): Vec2[][] {
 }
 
 function storeyAreas(house: House, storey: Storey): StoreyAreas {
-  const stairs = storey.treppen.filter((t) => t.steigungen > 3).map((t) => strip(t.von, t.bis, t.breite))
+  const stairs = storey.treppen.filter((t) => flights(t).reduce((all, f) => all + f.steigungen, 0) > 3).flatMap(stairAreas)
   const cuts = [...wallStrips(house, storey), ...stairs, ...stairwells(house, storey)]
   const [high, half] = [zone(house, storey, HIGH), zone(house, storey, HALF)]
   const ceiling = storeyAbove(house, storey)?.umriss
 
   const rooms = storey.raeume.map((room): RoomArea => {
     const own = near(room.umriss, cuts)
-    const within = (where: 'all' | 'none' | Vec2[]) => (where === 'none' ? 0 : areaWithout([room.umriss], own, where === 'all' ? undefined : where))
+    const within = (where: 'all' | 'none' | Vec2[][]) => (where === 'none' ? 0 : areaWithout([room.umriss], own, where === 'all' ? undefined : where))
     const share = SHARES[room.wohnflaeche]
     const base = { id: room.id, name: room.name, floor: within('all'), share }
     if (share === 0) return { ...base, living: 0, reason: null }

@@ -62,6 +62,18 @@ export const plotSchema = z.object({
       }),
     )
     .default([]),
+  /** Places where the ground is not as surveyed: excavations, terraced ground, retaining walls. */
+  gelaende_stufen: z
+    .array(
+      z.object({
+        id,
+        umriss: z.array(point3).min(3).max(50),
+        /** Width of the slope around it; 0 is a vertical edge. */
+        boeschung: z.number().min(0).max(50).default(0),
+      }),
+    )
+    .max(20)
+    .default([]),
 })
 
 const wall = z.strictObject({
@@ -84,6 +96,9 @@ const opening = z.strictObject({
   breite: size,
   hoehe: size,
   bruestung: level.min(0).default(0),
+  /** Bars outside, as in front of a floor-length window. */
+  gelaender: z.boolean().default(false),
+  fluegel: z.int().min(1).max(10).default(1),
 })
 
 const room = z.strictObject({
@@ -104,6 +119,39 @@ const stair = z.strictObject({
   breite: size,
   steigungen: steps,
   nach: id,
+})
+
+const storeyStair = stair.extend({
+  /** Each landing with the flight that leads on from it. */
+  podeste: z.array(z.strictObject({ umriss: polygon, von: point2, bis: point2, steigungen: z.int().min(1).max(100) })).max(10).default([]),
+})
+
+/** Flat-roofed dormer in the slope of a gable roof. */
+const dormer = z.strictObject({
+  id,
+  /** Eaves at the small or the large coordinate. */
+  seite: z.enum(['klein', 'gross']),
+  abstand: place.min(0),
+  breite: size,
+  zurueck: z.number().min(0).max(50).default(0),
+  hoehe: size,
+  wandstaerke: z.number().min(0.05).max(1).default(0.2),
+  bis_boden: z.boolean().default(false),
+})
+
+/** Lies on one slope of a gable roof. */
+const rooftop = z.strictObject({
+  id,
+  art: z.enum(['solar', 'dachfenster', 'schornstein']),
+  seite: z.enum(['klein', 'gross']),
+  abstand: place.min(0),
+  breite: size,
+  /** Lower edge behind the outer face of the wall, measured level; negative on the overhang. */
+  zurueck: z.number().min(-10).max(50),
+  /** Along the slope; level for chimneys. */
+  laenge: size,
+  /** Of a chimney above the highest point of the roof around it. */
+  hoehe: size.default(0.8),
 })
 
 export const FURNITURE = ['block', 'tisch', 'stuhl', 'sofa', 'bett', 'regal'] as const
@@ -150,9 +198,11 @@ const storey = z.strictObject({
   waende: z.array(wall).max(200).default([]),
   oeffnungen: z.array(opening).default([]),
   raeume: z.array(room).max(200).default([]),
-  treppen: z.array(stair).default([]),
+  treppen: z.array(storeyStair).default([]),
   moebel: z.array(furniture).max(500).default([]),
 })
+
+const overhang = z.number().min(0).max(10)
 
 export const ROOF_FORMS = ['satteldach', 'walmdach', 'flachdach'] as const
 
@@ -163,11 +213,27 @@ const roof = z.strictObject({
   neigung: z.number().min(0).max(75),
   firstrichtung: z.enum(['x', 'y']).default('x'),
   kniestock: level.min(0),
-  ueberstand: z.number().min(0).max(10),
+  ueberstand: overhang,
+  /** Only for gable roofs, for both ends or first the one at the small coordinate; without it the overhang is the same all around. */
+  ueberstand_giebel: z.union([overhang.transform((o): [number, number] => [o, o]), z.tuple([overhang, overhang])]).optional(),
   dicke: size,
   deckung: z.string().optional(),
   /** Only for the picture; rules read `deckung`. */
   material: id.optional(),
+  gauben: z.array(dormer).max(20).default([]),
+  aufbauten: z.array(rooftop).max(50).default([]),
+})
+
+const outbuilding = z.strictObject({
+  id,
+  name: z.string(),
+  umriss: z.array(point2).min(3).max(50),
+  hoehe_ok: level,
+  hoehe: size,
+  dachstaerke: size.default(0.2),
+  waende: z.array(wall).max(200).default([]),
+  oeffnungen: z.array(opening).default([]),
+  stuetzen: z.array(z.strictObject({ id, ort: point2, breite: z.number().min(0.02).max(2).default(0.12) })).max(100).default([]),
 })
 
 export const houseSchema = z.strictObject({
@@ -206,8 +272,10 @@ export const houseSchema = z.strictObject({
           }),
         )
         .default([]),
+      /** Garages, carports, sheds: one level with a flat roof. */
+      nebengebaeude: z.array(outbuilding).max(20).default([]),
     })
-    .default({ terrassen: [], treppen: [] }),
+    .default({ terrassen: [], treppen: [], nebengebaeude: [] }),
 })
 
 const look = { textur: id.optional(), farbe: colour.optional() }
@@ -254,10 +322,19 @@ export const surroundingsSchema = noted({
           ueberstand: z.number().min(0).max(3).default(0.4),
           ...look,
         }).optional(),
+        /** File in the format of haus.json, drawn instead of the simple shape. */
+        modell: z.string().min(1).optional(),
+        /** Walls of the model below its ground floor. */
+        sockel: noted(look).optional(),
+        gauben: noted(look).optional(),
+        rahmen: colour.optional(),
+        tueren: colour.optional(),
       }),
     )
     .max(200)
     .default([]),
+  /** Look of the vertical edges in the ground, by the id of the step in grundstueck.json. */
+  stufen: z.array(noted({ id, ...look })).max(20).default([]),
   baeume: z
     .array(
       noted({
@@ -303,5 +380,8 @@ export type Opening = Storey['oeffnungen'][number]
 export type Stair = Storey['treppen'][number]
 export type Terrace = House['aussen']['terrassen'][number]
 export type Roof = NonNullable<House['dach']>
+export type Outbuilding = House['aussen']['nebengebaeude'][number]
+/** Anything with walls on one floor. */
+export type Level = Storey | Outbuilding
 export type Furniture = Storey['moebel'][number]
 export type Material = House['materialien'][number]
