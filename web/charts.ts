@@ -59,6 +59,8 @@ export interface Soil {
 const OFF = 0.002
 const INSET = 0.01
 const MAP_WIDTH = 1024
+/** How far the ground reaches down at its edge. */
+const DEEP = 100
 
 const array = (v: THREE.Vector3): Vec3 => [v.x, v.y, v.z]
 
@@ -117,7 +119,7 @@ export function chartsOf(group: THREE.Object3D, size: number, soil?: Soil): Char
       const { r, g, b } = material.color
       const index = charts.push({
         origin: array(first.clone().addScaledVector(u, minA).addScaledVector(v, minB)), u: array(u), v: array(v), normal: array(normal), width, height,
-        columns: Math.max(2, Math.ceil(width / texel) + 1), rows: Math.max(2, Math.ceil(height / texel) + 1), first: 0, x: 0, y: 0, albedo: [r, g, b],
+        columns: Math.max(2, Math.ceil(width / texel - 1e-3) + 1), rows: Math.max(2, Math.ceil(height / texel - 1e-3) + 1), first: 0, x: 0, y: 0, albedo: [r, g, b],
       }) - 1
       members.push(flat.flatMap((p) => [p.a - minA, p.b - minB]))
       for (const { i, a, b: across } of flat) {
@@ -231,6 +233,16 @@ function groundChart({ minX, minY, step, columns, rows, height, albedo }: Soil) 
       const [a, b, c, d] = [at(column, row), at(column + 1, row), at(column + 1, row + 1), at(column, row + 1)]
       triangles.push(...a, ...b, ...c, ...a, ...c, ...d)
     }
+  }
+  // Sides that reach far down: from a cellar no light may come in under the edge of the ground.
+  const rim = [
+    ...Array.from({ length: columns - 1 }, (_, i) => [i, 0]), ...Array.from({ length: rows - 1 }, (_, i) => [columns - 1, i]),
+    ...Array.from({ length: columns - 1 }, (_, i) => [columns - 1 - i, rows - 1]), ...Array.from({ length: rows }, (_, i) => [0, rows - 1 - i]),
+  ].map(([column, row]) => at(column!, row!))
+  for (let i = 1; i < rim.length; i++) {
+    const [p, q] = [rim[i - 1]!, rim[i]!]
+    const [low, next]: Vec3[] = [[p[0], p[1] - DEEP, p[2]], [q[0], q[1] - DEEP, q[2]]]
+    triangles.push(...low!, ...next!, ...q, ...low!, ...q, ...p)
   }
   const clamp = (v: number, n: number) => Math.min(n - 1, Math.max(0, v))
   const normal = (column: number, row: number): Vec3 => {

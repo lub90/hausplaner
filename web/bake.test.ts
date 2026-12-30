@@ -78,10 +78,15 @@ describe('light', () => {
     for (const c of inner) for (let i = c.first * 3; i < (c.first + c.columns * c.rows) * 3; i++) expect(map.source[i]).toBe(0)
   })
   it('that comes through an opening agrees with the known form factor', () => {
-    const { at } = bake(chartsOf(group(...room()), 0.5), outside())
+    // 8 steps of 0.55 m: the point in the middle lies exactly at 2, 2. Without smoothing.
+    const charts = chartsOf(group(...room()), 0.55)
+    const floor = charts.charts.find((c) => c.normal[1] > 0.9 && Math.abs(c.origin[1]) < 1e-6)!
+    const middle = floor.first + 4 * floor.columns + 4
+    expect([...charts.points.slice(middle * 3, middle * 3 + 3)]).toEqual([2, 0.002, 2].map((v) => expect.closeTo(v, 5)))
+    const [light] = new Bake(charts, outside()).gather(new Float32Array(charts.texels * 3), new Uint8Array(charts.texels), middle, middle + 1, 50_000, 0)
     // From the middle of the floor the wall's outer edge, 2.2 m away, limits the view at the top and the sides. The inner edge
     // of the sill, 1 m high and 2 m away, hides everything below 1.1 m there.
-    expect(at([2, 0, 2], UP) / Math.PI).toBeCloseTo(2 * (factor(2.2, 1, 2) - factor(2.2, 1, 1.1)), 3)
+    expect(light! / Math.PI).toBeCloseTo(2 * (factor(2.2, 1, 2) - factor(2.2, 1, 1.1)), 3)
   })
   it('passes glass at 80 %', () => {
     const open = bake(chartsOf(group(...room()), 0.5), outside(), [512]).at([2, 0, 2], UP)
