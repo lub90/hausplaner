@@ -77,6 +77,19 @@ describe('light', () => {
     expect(inner.length).toBeGreaterThanOrEqual(6)
     for (const c of inner) for (let i = c.first * 3; i < (c.first + c.columns * c.rows) * 3; i++) expect(map.source[i]).toBe(0)
   })
+  it('comes from the side where the sky is bright', () => {
+    // Bright in the north only; the model's north is -z.
+    const { at } = bake(chartsOf(group(box([0, 0, 0], [2, 2, 2])), 1), outside({}, { luminance: ([, north]) => (north > 0 ? 1 : 0) }))
+    expect(at([1, 1, 0], [0, 0, -1])).toBeCloseTo(Math.PI / 2, 1)
+    expect(at([1, 1, 2], [0, 0, 1])).toBe(0)
+    expect(at([1, 2, 1], UP)).toBeCloseTo(Math.PI / 2, 1)
+  })
+  it('comes from the ground beyond as well, with its share of the sun', () => {
+    // Level ground gets π from the sky and 10 from the sun at 30°, and reflects half; a wall sees it with half of its hemisphere.
+    const sun = { direction: [0, Math.cos(Math.PI / 6), 0.5] as [number, number, number], illuminance: 20 }
+    const { at } = bake(chartsOf(group(box([0, 0, 0], [2, 2, 2])), 1), outside({ ground: 0.5 }, { luminance: () => 0, sun }))
+    expect(at([1, 1, 2], [0, 0, 1])).toBeCloseTo((0.5 * (Math.PI + 10)) / 2, 1)
+  })
   it('that comes through an opening agrees with the known form factor', () => {
     // 8 steps of 0.55 m: the point in the middle lies exactly at 2, 2. Without smoothing.
     const charts = chartsOf(group(...room()), 0.55)

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { testHouse, testPlot } from '../kern/testhouse.ts'
 import { parseHouse, parsePlot } from '../kern/validate.ts'
 import { createWorld } from '../kern/walk.ts'
@@ -46,4 +46,24 @@ describe('daylight in the built house', () => {
     // The attic has no window of its own; the first light only reaches it straight from below, if at all.
     expect(Math.max(...attic!)).toBeLessThan(0.1)
   })
+})
+
+it('keeps neighbours of unknown height and marks out of the light, but not known ones', () => {
+  const context = { measureText: () => ({ width: 100 }), fillRect() {}, fillText() {} }
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) })
+  const upright = (height: number | null) => {
+    const plot: any = testPlot()
+    plot.nachbargebaeude[0].hoehe_m = height
+    const p = parsePlot(JSON.stringify(plot))
+    if (!p.ok) throw new Error('test data')
+    const { group } = buildScene(createWorld(p.value, null))
+    group.updateMatrixWorld(true)
+    return chartsOf(group, 0.5).charts.length
+  }
+  try {
+    // Four sides, top and bottom.
+    expect([upright(6), upright(null)]).toEqual([6, 0])
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

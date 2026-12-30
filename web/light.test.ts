@@ -30,6 +30,11 @@ describe('notes', () => {
     expect(lightNotes(null, noon, world(6))).toEqual([expect.stringContaining('standort')])
     expect(lightNotes(place, noon, world(null))).toEqual([expect.stringContaining('ohne Schatten: Nachbar')])
   })
+  it('leave a low sun in peace', () => {
+    const early = { ...noon, time: '06:00' }
+    expect(positionFor(place, early)!.altitude).toBeLessThan(10)
+    expect(lightNotes(place, early, world(6))).toEqual([])
+  })
   it('tell at night why it is dark', () => {
     expect(lightNotes(place, { ...noon, time: '01:00' }, world(6))).toEqual([expect.stringContaining('unter dem Horizont')])
   })
