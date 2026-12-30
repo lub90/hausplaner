@@ -151,6 +151,7 @@ export const texts = {
   titleMissing: 'Bitte einen Titel eintragen.',
   contactMissing: 'Bitte eintragen, mit wem der Punkt zu klären ist.',
   placeMissing: 'Diese Stelle gibt es in der gezeigten Variante nicht, oder sie ist nicht erreichbar.',
+  variantUnknown: (id: string) => `Die Variante „${id}“ gibt es nicht.`,
   goThere: 'Hingehen',
   edit: 'Bearbeiten',
   cancel: 'Abbrechen',

@@ -169,6 +169,15 @@ export const texts = {
     noPlot: 'Ohne Grundstück ist das Gelände am Haus unbekannt.',
     groundNotMeasured: 'Eine Hausecke liegt außerhalb der Höhenpunkte des Geländes.',
   },
+  viewpoint: {
+    unknown: (key: string, known: string[]) => `Ansicht: „${key}“ ist nicht bekannt. Möglich sind ${known.join(', ')}.`,
+    twice: (key: string) => `Ansicht: „${key}“ steht mehrfach da.`,
+    tooLong: (key: string) => `Ansicht: Der Wert von „${key}“ ist zu lang.`,
+    range: (key: string, from: number, to: number) => `Ansicht: „${key}“ braucht eine Zahl von ${from} bis ${to}.`,
+    place: 'Ansicht: Es fehlt genau ein Ort: aussen, bauteil, punkt oder geschoss mit punkt.',
+    side: (sides: string[]) => `Ansicht: „aussen“ ist eines von ${sides.join(', ')}.`,
+    point: 'Ansicht: „punkt“ braucht zwei Zahlen in Metern, zum Beispiel punkt=3.5,2.',
+  },
   floors: {
     noFloor: 'Für den Raum ist kein Bodenaufbau angegeben.',
     tooThick: 'Der Bodenaufbau ist dicker als der ganze Boden (deckenstaerke).',

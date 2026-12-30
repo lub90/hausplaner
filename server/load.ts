@@ -81,7 +81,7 @@ export interface AppState {
   hints: string[]
 }
 
-const isInside = (root: string, path: string) => {
+export const isInside = (root: string, path: string) => {
   const rel = relative(root, path)
   return rel === '' || (!isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`))
 }
