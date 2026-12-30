@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Vec2 } from './plane.ts'
 import { fenceParts, gable as anyGable, misplaced, runAlong, misfits } from './surroundings.ts'
 import { testHouse, testPlot } from './testhouse.ts'
-import { parseHouse, parsePlot, parseSurroundings } from './validate.ts'
+import { parseHouse, parseModel, parsePlot, parseSurroundings } from './validate.ts'
 
 /** For outlines that surely have a roof. */
 const gable = (...args: Parameters<typeof anyGable>) => anyGable(...args)!
@@ -227,6 +227,34 @@ describe('models of neighbours', () => {
     expect(misplaced(at([101.1, 0]), footprint)).toBe(true)
     expect(misplaced(at([100, 0], 180), footprint)).toBe(true)
   })
+  it('may be smaller than its footprint', () => {
+    expect(misplaced(at([110, 10]), [[100, 0], [140, 0], [140, 40], [100, 40]])).toBe(false)
+  })
+  it('is noticed when only an upper storey sticks out', () => {
+    const house = at([100, 0])
+    house.geschosse[1]!.umriss = [[0, 0], [12, 0], [12, 8], [0, 8]]
+    expect(misplaced(house, footprint)).toBe(true)
+  })
+  it('leaves out what nobody sees from outside', () => {
+    const raw = testHouse()
+    Object.assign(raw.geschosse[0]!, { raeume: [{ id: 'r', name: 'Schlafzimmer', umriss: footprint, bodenaufbau: 'b' }] })
+    raw.bodenaufbauten = [{ id: 'b', name: 'Parkett', schichten: [{ material: 'Eiche', dicke: 0.02 }] }]
+    const result = parseModel(JSON.stringify(raw))
+    expect(result.ok).toBe(true)
+    expect(JSON.stringify(result)).not.toMatch(/Schlafzimmer|Parkett|Eiche/)
+  })
+  it('has at most 1000 walls and openings', () => {
+    const detailed = (count: number) => {
+      const raw = testHouse()
+      const own = raw.geschosse.reduce((sum, g) => sum + g.waende!.length + (g.oeffnungen?.length ?? 0), 0)
+      const extra = Array.from({ length: count - own }, (_, i) => ({ id: `w${i}`, von: [1, 1] as [number, number], bis: [2, 1] as [number, number], staerke: 0.1 }))
+      raw.geschosse[0]!.waende!.push(...extra)
+      return JSON.stringify(raw)
+    }
+    expect(parseModel(detailed(1000)).ok).toBe(true)
+    expect(parseModel(detailed(1001))).toMatchObject({ ok: false, errors: [expect.stringMatching(/1000/)] })
+    expect(parseHouse(detailed(1001)).ok).toBe(true)
+  })
   const model = (change: object = {}) => ({ name: 'Nachbar', modell: 'haus.json', ...change })
   it('takes looks for its parts', () =>
     expect(parse((s) => (s.gebaeude = [model({ sockel: { textur: 'wiese' }, gauben: { farbe: '#ffffff' }, rahmen: '#111111', tueren: '#222222' })])).ok).toBe(true))
@@ -234,11 +262,14 @@ describe('models of neighbours', () => {
     ['unknown texture on a plinth', (s) => (s.gebaeude = [model({ sockel: { textur: 'x' } })]), /Textur „x“/],
     ['unknown texture on a dormer', (s) => (s.gebaeude = [model({ gauben: { textur: 'x' } })]), /Textur „x“/],
     ['unknown texture on a step', (s) => (s.stufen = [{ id: 'a', textur: 'x' }]), /Textur „x“/],
-    ['more than 20 models', (s) => (s.gebaeude = Array.from({ length: 21 }, () => model())), /höchstens 20/],
+    ['more than 20 models', (s) => (s.gebaeude = Array.from({ length: 21 }, (_, i) => model({ name: `N${i}` }))), /höchstens 20/],
+    ['the same building twice', (s) => (s.gebaeude = [model(), model()]), /„Nachbar“.*mehrfach/],
+    ['the same step twice', (s) => (s.stufen = [{ id: 'a' }, { id: 'a' }]), /„a“.*mehrfach/],
   ])('refuses %s', (_, change, message) => {
     const result = parse(change)
     expect(result.ok ? '' : result.errors.join('\n')).toMatch(message)
   })
+  it('accepts 20 models', () => expect(parse((s) => (s.gebaeude = Array.from({ length: 20 }, (_, i) => model({ name: `N${i}` })))).ok).toBe(true))
   it('names a look for a step that does not exist', () => {
     const surroundings = parse((s) => (s.stufen = [{ id: 'grube' }, { id: 'fehlt' }]))
     const plot = parsePlot(JSON.stringify({ ...testPlot(), gelaende_stufen: [{ id: 'grube', umriss: [[0, 0, 1], [1, 0, 1], [1, 1, 1]] }] }))

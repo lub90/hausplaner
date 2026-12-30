@@ -6,7 +6,7 @@ import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type { House, Plot, Project, Surroundings } from '../kern/schema.ts'
 import { misfits, misplaced } from '../kern/surroundings.ts'
 import { texts as checkTexts } from '../kern/texts.ts'
-import { parseHouse, parsePlot, parseProject, parseSurroundings, type Result } from '../kern/validate.ts'
+import { parseHouse, parseModel, parsePlot, parseProject, parseSurroundings, type Result } from '../kern/validate.ts'
 import { readImage, type ImageFile } from './images.ts'
 import { texts } from './texts.ts'
 
@@ -190,7 +190,7 @@ export class ProjectStore {
     const surroundings = this.#surroundings
     const paths = new Set(surroundings?.gebaeude.flatMap((b) => b.modell ?? []))
     for (const path of [...this.#models.keys()]) if (!paths.has(path)) this.#models.delete(path)
-    for (const path of paths) this.#models.set(path, await read(path, parseHouse, this.#models.get(path) ?? null))
+    for (const path of paths) this.#models.set(path, await read(path, parseModel, this.#models.get(path) ?? null))
     if (surroundings) {
       const messages = this.#plot ? misfits(surroundings, this.#plot) : []
       for (const { name, modell } of surroundings.gebaeude) {

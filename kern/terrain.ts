@@ -1,5 +1,5 @@
 import Delaunator from 'delaunator'
-import { along, closestOnOutline, closestParameter, contains, distance, signedArea, type Vec2, type Vec3 } from './plane.ts'
+import { along, closestOnOutline, closestParameter, contains, distance, distanceToOutline, type Vec2, type Vec3 } from './plane.ts'
 import type { Plot } from './schema.ts'
 import { runAlong, type Quad } from './surroundings.ts'
 
@@ -79,31 +79,53 @@ export function createGround(plot: Pick<Plot, 'gelaende_hoehenpunkte' | 'gelaend
   }
 }
 
+/** Places along a→b, in metres from a, where an outline meets the line. */
+function meetings(a: Vec2, b: Vec2, outline: Vec2[]): number[] {
+  const length = distance(a, b)
+  const [ux, uy] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length]
+  const points = outline.map(([x, y]) => ({ s: (x - a[0]) * ux + (y - a[1]) * uy, side: (y - a[1]) * ux - (x - a[0]) * uy }))
+  return points.flatMap((p, i) => {
+    const q = points[(i + 1) % points.length]!
+    if (Math.abs(p.side) < 0.001) return [p.s]
+    return p.side * q.side < 0 ? [p.s + ((q.s - p.s) * p.side) / (p.side - q.side)] : []
+  })
+}
+
 /** Vertical faces between the two heights of the ground along each edge. The image starts at the height 0. */
 export function stepFaces({ height, edges }: Ground): { id: string; faces: Quad[] }[] {
   const BESIDE = 0.002
-  return edges.map(({ id, outline }) => {
-    const outwards = signedArea(outline) > 0 ? 1 : -1
+  return edges.map(({ id, outline }, index) => {
+    const later = edges.slice(index + 1).map((e) => e.outline)
+    const others = edges.filter((_, i) => i !== index).map((e) => e.outline)
     let way = 0
     const faces = outline.flatMap((a, i): Quad[] => {
       const b = outline[(i + 1) % outline.length]!
       const length = distance(a, b)
-      if (length < 2 * BESIDE) return []
-      const [nx, ny] = [((b[1] - a[1]) / length) * outwards * BESIDE, ((a[0] - b[0]) / length) * outwards * BESIDE]
-      const run = runAlong([a, b], Math.max(0.5, length / 200)).map(({ at, s }) => {
-        // At the corners themselves both sides could lie in the same ground.
-        const [x, y] = along(a, b, Math.min(1 - BESIDE / length, Math.max(BESIDE / length, s / length)))
-        const [inner, outer] = [height([x - nx, y - ny]), height([x + nx, y + ny])]
-        return { at, s: way + s, low: Math.min(inner, outer), high: Math.max(inner, outer) }
-      })
+      if (length === 0) return []
+      const start = way
       way += length
-      return run.slice(1).flatMap((to, k) => {
-        const from = run[k]!
-        if (from.high - from.low < 0.02 && to.high - to.low < 0.02) return []
-        return [{
-          corners: [[...from.at, from.low], [...to.at, to.low], [...to.at, to.high], [...from.at, from.high]],
-          uv: [[from.s, from.low], [to.s, to.low], [to.s, to.high], [from.s, from.high]],
-        }]
+      const [nx, ny] = [((b[1] - a[1]) / length) * BESIDE, ((a[0] - b[0]) / length) * BESIDE]
+      // The ground beside the edge jumps where another step begins, so each part between is sampled for itself.
+      const stops = [0, length, ...others.flatMap((other) => meetings(a, b, other))].filter((s) => s >= 0 && s <= length).sort((s, t) => s - t)
+      return stops.slice(1).flatMap((end, k): Quad[] => {
+        const begin = stops[k]!
+        if (end - begin < 2 * BESIDE) return []
+        // A common edge belongs to the later step.
+        const half = along(a, b, (begin + end) / 2 / length)
+        if (later.some((other) => distanceToOutline(other, half) < 0.001)) return []
+        const run = runAlong([along(a, b, begin / length), along(a, b, end / length)], Math.max(0.5, length / 200)).map(({ at, s }) => {
+          const [x, y] = along(a, b, Math.min(end - BESIDE, Math.max(begin + BESIDE, begin + s)) / length)
+          const sides = [height([x - nx, y - ny]), height([x + nx, y + ny])]
+          return { at, s: start + begin + s, low: Math.min(...sides), high: Math.max(...sides) }
+        })
+        return run.slice(1).flatMap((to, j) => {
+          const from = run[j]!
+          if (from.high - from.low < 0.02 && to.high - to.low < 0.02) return []
+          return [{
+            corners: [[...from.at, from.low], [...to.at, to.low], [...to.at, to.high], [...from.at, from.high]],
+            uv: [[from.s, from.low], [to.s, to.low], [to.s, to.high], [from.s, from.high]],
+          }]
+        })
       })
     })
     return { id, faces }

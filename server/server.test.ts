@@ -680,6 +680,20 @@ describe('models of neighbours', () => {
     await store.reload()
     expect(store.state.models.Nachbar!.name).toBe('Modell')
     expect(store.state.problems).toMatchObject([{ file: MODEL, kept: true }])
+    write(MODEL, placed({ name: 'Neu' }))
+    await store.reload()
+    expect(store.state.models.Nachbar!.name).toBe('Neu')
+    expect(store.state.problems).toEqual([])
+  })
+  it('can share one file', async () => {
+    const plot = testPlot()
+    const grundriss: [number, number][] = [[20, 0], [30, 0], [30, 8], [20, 8]]
+    plot.nachbargebaeude = ['A', 'B'].map((name) => ({ name, grundriss, hoehe_m: null }))
+    write('grundstueck.json', plot)
+    write('umgebung.json', { format: 1, gebaeude: ['A', 'B'].map((name) => ({ name, modell: MODEL })) })
+    const { state } = await load()
+    expect(state.problems).toEqual([])
+    expect(Object.keys(state.models)).toEqual(['A', 'B'])
   })
   it('disappear when no longer named', async () => {
     const store = await load()

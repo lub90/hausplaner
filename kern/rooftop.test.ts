@@ -37,15 +37,37 @@ describe('parts on the roof', () => {
     expect(bounds(found!.outline)).toEqual({ minX: 1, maxX: expect.closeTo(1 + 2 * cos), minY: 2, maxY: 6 })
   })
 
+  it('carries kind and height', () => {
+    const found = roofParts(house({ aufbauten: [
+      part({ id: 'a', art: 'schornstein', abstand: 0, breite: 0.5, laenge: 0.5 }), part({ id: 'b', art: 'schornstein', abstand: 1, breite: 0.5, laenge: 0.5, hoehe: 1.5 }), part({ id: 'c' }),
+    ] }))
+    expect(found.map((p) => [p.kind, p.height])).toEqual([['schornstein', 0.8], ['schornstein', 1.5], ['solar', 0.8]])
+  })
+  it('counts from the corner of the storey, not from 0', () => {
+    const moved = parse({ aufbauten: [part()] }, (h) => {
+      const shift = (p: number[]) => [p[0]! + 3, p[1]! - 2]
+      for (const storey of h.geschosse) {
+        storey.umriss = storey.umriss.map(shift)
+        for (const w of storey.waende) Object.assign(w, { von: shift(w.von), bis: shift(w.bis) })
+      }
+    })
+    if (!moved.ok) throw new Error(moved.errors.join())
+    expect(bounds(roofParts(moved.value)[0]!.outline)).toMatchObject({ minX: 5, maxX: 9, minY: -1 })
+  })
+
   const full = 4.49 / cos
+  const dormer = { id: 'g', seite: 'klein', abstand: 5, breite: 2, zurueck: 0.5, hoehe: 2.3 }
   it.each<[string, object, RegExp]>([
-    ['beyond the ridge', { aufbauten: [part({ zurueck: 0, laenge: 4.1 / cos })] }, /„pv“.*First/],
+    ['beyond the ridge', { aufbauten: [part({ zurueck: 0, laenge: 4 / cos })] }, /„pv“.*First/],
     ['beyond the eaves', { aufbauten: [part({ zurueck: -0.5 })] }, /„pv“.*Traufe/],
-    ['beside the roof', { aufbauten: [part({ abstand: 7 })] }, /„pv“.*seitlich/],
+    ['beside the roof', { aufbauten: [part({ abstand: 6.01 })] }, /„pv“.*seitlich/],
     ['on each other', { aufbauten: [part(), part({ id: 'b', art: 'dachfenster', abstand: 5 })] }, /„pv“ und „b“/],
     ['on a dormer', {
       aufbauten: [part()], gauben: [{ id: 'g', seite: 'klein', abstand: 5, breite: 2, zurueck: 0.5, hoehe: 2.3 }],
     }, /„pv“ und „g“/],
+    ['beside a turned roof', { firstrichtung: 'y', aufbauten: [part({ abstand: 4.01 })] }, /„pv“.*seitlich/],
+    ['beyond a turned ridge', { firstrichtung: 'y', aufbauten: [part({ zurueck: 0, laenge: 5 / cos })] }, /„pv“.*First/],
+    ['on a dormer of the other side', { aufbauten: [part({ seite: 'gross' })], gauben: [{ ...dormer, seite: 'gross' }] }, /„pv“ und „g“/],
     ['on a flat roof', { form: 'flachdach', aufbauten: [part()] }, /Satteldach/],
     ['with an id used elsewhere', { aufbauten: [part({ id: 'eg-s' })] }, /„eg-s“ kommt mehrfach/],
     ['in large numbers', { aufbauten: Array.from({ length: 51 }, (_, i) => part({ id: `p${i}` })) }, /aufbauten/],
@@ -57,6 +79,10 @@ describe('parts on the roof', () => {
     ['from the overhang almost to the ridge', { aufbauten: [part({ zurueck: -0.49, laenge: full - 0.02 })] }],
     ['side by side', { aufbauten: [part(), part({ id: 'b', abstand: 6 })] }],
     ['above each other', { aufbauten: [part(), part({ id: 'b', zurueck: 1 + 2 * cos, laenge: 1 })] }],
+    ['up to the side', { aufbauten: [part({ abstand: 6 })] }],
+    ['up to the side and close to the ridge of a turned roof', { firstrichtung: 'y', aufbauten: [part({ abstand: 4, zurueck: 0, laenge: 4.99 / cos })] }],
+    ['in front of a dormer', { aufbauten: [part({ zurueck: -0.4, laenge: 0.8 })], gauben: [dormer] }],
+    ['opposite a dormer', { aufbauten: [part({ seite: 'gross' })], gauben: [dormer] }],
     ['on both sides', { aufbauten: [part(), part({ id: 'b', seite: 'gross' })] }],
   ])('accepts parts %s', (_, roof) => expect(parse(roof)).toMatchObject({ ok: true }))
 })
@@ -67,6 +93,10 @@ describe('overhang at the gables', () => {
   it('can be smaller', () => expect(box({ ueberstand_giebel: 0 })).toEqual({ minX: 0, maxX: 10, minY: -0.5, maxY: 8.5 }))
   it('follows the ridge', () =>
     expect(box({ ueberstand_giebel: 0.1, firstrichtung: 'y' })).toEqual({ minX: -0.5, maxX: 10.5, minY: -0.1, maxY: 8.1 }))
+  it('can differ, small coordinate first', () => {
+    expect(box({ ueberstand_giebel: [0.3, 0] })).toEqual({ minX: -0.3, maxX: 10, minY: -0.5, maxY: 8.5 })
+    expect(box({ ueberstand_giebel: [0.3, 0], firstrichtung: 'y' })).toEqual({ minX: -0.5, maxX: 10.5, minY: -0.3, maxY: 8 })
+  })
   it.each(['walmdach', 'flachdach'])('is refused for a %s', (form) => {
     const result = parse({ form, ueberstand_giebel: 0.1 })
     expect(result.ok ? '' : result.errors.join()).toMatch(/Giebel/)

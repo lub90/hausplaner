@@ -50,7 +50,7 @@ export const plotSchema = z.object({
         boeschung: z.number().min(0).max(50).default(0),
       }),
     )
-    .max(30)
+    .max(20)
     .default([]),
 })
 
@@ -136,6 +136,8 @@ const storey = z.strictObject({
   treppen: z.array(storeyStair).default([]),
 })
 
+const overhang = z.number().min(0).max(10)
+
 const roof = z.strictObject({
   id,
   form: z.enum(['satteldach', 'walmdach', 'flachdach']),
@@ -143,9 +145,9 @@ const roof = z.strictObject({
   neigung: z.number().min(0).max(75),
   firstrichtung: z.enum(['x', 'y']).default('x'),
   kniestock: level.min(0),
-  ueberstand: z.number().min(0).max(10),
-  /** Only for gable roofs; without it the overhang is the same all around. */
-  ueberstand_giebel: z.number().min(0).max(10).optional(),
+  ueberstand: overhang,
+  /** Only for gable roofs, for both ends or first the one at the small coordinate; without it the overhang is the same all around. */
+  ueberstand_giebel: z.union([overhang.transform((o): [number, number] => [o, o]), z.tuple([overhang, overhang])]).optional(),
   dicke: size,
   deckung: z.string().optional(),
   gauben: z.array(dormer).max(20).default([]),
@@ -261,7 +263,7 @@ export const surroundingsSchema = noted({
     .max(200)
     .default([]),
   /** Look of the vertical edges in the ground, by the id of the step in grundstueck.json. */
-  stufen: z.array(noted({ id, ...look })).max(30).default([]),
+  stufen: z.array(noted({ id, ...look })).max(20).default([]),
   baeume: z
     .array(
       noted({

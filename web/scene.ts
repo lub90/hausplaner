@@ -272,11 +272,14 @@ function ground(world: World, surroundings: Surroundings | null, looks: Looks) {
 
 function neighbours(world: World, surroundings: Surroundings | null, models: Record<string, House>, looks: Looks) {
   const group = new THREE.Group()
+  const drawn = new Set<string>()
   for (const n of world.neighbours) {
     const unknown = n.certainty === 'unknown'
     const described = surroundings?.gebaeude.find((b) => b.name === n.name)
     const look = unknown ? undefined : described
-    const model = Object.hasOwn(models, n.name) ? models[n.name] : undefined
+    // A model has one place, even if several neighbours share its name.
+    const model = Object.hasOwn(models, n.name) && !drawn.has(n.name) ? models[n.name] : undefined
+    if (model) drawn.add(n.name)
     if (model && described) group.add(houseGroup(world, model, neighbourStyle(described, looks)))
     else if (look) group.add(dressedNeighbour(n, look, looks))
     else group.add(block(n.outline, n.base - 0.3, n.top, unknown ? materials.unknown : materials.neighbour))
@@ -335,7 +338,12 @@ function walls(house: House, style: Style) {
         const z = right ? -reach : reach
         const bars = Math.min(100, Math.ceil(o.breite / 0.12))
         for (const y of [0.08, 0.9]) add(o.breite / 2, y, o.breite, 0.03, 0.03, style.frame, z)
-        for (let i = 0; i <= bars; i++) add((o.breite * i) / bars, 0.49, 0.015, 0.82, 0.015, style.frame, z)
+        const rods = new THREE.InstancedMesh(new THREE.BoxGeometry(0.015, 0.82, 0.015), style.frame, bars + 1)
+        for (let i = 0; i <= bars; i++) {
+          rods.setMatrixAt(i, new THREE.Matrix4().makeTranslation(o.abstand + (o.breite * i) / bars, o.bruestung + 0.49, z))
+        }
+        rods.castShadow = rods.receiveShadow = true
+        line.add(rods)
       }
     }
     group.add(line)

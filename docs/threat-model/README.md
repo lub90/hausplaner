@@ -50,10 +50,10 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Broken or very large file | schema, last valid state, 5 MB limit; images 10 MB, a bad image is reported and the rest is shown |
 | Confidential project pushed by mistake | warning when git would run no `pre-push` hook (missing, or not executable outside Windows) |
 | Text from project files runs as code in the page | shown only as text or drawn on a canvas, only numbers reach the shader, CSP `script-src 'self'` (no test) |
-| Valid file with extreme sizes freezes the view | limits for coordinates, sizes, number of steps, dormers, roof parts, landings, outbuildings, neighbour models and terrain steps and parts of the surroundings, also in total for fences and images (`kern/validate.test.ts`, `kern/surroundings.test.ts`, `kern/steps.test.ts`, `kern/rooftop.test.ts`) |
+| Valid file with extreme sizes freezes the view | limits for coordinates, sizes, number of steps, dormers, roof parts, landings, outbuildings, neighbour models and terrain steps and parts of the surroundings, in total for fences, images, corners and edges of terrain steps, walls and openings of a neighbour model (`kern/validate.test.ts`, `kern/surroundings.test.ts`, `kern/steps.test.ts`, `kern/rooftop.test.ts`); many steps under many areas can still be slow |
 | Valid file with an unusual combination of parts stops the view | references between parts are checked on loading; an error while drawing is shown as a message (no test) |
 | Private data or machine details in older commits of a branch | local git hooks; check the whole branch history before pushing, not only the final diff |
-| More data than needed reaches the browser | unknown fields are refused (house, surroundings) or dropped (project, plot); notes and paths of images and models are removed |
+| More data than needed reaches the browser | unknown fields are refused (house, surroundings) or dropped (project, plot); notes, rooms of neighbour models and paths of images and models are removed from the model; a problem message names the affected file |
 
 ## Accepted risks
 

@@ -24,6 +24,12 @@ const EPS = 0.001
 /** Metres of fence the view can draw without a noticeable wait. */
 const MAX_FENCES = 5000
 const MAX_MODELS = 20
+/** Walls and openings of one neighbour. */
+const MAX_PARTS = 1000
+/** Every corner is tested for every point of the ground on the screen. */
+const MAX_CORNERS = 200
+/** Metres of vertical edges in the ground. */
+const MAX_EDGES = 2000
 
 /** Only the place of the mistake: the engine's own message quotes the file's content. */
 function jsonPlace({ message }: Error): string {
@@ -52,6 +58,16 @@ export const parsePlot = (text: string): Result<Plot> => parse(plotSchema, text,
 export const parseSurroundings = (text: string): Result<Surroundings> => parse(surroundingsSchema, text, checkSurroundings)
 export const parseHouse = (text: string): Result<House> => parse(houseSchema, text, checkHouse)
 
+/** A neighbour, seen from outside only: without what tells about its inside. */
+export function parseModel(text: string): Result<House> {
+  const result = parseHouse(text)
+  if (!result.ok) return result
+  const house = result.value
+  const parts = levels(house).reduce((sum, level) => sum + level.waende.length + level.oeffnungen.length, 0)
+  if (parts > MAX_PARTS) return { ok: false, errors: [texts.modelTooDetailed(MAX_PARTS)] }
+  return { ok: true, value: { ...house, bodenaufbauten: [], geschosse: house.geschosse.map((g) => ({ ...g, raeume: [] })) } }
+}
+
 const hasArea = (polygon: Vec2[]) => Math.abs(signedArea(polygon)) > EPS
 
 const duplicates = (ids: string[]) => [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))].map(texts.duplicateId)
@@ -62,6 +78,10 @@ function checkPlot(plot: Plot): string[] {
   if (!createTerrain(plot.gelaende_hoehenpunkte)) errors.push(texts.terrainInLine)
   const steps = plot.gelaende_stufen
   errors.push(...duplicates(steps.map((s) => s.id)))
+  if (steps.reduce((sum, s) => sum + s.umriss.length, 0) > MAX_CORNERS) errors.push(texts.tooManyCorners(MAX_CORNERS))
+  const edges = steps.filter((s) => s.boeschung === 0).flatMap(({ umriss }) =>
+    umriss.map(([x, y], i) => distance([x, y], [umriss.at(i - 1)![0], umriss.at(i - 1)![1]])))
+  if (edges.reduce((sum, length) => sum + length, 0) > MAX_EDGES) errors.push(texts.edgesTooLong(MAX_EDGES))
   // Its height comes from triangles between the corners.
   for (const s of steps) if (!hasArea(s.umriss.map(([x, y]) => [x, y])) || !createTerrain(s.umriss)) errors.push(texts.noArea(s.id))
   return errors
@@ -69,7 +89,12 @@ function checkPlot(plot: Plot): string[] {
 
 function checkSurroundings(s: Surroundings): string[] {
   const ids = [...s.texturen, ...s.flaechen, ...s.zaeune, ...s.baeume, ...(s.himmel?.bilder ?? [])].map((part) => part.id)
-  const errors = duplicates(ids)
+  const names = s.gebaeude.map((b) => b.name)
+  const errors = [
+    ...duplicates(ids),
+    ...duplicates(s.stufen.map((step) => step.id)),
+    ...[...new Set(names.filter((name, i) => names.indexOf(name) !== i))].map(texts.duplicateBuilding),
+  ]
   const parts = s.gebaeude.flatMap((b) => [b, ...b.seiten, b.dach, b.sockel, b.gauben]).filter((part) => part !== undefined)
   const looks = [s.boden, ...s.flaechen, ...s.zaeune, ...s.stufen, ...parts]
   if (s.gebaeude.filter((b) => b.modell !== undefined).length > MAX_MODELS) errors.push(texts.tooManyModels(MAX_MODELS))

@@ -172,12 +172,12 @@ export function roofFaces(house: House): Vec3[][] {
   const height = mainUnderside(house)
   if (!s || !height) return []
   const o = house.dach!.ueberstand
-  const gable = house.dach!.ueberstand_giebel ?? o
+  const [first, last] = house.dach!.ueberstand_giebel ?? [o, o]
   // Work with the ridge along the first axis; swap back at the end.
   const { box } = s
   const [u0, u1, v0, v1] = s.ridgeAlongX
-    ? [box.minX - gable, box.maxX + gable, box.minY - o, box.maxY + o]
-    : [box.minY - gable, box.maxY + gable, box.minX - o, box.maxX + o]
+    ? [box.minX - first, box.maxX + last, box.minY - o, box.maxY + o]
+    : [box.minY - first, box.maxY + last, box.minX - o, box.maxX + o]
   const mid = (v0 + v1) / 2
   const at = (u: number, v: number): Vec3 => {
     const p: Vec2 = s.ridgeAlongX ? [u, v] : [v, u]
