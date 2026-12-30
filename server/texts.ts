@@ -13,6 +13,11 @@ export const texts = {
   unreadable: (detail: string) => `Die Datei ist nicht lesbar: ${detail}`,
   tooLarge: (max: number) => `Die Datei ist zu groß (mehr als ${max < 1024 * 1024 ? `${max / 1024} KB` : `${max / 1024 / 1024} MB`}).`,
   notUtf8: 'Die Datei ist nicht als UTF-8 gespeichert, Umlaute gingen verloren. Bitte im Editor mit der Kodierung UTF-8 speichern.',
+  imageTooLarge: 'Das Bild ist zu groß (mehr als 10 MB).',
+  tooManyPixels: (most: number) => `Das Bild hat zu viele Pixel (mehr als ${most} Pixel breit oder hoch).`,
+  tooManyPixelsTogether: 'Die Bilder haben zusammen zu viele Pixel. Dieses wird nicht gezeigt, bitte Bilder verkleinern.',
+  noImage: 'Die Datei ist kein Bild im Format JPEG, PNG oder WebP.',
+  image: (id: string, message: string) => `Bild zu „${id}“: ${message}`,
   outside: 'Der Verweis führt aus dem Projektordner hinaus.',
   activeVariantMissing: (name: string) => `aktive_variante: Die Variante „${name}“ gibt es nicht.`,
   noPushLock:
