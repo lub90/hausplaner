@@ -139,7 +139,11 @@ describe('layout', () => {
   })
 
   it('names what makes the rooms of a storey unclear', () => {
-    expect(at(all((h) => (eg(h).raeume = [])), 'aufteilung', 'eg')).toEqual([['fehlt', 'Erdgeschoss: Es sind keine Räume eingetragen.']])
+    const none = all((h) => (eg(h).raeume = []))
+    expect(at(none, 'aufteilung', 'eg')).toEqual([['fehlt', 'Erdgeschoss: Es sind keine Räume eingetragen.']])
+    expect(none.find((a) => a.topic === 'aufteilung' && a.id === 'eg')!.place).toBe('Erdgeschoss')
+    const outside = all((h) => (eg(h).raeume![1]!.umriss = [[0.3, 4.1], [10.5, 4.1], [10.5, 7.7], [0.3, 7.7]]))
+    expect(at(outside, 'aufteilung', 'eg')).toEqual([['fehlt', 'Erdgeschoss: Räume ragen über den Umriss des Geschosses hinaus.']])
     const list = all((h) => (eg(h).raeume![1]!.umriss = [[0.3, 3], [9.7, 3], [9.7, 7.7], [0.3, 7.7]]))
     expect(at(list, 'aufteilung', 'eg')).toEqual([['fehlt', 'Erdgeschoss: Räume überdecken sich.']])
     // What concerns a single room is named once, under storage.
@@ -158,6 +162,10 @@ describe('layout', () => {
   ])('points out %s', (_, steigungen, breite, texts) => {
     const list = all((h) => Object.assign(eg(h).treppen![0]!, { steigungen, breite }))
     expect(at(list, 'aufteilung', 'treppe').filter(([kind]) => kind === 'hinweis').map(([, text]) => text)).toEqual(texts)
+  })
+
+  it('accepts a stair of exactly 0.80 m', () => {
+    expect(at(all((h) => (eg(h).treppen![0]!.breite = 0.8)), 'aufteilung', 'treppe').map(([kind]) => kind)).toEqual(['wert'])
   })
 
   // 3 m in 16 risers of 18.75 cm.
@@ -233,6 +241,28 @@ describe('daylight', () => {
     expect(share(list, 'ost')![1]).toContain('Fensterfläche 3,00 m²')
   })
 
+  it('splits a window in a wall along y as well', () => {
+    const list = all((h) => {
+      // From y = 1.15 to 5.15; the rooms meet at y = 4.
+      eg(h).oeffnungen = [{ id: 'breit', wand: 'eg-o', art: 'fenster', abstand: 1, breite: 4, hoehe: 1 }]
+      eg(h).raeume = [
+        { id: 'sued', name: 'Süd', umriss: [[0.3, 0.3], [9.7, 0.3], [9.7, 4], [0.3, 4]] },
+        { id: 'nord', name: 'Nord', umriss: [[0.3, 4], [9.7, 4], [9.7, 7.7], [0.3, 7.7]] },
+      ]
+    })
+    expect(share(list, 'sued')![1]).toContain('Fensterfläche 2,85 m²')
+    expect(share(list, 'nord')![1]).toContain('Fensterfläche 1,15 m²')
+  })
+
+  it('counts only the part of a window that leads outside', () => {
+    const list = all((h) => {
+      // The storey goes on in front of the wall up to x = 5; the window runs from x = 4 to 8.
+      eg(h).umriss = [[0, -3], [5, -3], [5, 0], [10, 0], [10, 8], [0, 8]]
+      eg(h).oeffnungen = [{ id: 'breit', wand: 'eg-s', art: 'fenster', abstand: 3.85, breite: 4, hoehe: 1 }]
+    })
+    expect(share(list, 'sued')![1]).toContain('Fensterfläche 3,00 m²')
+  })
+
   it('names a window that belongs to no room', () => {
     const list = all((h) => (eg(h).raeume = []))
     expect(at(list, 'tageslicht', 'fenster')).toEqual([['fehlt', 'Das Fenster gehört zu keinem Raum und zählt deshalb nirgends mit.']])
@@ -241,6 +271,9 @@ describe('daylight', () => {
       eg(h).oeffnungen = [{ id: 'innenfenster', wand: 'innen', art: 'fenster', abstand: 5, breite: 2, hoehe: 1 }]
     })
     expect(at(inside, 'tageslicht', 'innenfenster')).toEqual([])
+    // Nor one that belongs to a room.
+    expect(at(all(), 'tageslicht', 'fenster')).toEqual([])
+    expect(list.find((a) => a.id === 'fenster')!.place).toBe('Fenster fenster')
   })
 
   it('measures how far the farthest corner is from a window', () => {
@@ -307,6 +340,12 @@ describe('storage', () => {
     const area = 2 * 9.4 * (Math.sqrt(3) - 0.3) - 4 * (6.5 - (8 - Math.sqrt(3)))
     expect(at(all(), 'stauraum', 'dg')).toEqual([['wert', `${area.toFixed(2).replace('.', ',')} m² Boden liegen unter weniger als 2 m lichter Höhe, etwa für niedrige Schränke.`]])
     expect(at(all((h) => (h.dach = null)), 'stauraum', 'dg')).toEqual([['fehlt', 'Oben: Ohne Dach ist die lichte Höhe unbekannt.']])
+  })
+
+  // A strip along the knee wall, in the room 3 or 7 cm long and 1.432 m deep: 0.04 and 0.10 m².
+  it.each([[0.03, 0], [0.07, 1]])('forgives slips of the drawing (%f m)', (width, entries) => {
+    const list = all((h) => (dg(h).raeume![0]!.umriss = [[0.3, 0.3], [0.3 + width, 0.3], [0.3 + width, 2], [9.7, 2], [9.7, 5], [0.3, 5]]))
+    expect(at(list, 'stauraum', 'dg')).toHaveLength(entries)
   })
 
   it.each(['voll', 'keine'] as const)('leaves the low floor open for a room (%s) that the storey above does not cover', (wohnflaeche) => {
@@ -447,6 +486,6 @@ it('stays quick with very many rooms, openings and corners', () => {
   }))
   const before = performance.now()
   expect(advise(big, null).length).toBeGreaterThan(400)
-  // Without looking only at rooms near an opening this took far longer; the limit leaves room for a busy computer.
-  expect(performance.now() - before).toBeLessThan(20_000)
+  // Without looking only at rooms near an opening this takes 15 s and more, now about one; the limit leaves room for a busy computer.
+  expect(performance.now() - before).toBeLessThan(8_000)
 })
