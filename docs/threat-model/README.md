@@ -5,7 +5,7 @@ variants with git.
 
 ## Assets
 
-- Project data: plot, neighbours, designs, notes, raw files
+- Project data: plot, neighbours, designs, open points, conversations, raw files
 - The project's history: saved states must neither get lost nor mix with other changes
 - Files outside the project folder
 - This public repository: must never contain real project data
@@ -30,9 +30,10 @@ variants with git.
 3. Only the POST addresses in `server/requests.ts` write. They demand an `Origin` equal to this server and a JSON body
    of at most 64 KB. Everything else is GET and changes nothing.
 4. References in project files never lead outside the project, also through links.
-5. Raw project files are not served, only known fields of validated files.
+5. Raw project files are not served, only known fields of validated files; of points and conversations also their text.
 6. The program never pushes, sets up no remote and rewrites no history: `server/git.ts` runs a fixed list of commands.
-7. A commit by the program holds only the files of one variant, and only in the project's own repository.
+7. Besides restoring a variant, the page changes only Markdown files of points in `punkte/`.
+8. A commit by the program holds only the files of one variant, and only in the project's own repository.
 
 ## Attack scenarios
 
@@ -46,6 +47,9 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Name, variant or state smuggles in git options or other paths | known variants only, full hashes only, checked names, literal paths after `--` (`server/states-*.test.ts`) |
 | Restoring destroys unsaved work | backup commit first, status checked again right before replacing; files git ignores stop the restore (`server/states-restore.test.ts`) |
 | A comparison or view passes off a stale, invalid or different design as the chosen one | `current` marks whether a house equals its file (`server/server.test.ts`); old states are validated when read; an invalid side gives a message instead of a comparison; the note names the side on screen (page: no test) |
+| Page or foreign request writes other files through the point editor | only loaded points or a new name made by the server, folder checked with realpath (`server/points.test.ts`) |
+| Edit in the page overwrites a newer file | fingerprint of the file is compared, written aside and swapped (`server/points.test.ts`) |
+| YAML head builds objects, expands aliases or blows up | text values only, no aliases, no tags, size and count limits (`kern/notes.test.ts`) |
 | Saving sweeps in other changes, or commits into a repository around the project | commit of one folder only; own repository required (`server/states-save.test.ts`, `server/states-command.test.ts`) |
 | A state is reported as saved but does not hold the house (ignored file, repository inside the variant) | refused before saving (`server/states-guards.test.ts`) |
 | Restoring stops halfway and leaves a mixture of old and new files | return to the backup commit, which the message names (`server/states-restore.test.ts`) |

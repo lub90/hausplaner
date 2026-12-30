@@ -1,6 +1,8 @@
 import type { IncomingMessage } from 'node:http'
 import { z } from 'zod'
 import { UserError } from './git.ts'
+import { PointWriter, pointInput } from './points.ts'
+import type { ProjectStore } from './load.ts'
 import type { States } from './states.ts'
 import { texts } from './texts.ts'
 
@@ -27,7 +29,10 @@ const required = (query: URLSearchParams, name: string) => {
 const saveBody = z.strictObject({ variante: z.string(), name: z.string().optional() })
 const restoreBody = z.strictObject({ variante: z.string(), stand: z.string() })
 
-export function createRoutes(states: States): Routes {
+const pointBody = z.strictObject({ datei: z.string().nullable(), fassung: z.string().nullable(), punkt: pointInput })
+
+export function createRoutes(store: ProjectStore, states: States): Routes {
+  const points = new PointWriter(store)
   return {
     read: {
       '/api/staende': (query) => states.list(required(query, 'variante')),
@@ -41,6 +46,10 @@ export function createRoutes(states: States): Routes {
       '/api/staende/wiederherstellen': async (body) => {
         const { variante, stand } = parse(restoreBody, body)
         return states.restore(variante, stand)
+      },
+      '/api/punkte/speichern': async (body) => {
+        const { datei, fassung, punkt } = parse(pointBody, body)
+        return points.save(datei, fassung, punkt)
       },
     },
   }

@@ -37,7 +37,7 @@ export interface AppServer {
 
 /** The built page, the validated model, a stream of change notices and the few requests of `createRoutes`. */
 export function createAppServer(store: ProjectStore, pageDir: string, states: States): AppServer {
-  const routes = createRoutes(states)
+  const routes = createRoutes(store, states)
   const listeners = new Set<ServerResponse>()
 
   const server = createServer(async (request, response) => {

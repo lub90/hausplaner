@@ -26,6 +26,13 @@ npm run stand -- --projekt <Projektordner> wiederherstellen --stand "Küche nach
 - Vor einem größeren Umbau anbieten, den jetzigen Stand zu speichern.
 - Zum Speichern und Wiederherstellen immer diesen Befehl nehmen, nicht `git commit`, `checkout` oder `reset`: Er nimmt nur die Variante mit und sichert vorher ungespeicherte Änderungen.
 
+## Punkte und Gespräche
+
+- Neuer Punkt: Datei `punkte/<nächste Nummer>-<kurzer-titel>.md`, Felder nach [projektformat.md](projektformat.md). Die Nummer dreistellig und noch nicht vergeben, `angelegt` ist heute.
+- Nach einem Gespräch: `gespraeche/JJJJ-MM-TT-<mit>.md` anlegen, besprochene Punkte in `punkte` nennen und in ihren Dateien `status` und Text ergänzen. Eine Antwort des Ansprechpartners nie selbst erfinden.
+- Bezieht sich ein Punkt auf eine Stelle, `ort` setzen, am besten mit `bauteil`.
+- Danach prüfen wie oben.
+
 ## Richtungen
 
 In `haus.json` gelten Hauskoordinaten. „Osten“ oder „zur Straße“ meint das Grundstück: `lage.drehung` beachten. Bei Drehung 0 zeigt x nach Osten und y nach Norden, bei 90 zeigt x nach Norden. Im Uhrzeigersinn drehen heißt `drehung` verkleinern.
