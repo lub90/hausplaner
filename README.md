@@ -2,7 +2,7 @@
 
 Begehbares 3D-Modell für Hausentwürfe im Browser. Entwürfe liegen als Textdateien in einem eigenen Projektordner und lassen sich mit Claude per Sprache ändern.
 
-Stand: erste lauffähige Version. Grundstück mit Hang, Nachbargebäude und Haus sind begehbar, Änderungen an den Projektdateien erscheinen sofort. Als Nächstes kommen Varianten und Stände, siehe [docs/anforderungen.md](docs/anforderungen.md).
+Stand: erste lauffähige Version. Grundstück mit Hang, Nachbargebäude und Haus sind begehbar, die Umgebung bekommt Bilder aus dem Projekt, Änderungen an den Projektdateien erscheinen sofort. Als Nächstes kommen Varianten und Stände, siehe [docs/anforderungen.md](docs/anforderungen.md).
 
 ## Starten
 
