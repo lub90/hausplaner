@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { contains, signedArea, type Vec2 } from './plane.ts'
 import { floorPlan } from './plan.ts'
-import { testHouse } from './testhouse.ts'
+import { testHouse, threeWalls } from './testhouse.ts'
 import { parseHouse } from './validate.ts'
 
 /** The test house: 10 × 8 m, walls of 0.3 m, door at 4 to 5 m and window at 7 to 8.5 m along the south wall from x = 0.15. */
@@ -74,6 +74,28 @@ describe('walls', () => {
     // Mitred, the lengths of the axes count: 4 m and the root of 13.
     for (const turned of [false, true]) expect(area(angle(turned))).toBeCloseTo((4 + Math.sqrt(13)) * 0.2, 6)
   })
+  it('of different thickness meet where their faces do', () => {
+    const { walls } = plan(0, (h) => Object.assign(h.geschosse[0], { oeffnungen: [], waende: [
+      { id: 'a', von: [2, 2], bis: [6, 2], staerke: 0.4 }, { id: 'b', von: [6, 2], bis: [8, 4], staerke: 0.2 },
+    ] }))
+    // Faces y = 1.8 and 2.2 of the one, 0.1 m on both sides of y = x - 4 of the other.
+    const aside = 0.1 * Math.SQRT2
+    for (const p of [[6.2 - aside, 2.2], [5.8 + aside, 1.8]]) expect(walls.flat()).toContainEqual(p.map((v) => expect.closeTo(v, 5)))
+  })
+  it.each([[[0, 1, 2]], [[2, 1, 0]], [[1, 2, 0]]])('meet in threes, listed as %j', (order) => {
+    const { walls } = plan(0, (h) => Object.assign(h.geschosse[0], { oeffnungen: [], waende: order.map((i) => threeWalls.walls[i]) }))
+    expect(walls).toHaveLength(1)
+    for (const p of threeWalls.outline) expect(walls[0]).toContainEqual(p.map((v) => expect.closeTo(v, 5)))
+    expect(area(walls)).toBeCloseTo(signedArea(threeWalls.outline), 5)
+  })
+  it('stop at very sharp corners instead of running far out', () => {
+    const turn = (12 * Math.PI) / 180
+    const { walls } = plan(0, (h) => Object.assign(h.geschosse[0], { oeffnungen: [], waende: [0, turn].map((a, i) => (
+      { id: `w${i}`, von: [2, 2], bis: [2 + 4 * Math.cos(a), 2 + 4 * Math.sin(a)], staerke: 0.2 }
+    )) }))
+    // The faces would meet 0.95 m beyond the corner; 0.6 m is the most.
+    expect(Math.min(...walls.flat().map((p) => p[0]))).toBeCloseTo(1.4, 1)
+  })
   it('lower than the cut are kept apart', () => {
     // 30°, knee wall 0.5 m: 1 m high 0.866 m from the eaves, so the walls along the eaves are lower, the gables partly.
     const p = plan(1, (h) => (h.dach.kniestock = 0.5))
@@ -121,6 +143,13 @@ describe('stairs', () => {
     expect(both.map((s) => s.covered)).toEqual([false, false])
     // Side by side they only touch.
     expect(stacked([6, 5], [2, 5])).toEqual([['oben', false], ['treppe', false]])
+  })
+  it('from below hide those from further down', () => {
+    const { stairs } = plan(2, (h) => {
+      h.geschosse.splice(1, 0, { ...h.geschosse[1], id: 'og', waende: [], hoehe_ok: 2.8, treppen: [{ id: 'oben', von: [6, 6], bis: [2, 6], breite: 1, steigungen: 14, nach: 'dg' }] })
+      h.geschosse[2].hoehe_ok = 5.6
+    })
+    expect(stairs.map((s) => [s.id, s.covered])).toEqual([['oben', false], ['treppe', true]])
   })
   it('appear in every storey they pass, not in others', () => {
     const three = (nach: string) => (h: any) => {
