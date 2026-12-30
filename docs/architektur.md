@@ -55,6 +55,10 @@ Formeln stehen fest im Programm (`kern/measures.ts`), Grenzwerte nur in Dateien:
 
 `kern/living.ts` rechnet nach der Wohnflächenverordnung. Unter dem Dach schneidet es die Räume an den Linien mit 1 m und 2 m lichter Höhe, statt Punkte abzutasten. Seite, Vergleich und `npm run pruefen` nutzen dasselbe.
 
+## Fußböden
+
+`kern/floors.ts` rechnet aus den Schichten die Höhe des Rohfußbodens. In `haus.json` steht nur die fertige Höhe, damit es keine zwei Werte gibt, die sich widersprechen.
+
 ## Schutz der Projektdaten
 
 - Der Server hört nur auf `127.0.0.1`. Er gibt nur die Oberfläche, das geprüfte Modell und die Bilder aus, die `umgebung.json` nennt, nie andere Dateien des Projekts. Schreiben kann nur die eigene Seite, fremde Webseiten werden abgewiesen.

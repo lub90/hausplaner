@@ -1,6 +1,6 @@
 import { along, bounds, distance, signedArea, type Vec2 } from './plane.ts'
 import type { House } from './schema.ts'
-import { format, texts } from './texts.ts'
+import { exact, format, texts } from './texts.ts'
 
 export interface Field {
   label: string
@@ -46,7 +46,6 @@ interface Part {
   ends?: [Vec2, Vec2]
 }
 
-const exact = (value: number) => format(value, Math.abs(value * 100 - Math.round(value * 100)) * 0.01 < EPS / 2 ? 2 : 3)
 const point = ([x, y]: Vec2) => `(${exact(x)}; ${exact(y)})`
 
 const metres = (label: string, value: number): Property => ({ label, value, text: `${exact(value)} m`, place: false })
@@ -168,7 +167,7 @@ function parts(house: House): Part[] {
       kind: labels.floor, id: floor.id, name: floor.name, storey: null,
       properties: [
         text(labels.name, floor.name),
-        text(labels.layers, floor.schichten.map((s) => `${s.material} ${exact(s.dicke)} m`).join(', ')),
+        text(labels.layers, floor.schichten.map((s) => `${s.material} ${exact(s.dicke)} m${s.rohbau ? ` (${labels.shell})` : ''}`).join(', ')),
       ],
     })
   }

@@ -73,12 +73,13 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | A missing value, open point or broken rule file passes as kept | the result is unclear, also while a point file cannot be read; broken files are reported (`kern/rules.test.ts`, `server/rules.test.ts`) |
 | Unusual outlines or terrain make a rule pass wrongly | sides that cross or touch are refused, extra points on a wall do not count, a boundary that cuts into the house leaves no free depth, ground outside the height points or a house wholly below the ground makes the result unclear (`kern/validate.test.ts`, `kern/measures.test.ts`) |
 | Missing or contradictory data gives a wrong floor or living area | unclear with a reason: top storey without a roof, rooms the storey above does not cover, storey without rooms, rooms or terraces that overlap or lie wrong; a note for parts without a room; share of terraces at most one half (`kern/living.test.ts`, `server/rules.test.ts`) |
+| Missing or contradictory layers give a wrong shell height, or it is taken for the finished one | both heights are named separately; unknown with a reason: no build-up, no layer marked as shell, build-up thicker than the floor (`kern/floors.test.ts`, `server/rules.test.ts`) |
 | Text from project files forges or erases lines on the console | control characters and line breaks are replaced (`server/print.ts`, `server/rules.test.ts`) |
 | Rules with long lines or large houses freeze the page | limited number of places per side (`kern/rules.test.ts`) |
 | Valid file with an almost flat roof stops the area calculation, or a failing panel stops live updates | cutting lines stay within fixed limits (`kern/living.test.ts`); errors of a panel are caught (page: no test) |
 | The state in `projekt.json` leads to a file outside `regelsaetze/` | only names of files found there (`server/rules.test.ts`) |
 | Text from project files runs as code in the page | shown only as text or drawn on a canvas, only numbers reach the shader, CSP `script-src 'self'` (`web/safety.test.ts`, no browser test) |
-| Valid file with extreme sizes freezes the view | limits for coordinates, sizes, number of steps and parts of the surroundings, also in total for fences and images (`kern/validate.test.ts`, `kern/surroundings.test.ts`) |
+| Valid file with extreme sizes freezes the view | limits for coordinates, sizes, number of steps, layers and parts of the surroundings, also in total for fences and images (`kern/validate.test.ts`, `kern/surroundings.test.ts`) |
 | Private data or machine details in older commits of a branch | local git hooks; check the whole branch history before pushing, not only the final diff |
 | More data than needed reaches the browser | unknown fields are refused (house, surroundings) or dropped (project, plot); notes and image paths are removed |
 
