@@ -202,15 +202,18 @@ const spot = (i: number, count: number, size: number) => {
   return Math.min(size - inset, Math.max(inset, (i / (count - 1)) * size))
 }
 
+/** Along the edge of the patch; the diagonals between its triangles would turn the grid. */
 function longestSide(faces: number[], corners: THREE.Vector3[]) {
+  const name = (p: THREE.Vector3) => array(p).map((v) => Math.round(v * 1000)).join()
+  const sides = faces.flatMap((i) => ([[i, i + 1], [i + 1, i + 2], [i + 2, i]] as const).map(([p, q]) => [corners[p]!, corners[q]!] as const))
+  const known = new Set(sides.map(([p, q]) => `${name(p)} ${name(q)}`))
   let best = new THREE.Vector3()
-  for (const i of faces) {
-    for (const [p, q] of [[i, i + 1], [i + 1, i + 2], [i + 2, i]] as const) {
-      const side = corners[q]!.clone().sub(corners[p]!)
-      if (side.lengthSq() > best.lengthSq()) best = side
-    }
+  for (const [p, q] of sides) {
+    if (known.has(`${name(q)} ${name(p)}`)) continue
+    const side = q.clone().sub(p)
+    if (side.lengthSq() > best.lengthSq()) best = side
   }
-  return best.clone()
+  return best.lengthSq() > 0 ? best : new THREE.Vector3(1, 0, 0)
 }
 
 function inTriangles(flat: number[], a: number, b: number): boolean {
