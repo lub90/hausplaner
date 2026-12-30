@@ -326,3 +326,13 @@ describe('comparison', () => {
     expect(titles(compareAreas(areas(), areas((h) => h.geschosse.forEach((g: any) => (g.umriss = [[0, 0], [10.5, 0], [10.5, 8], [0, 8]])))))).toContain('Grundfläche des Hauses: 80,00 m² → 84,00 m²')
   })
 })
+
+it('counts the clear height inside a dormer', () => {
+  const upper = (gauben: object[]) => areas((h) => (h.dach.gauben = gauben)).storeys[1]!.rooms[0]!
+  // 2 m under the roof 1.732 m from the eaves; inside the dormer everything from its front's inner side at 0.7 m counts in full.
+  const gain = ((Math.sqrt(3) - 0.7) * 3.6) / 2
+  const dormer = { id: 'gaube', seite: 'klein', abstand: 3, breite: 4, zurueck: 0.5, hoehe: 2.3, wandstaerke: 0.2 }
+  expect(upper([dormer]).living! - upper([]).living!).toBeCloseTo(gain)
+  // Lower than 2 m it changes nothing.
+  expect(upper([{ ...dormer, hoehe: 1.9 }]).living).toBeCloseTo(upper([]).living!)
+})

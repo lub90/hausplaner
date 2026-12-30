@@ -6,8 +6,8 @@ const KEYS: Record<string, Direction> = {
   KeyA: 'left', ArrowLeft: 'left',
   KeyD: 'right', ArrowRight: 'right',
 }
-const WALK = 2.2
-const RUN = 6
+const WALK = 1.5
+const RUN = 4
 const DEGREES_PER_PIXEL = 0.12
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180

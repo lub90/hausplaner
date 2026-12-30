@@ -6,6 +6,10 @@ const line = [[0, 0], [1, 0], [2, 0]]
 const gable = (abstand: number, hoehe: number) => ({ id: 'giebel', wand: 'dg-o', art: 'fenster', abstand, breite: 1, hoehe })
 const open = (hoehe: number) => ({ id: 'offen', wand: 'dg-s', art: 'tuer', abstand: 2, breite: 1, hoehe })
 
+const landing = { umriss: [[0, 0], [1, 0], [1, 1]], von: [0, 0], bis: [1, 0], steigungen: 3 }
+const shed = { name: 'N', umriss: [[0, 0], [3, 0], [3, 3]], hoehe_ok: 0, hoehe: 2.5 }
+const many = (count: number, part: object) => Array.from({ length: count }, (_, i) => ({ id: `teil-${i}`, ...part }))
+
 function errors(change: (h: any) => void): string {
   const raw = testHouse()
   change(raw)
@@ -55,6 +59,13 @@ describe('house errors', () => {
     ['another format version', (h) => (h.format = 2), /format/],
     ['text instead of a number', (h) => (h.lage.drehung = '10'), /lage\.drehung/],
     ['outline without area', (h) => (h.geschosse[0].umriss = [[0, 0], [1, 0], [2, 0]]), /keine Fläche/],
+    ['too many dormers', (h) => (h.dach.gauben = many(21, { seite: 'klein', abstand: 1, breite: 1, hoehe: 2 })), /gauben/],
+    ['too many landings', (h) => (h.geschosse[0].treppen[0].podeste = Array(11).fill(landing)), /podeste/],
+    ['landing flight without steps', (h) => (h.geschosse[0].treppen[0].podeste = [{ ...landing, steigungen: 0 }]), /podeste\.0\.steigungen/],
+    ['too many outbuildings', (h) => (h.aussen = { nebengebaeude: many(21, shed) }), /nebengebaeude/],
+    ['too many posts', (h) => (h.aussen = { nebengebaeude: [{ id: 'n', ...shed, stuetzen: many(101, { ort: [0, 0] }) }] }), /stuetzen/],
+    ['outbuilding with too many corners', (h) => (h.aussen = { nebengebaeude: [{ id: 'n', ...shed, umriss: Array.from({ length: 51 }, (_, i) => [i, i * i]) }] }), /umriss/],
+    ['opening of an outbuilding with a taken id', (h) => (h.aussen = { nebengebaeude: [{ id: 'n', ...shed, waende: [{ id: 'nw', von: [0, 0], bis: [3, 0], staerke: 0.1 }], oeffnungen: [{ id: 'tuer', wand: 'nw', art: 'tuer', abstand: 1, breite: 1, hoehe: 2 }] }] }), /„tuer“ kommt mehrfach/],
   ])('%s', (_, change, message) => expect(errors(change)).toMatch(message))
 
   it('refuses layers that would give a wrong shell height', () => {

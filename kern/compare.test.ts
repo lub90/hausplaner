@@ -301,3 +301,26 @@ describe('comparison', () => {
     })
   })
 })
+
+it('tells changes of dormers, landings and outbuildings', () => {
+  const dormer = { id: 'gaube', seite: 'klein', abstand: 3, breite: 4, zurueck: 0.5, hoehe: 2.3, wandstaerke: 0.2 }
+  const garage = {
+    id: 'garage', name: 'Garage', umriss: [[12, 0], [15, 0], [15, 6], [12, 6]], hoehe_ok: 0, hoehe: 2.5,
+    waende: [{ id: 'garage-w', von: [12.1, 0], bis: [12.1, 6], staerke: 0.2 }], oeffnungen: [{ id: 'seitentuer', wand: 'garage-w', art: 'tuer', abstand: 1, breite: 0.9, hoehe: 2 }],
+    stuetzen: [{ id: 'pfosten', ort: [14.9, 0.1] }],
+  }
+  const base = (change: (h: any) => void = () => {}) => build((h) => {
+    h.dach.gauben = [structuredClone(dormer)]
+    h.aussen.nebengebaeude = [structuredClone(garage)]
+    change(h)
+  })
+  const ids = (change: (h: any) => void) => compareHouses(base(), base(change)).map((d) => d.id)
+  expect(ids(() => {})).toEqual([])
+  expect(ids((h) => (h.dach.gauben[0].breite = 3))).toEqual(['gaube'])
+  expect(ids((h) => (h.dach.gauben = []))).toEqual(['gaube'])
+  expect(ids((h) => (h.dach.ueberstand_giebel = [0.2, 0]))).toEqual(['dach'])
+  expect(ids((h) => (h.aussen.nebengebaeude[0].hoehe = 2.4))).toEqual(['garage'])
+  expect(ids((h) => (h.aussen.nebengebaeude[0].oeffnungen[0].breite = 1))).toEqual(['seitentuer'])
+  expect(ids((h) => (h.aussen.nebengebaeude[0].stuetzen[0].ort = [14.5, 0.1]))).toEqual(['pfosten'])
+  expect(ids((h) => (h.geschosse[0].oeffnungen[1].gelaender = true))).toEqual(['fenster'])
+})

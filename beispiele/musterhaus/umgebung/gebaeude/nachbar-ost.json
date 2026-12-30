@@ -1,0 +1,106 @@
+{
+  "format": 1,
+  "name": "Nachbar Ost",
+  "beispiel": true,
+  "lage": { "bezugspunkt": [30, 9], "drehung": 0, "ok_eg_nn": 299.95 },
+  "geschosse": [
+    {
+      "id": "ug",
+      "name": "Untergeschoss",
+      "hoehe_ok": -2.85,
+      "deckenstaerke": 0.3,
+      "umriss": [[0, 0], [9, 0], [9, 9], [0, 9]],
+      "waende": [
+        { "id": "ug-sued", "von": [0.15, 0.15], "bis": [8.85, 0.15], "staerke": 0.3 },
+        { "id": "ug-ost", "von": [8.85, 0.15], "bis": [8.85, 8.85], "staerke": 0.3 },
+        { "id": "ug-nord", "von": [8.85, 8.85], "bis": [0.15, 8.85], "staerke": 0.3 },
+        { "id": "ug-west", "von": [0.15, 8.85], "bis": [0.15, 0.15], "staerke": 0.3 }
+      ],
+      "oeffnungen": [
+        { "id": "ug-gartentuer", "wand": "ug-sued", "art": "fenster", "abstand": 1.2, "breite": 1.8, "hoehe": 2.1, "bruestung": 0, "fluegel": 2 },
+        { "id": "ug-fenster", "wand": "ug-sued", "art": "fenster", "abstand": 5.6, "breite": 1.6, "hoehe": 1.1, "bruestung": 1, "fluegel": 2 }
+      ]
+    },
+    {
+      "id": "eg",
+      "name": "Erdgeschoss",
+      "hoehe_ok": 0,
+      "deckenstaerke": 0.35,
+      "umriss": [[0, 0], [9, 0], [9, 9], [0, 9]],
+      "waende": [
+        { "id": "eg-sued", "von": [0.15, 0.15], "bis": [8.85, 0.15], "staerke": 0.3 },
+        { "id": "eg-ost", "von": [8.85, 0.15], "bis": [8.85, 8.85], "staerke": 0.3 },
+        { "id": "eg-nord", "von": [8.85, 8.85], "bis": [0.15, 8.85], "staerke": 0.3 },
+        { "id": "eg-west", "von": [0.15, 8.85], "bis": [0.15, 0.15], "staerke": 0.3 }
+      ],
+      "oeffnungen": [
+        { "id": "eg-haustuer", "wand": "eg-nord", "art": "tuer", "abstand": 3.4, "breite": 1.1, "hoehe": 2.1, "bruestung": 0 },
+        { "id": "eg-nord-1", "wand": "eg-nord", "art": "fenster", "abstand": 0.9, "breite": 1.2, "hoehe": 1.2, "bruestung": 0.9 },
+        { "id": "eg-nord-2", "wand": "eg-nord", "art": "fenster", "abstand": 6.1, "breite": 1.6, "hoehe": 1.2, "bruestung": 0.9, "fluegel": 2 },
+        {
+          "id": "eg-sued-1",
+          "wand": "eg-sued",
+          "art": "fenster",
+          "abstand": 1.2,
+          "breite": 1.8,
+          "hoehe": 2.2,
+          "bruestung": 0,
+          "gelaender": true,
+          "fluegel": 2
+        },
+        {
+          "id": "eg-sued-2",
+          "wand": "eg-sued",
+          "art": "fenster",
+          "abstand": 5.5,
+          "breite": 1.8,
+          "hoehe": 2.2,
+          "bruestung": 0,
+          "gelaender": true,
+          "fluegel": 2
+        },
+        { "id": "eg-west-1", "wand": "eg-west", "art": "fenster", "abstand": 2.2, "breite": 1.2, "hoehe": 1.2, "bruestung": 0.9 },
+        { "id": "eg-west-2", "wand": "eg-west", "art": "fenster", "abstand": 5.8, "breite": 1.2, "hoehe": 1.2, "bruestung": 0.9 }
+      ]
+    },
+    {
+      "id": "dg",
+      "name": "Dachgeschoss",
+      "hoehe_ok": 2.8,
+      "deckenstaerke": 0.3,
+      "umriss": [[0, 0], [9, 0], [9, 9], [0, 9]],
+      "waende": [
+        { "id": "dg-sued", "von": [0.15, 0.15], "bis": [8.85, 0.15], "staerke": 0.3 },
+        { "id": "dg-ost", "von": [8.85, 0.15], "bis": [8.85, 8.85], "staerke": 0.3 },
+        { "id": "dg-nord", "von": [8.85, 8.85], "bis": [0.15, 8.85], "staerke": 0.3 },
+        { "id": "dg-west", "von": [0.15, 8.85], "bis": [0.15, 0.15], "staerke": 0.3 }
+      ],
+      "oeffnungen": [
+        { "id": "dg-fenster-west", "wand": "dg-west", "art": "fenster", "abstand": 3.4, "breite": 1.9, "hoehe": 1.3, "bruestung": 0.9, "fluegel": 2 },
+        { "id": "gaube-fenster-1", "wand": "gaube-ost", "art": "fenster", "abstand": 0.5, "breite": 1.1, "hoehe": 1, "bruestung": 1 },
+        { "id": "gaube-fenster-2", "wand": "gaube-ost", "art": "fenster", "abstand": 2.3, "breite": 1.1, "hoehe": 1, "bruestung": 1 }
+      ]
+    }
+  ],
+  "dach": {
+    "id": "dach",
+    "form": "satteldach",
+    "geschoss": "dg",
+    "neigung": 30,
+    "firstrichtung": "x",
+    "kniestock": 0.4,
+    "ueberstand": 0.5,
+    "ueberstand_giebel": 0.2,
+    "dicke": 0.25,
+    "gauben": [{"id": "gaube-ost", "seite": "klein", "abstand": 2.5, "breite": 4, "zurueck": 0.8, "hoehe": 2.35}],
+    "aufbauten": [
+      { "id": "solar", "art": "solar", "seite": "gross", "abstand": 0.8, "breite": 5.5, "zurueck": 0.5, "laenge": 3.5 },
+      { "id": "dachfenster", "art": "dachfenster", "seite": "gross", "abstand": 7, "breite": 0.8, "zurueck": 1.8, "laenge": 1.2 },
+      { "id": "schornstein", "art": "schornstein", "seite": "klein", "abstand": 7.6, "breite": 0.5, "zurueck": 3.6, "laenge": 0.5, "hoehe": 0.9 }
+    ]
+  },
+  "aussen": {
+    "treppen": [{"id": "eingangstreppe", "von": [5.05, 11.1], "bis": [5.05, 10.5], "breite": 1.6, "steigungen": 2, "hoehe_von": -0.33, "hoehe_bis": 0}],
+    "terrassen": [{"id": "eingang", "name": "Eingang", "umriss": [[4.1, 9], [6, 9], [6, 10.5], [4.1, 10.5]], "hoehe_ok": 0}]
+  }
+}

@@ -1,7 +1,7 @@
 import { unionArea } from './area.ts'
 import { houseToWorld, storeyAbove } from './house.ts'
 import { bounds, contains, corners, crossing, distance, distanceToOutline, distanceToSegment, edges, middlesBetween, signedArea, strip, type Vec2 } from './plane.ts'
-import { roofSkin, type RoofSkin } from './roof.ts'
+import { dormers, overhangs, roofSkin, type RoofSkin } from './roof.ts'
 import type { House, Storey } from './schema.ts'
 import { format, texts } from './texts.ts'
 import type { World } from './walk.ts'
@@ -53,7 +53,7 @@ export interface Measured {
   value: number | string | null
   /** Why there is no value. */
   reason: string | null
-  /** The setback's reserve at the high terrace or outside stair that is closest. */
+  /** The setback's reserve at the closest of the parts that may need one of their own: dormers, outbuildings, high terraces and outside stairs. */
   outside?: { name: string; value: number }
 }
 
@@ -77,7 +77,8 @@ export interface Setback {
 }
 
 /** Outlines in world coordinates. */
-export type Part = 'haus' | 'dach' | 'terrassen' | 'aussentreppen'
+export const PARTS = ['haus', 'dach', 'terrassen', 'aussentreppen', 'nebengebaeude'] as const
+export type Part = (typeof PARTS)[number]
 export function outlines(house: House, part: Part): Vec2[][] | null {
   const world = (outline: Vec2[]) => outline.map((p) => houseToWorld(house.lage, p))
   switch (part) {
@@ -87,14 +88,20 @@ export function outlines(house: House, part: Part): Vec2[][] | null {
       return house.aussen.terrassen.map((t) => world(t.umriss))
     case 'aussentreppen':
       return house.aussen.treppen.map((t) => world(strip(t.von, t.bis, t.breite)))
+    case 'nebengebaeude':
+      return house.aussen.nebengebaeude.map((b) => world(b.umriss))
     case 'dach': {
       const storey = house.geschosse.find((g) => g.id === house.dach?.geschoss)
       if (!storey) return null
-      const [box, o] = [bounds(storey.umriss), house.dach!.ueberstand]
-      return [world([[box.minX - o, box.minY - o], [box.maxX + o, box.minY - o], [box.maxX + o, box.maxY + o], [box.minX - o, box.maxY + o]])]
+      const box = bounds(storey.umriss)
+      const { eaves, gables } = overhangs(house.dach!)
+      const [x, y] = house.dach!.firstrichtung === 'x' ? [gables, [eaves, eaves] as const] : [[eaves, eaves] as const, gables]
+      return [world([[box.minX - x[0], box.minY - y[0]], [box.maxX + x[1], box.minY - y[0]], [box.maxX + x[1], box.maxY + y[1]], [box.minX - x[0], box.maxY + y[1]]])]
     }
   }
 }
+
+const ALL_SEALED: Part[] = ['haus', 'terrassen', 'aussentreppen', 'nebengebaeude']
 
 /** Shortest distance between two outlines' lines; 0 when they cross. */
 function gap(a: Vec2[], b: Vec2[]): number {
@@ -156,17 +163,18 @@ function roofShare(skin: RoofSkin, side: [Vec2, Vec2], house: House, rule: Setba
   return rise * (steep?.anteil ?? 0)
 }
 
-function outsideParts({ aussen: { terrassen, treppen } }: House) {
+function outsideParts({ aussen: { terrassen, treppen, nebengebaeude } }: House) {
   return [
     ...terrassen.map((t) => ({ name: t.name, outline: t.umriss, top: t.hoehe_ok })),
     ...treppen.map((t) => ({ name: t.id, outline: strip(t.von, t.bis, t.breite), top: Math.max(t.hoehe_von, t.hoehe_bis) })),
+    ...nebengebaeude.map((b) => ({ name: b.name, outline: b.umriss, top: b.hoehe_ok + b.hoehe + b.dachstaerke })),
   ]
 }
 
 function setbackReserve({ terrain, measured, plot }: World, house: House, rule: Setback, line: Vec2[] | undefined): Measured {
   const skin = roofSkin(house)
   if (!skin) return unknown(texts.noRoof)
-  if (house.dach!.ueberstand > rule.ueberstand_bis) return unknown(texts.wideOverhang(rule.ueberstand_bis))
+  if (overhangs(house.dach!).largest > rule.ueberstand_bis) return unknown(texts.wideOverhang(rule.ueberstand_bis))
   const boundary = line ?? plot.grundstueck.grenze
   const parts = outsideParts(house)
   const all = [...house.geschosse.map((g) => g.umriss), ...parts.map((p) => p.outline)].flat()
@@ -191,7 +199,12 @@ function setbackReserve({ terrain, measured, plot }: World, house: House, rule: 
     storeyAbove(house, storey)?.hoehe_ok ?? skin.eaves + roofShare(skin, side, house, rule)
   const value = Math.min(...house.geschosse.map((g) => smallest(g.umriss, topOf(g))))
   if (value === Infinity) return unknown(texts.underground)
-  const outside = high.map((h) => ({ name: h.name, value: smallest(h.outline, () => h.top) })).sort((a, b) => a.value - b.value)[0]
+  // The front and cheeks of a dormer, as if they were walls from the ground up. Its back lies in the roof.
+  const raised = dormers(house).map((d) => {
+    const isBack = (side: [Vec2, Vec2]) => side.every((p) => d.outline.slice(2).some((q) => distance(p, q) < 1e-6))
+    return { name: d.id, value: smallest(d.outline, (side) => (isBack(side) ? -Infinity : d.ceiling + house.dach!.dicke)) }
+  })
+  const outside = [...high.map((h) => ({ name: h.name, value: smallest(h.outline, () => h.top) })), ...raised].sort((a, b) => a.value - b.value)[0]
   return { ...known(value), ...(outside && { outside }) }
 }
 
@@ -224,9 +237,9 @@ export function measure(world: World, name: MeasureName, setback?: Setback, line
 
   switch (name) {
     case 'grundflaeche_haus': return known(sealed(['haus']))
-    case 'grundflaeche_mit_terrassen': return known(sealed(['haus', 'terrassen', 'aussentreppen']))
+    case 'grundflaeche_mit_terrassen': return known(sealed(ALL_SEALED))
     case 'grz_haus': return known(sealed(['haus']) / plotArea)
-    case 'grz_mit_terrassen': return known(sealed(['haus', 'terrassen', 'aussentreppen']) / plotArea)
+    case 'grz_mit_terrassen': return known(sealed(ALL_SEALED) / plotArea)
     case 'erdgeschoss_nn': return known(house.lage.ok_eg_nn)
     case 'traufhoehe_nn': return height('eaves', 'nn')
     case 'traufhoehe_ueber_eg': return height('eaves', 'eg')
@@ -240,7 +253,7 @@ export function measure(world: World, name: MeasureName, setback?: Setback, line
     case 'firsthoehe_ueber_gelaende_hoch': return height('ridge', 'hoch')
     case 'dachneigung': return skin ? known(skin.slope) : unknown(texts.noRoof)
     case 'kniestock': return dach ? known(dach.kniestock) : unknown(texts.noRoof)
-    case 'dachueberstand': return dach ? known(dach.ueberstand) : unknown(texts.noRoof)
+    case 'dachueberstand': return dach ? known(overhangs(dach).largest) : unknown(texts.noRoof)
     case 'dachform': return dach ? known(dach.form) : unknown(texts.noRoof)
     case 'dachdeckung': return dach ? (dach.deckung ? known(dach.deckung) : unknown(texts.noCovering)) : unknown(texts.noRoof)
     case 'geschosse': return known(house.geschosse.length)

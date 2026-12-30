@@ -1,10 +1,12 @@
-import { along, distance, type Vec2, type Vec3 } from './plane.ts'
+import { houseToWorld } from './house.ts'
+import { along, contains, distance, distanceToOutline, type Vec2, type Vec3 } from './plane.ts'
 import type { House, Plot, Surroundings } from './schema.ts'
 import { texts } from './texts.ts'
 
 /** What does not fit the neighbours of the plot. */
 export function misfits(surroundings: Surroundings, plot: Plot): string[] {
-  return surroundings.gebaeude.flatMap(({ name, seiten, dach }) => {
+  const steps = surroundings.stufen.filter(({ id }) => !plot.gelaende_stufen.some((s) => s.id === id)).map(({ id }) => texts.unknownStep(id))
+  const buildings = surroundings.gebaeude.flatMap(({ name, seiten, dach }) => {
     const building = plot.nachbargebaeude.find((b) => b.name === name)
     if (!building) return [texts.unknownNeighbour(name)]
     const edges = [...seiten.map((side) => side.kante), ...(dach ? [dach.first_kante] : [])]
@@ -13,6 +15,17 @@ export function misfits(surroundings: Surroundings, plot: Plot): string[] {
     if (dach?.traufe !== undefined && building.hoehe_m !== null && dach.traufe >= building.hoehe_m) errors.push(texts.eavesTooHigh(name))
     return errors
   })
+  return [...buildings, ...steps]
+}
+
+/** Whether a corner of the model lies more than a metre outside the footprint. */
+export function misplaced(model: House, footprint: Vec2[]): boolean {
+  return model.geschosse.some(({ umriss }) =>
+    umriss.some((corner) => {
+      const p = houseToWorld(model.lage, corner)
+      return !contains(footprint, p) && distanceToOutline(footprint, p) > 1
+    }),
+  )
 }
 
 /** Materials of a house whose texture the surroundings do not have. */

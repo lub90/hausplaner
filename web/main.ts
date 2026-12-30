@@ -21,14 +21,15 @@ import { rulesPanel } from './rules.ts'
 import { buildScene, disposeScene, toView, type Built } from './scene.ts'
 import { houseOnScreen, statesPanel, type ViewedState } from './states.ts'
 import { texts } from './texts.ts'
-
-const EYES = 1.65
+import { eyeHeight, verticalAngle } from './view.ts'
 
 const canvas = byId<HTMLCanvasElement>('view')
 const variantList = byId<HTMLSelectElement>('variant')
+const heights = byId<HTMLInputElement>('heights')
 const entrance = byId<HTMLButtonElement>('entrance')
 
 byId('variant-label').textContent = texts.variant
+byId('heights-label').textContent = texts.heightLines
 byId('help').textContent = texts.help
 byId('place').textContent = texts.loading
 entrance.textContent = texts.entrance
@@ -50,7 +51,7 @@ let eyes = 0
 
 const renderer = createRenderer()
 const scene = new THREE.Scene()
-const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 600)
+const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 600)
 camera.rotation.order = 'YXZ'
 let daylight: Daylight | null = null
 const choice = firstChoice()
@@ -73,6 +74,7 @@ function setUp(view: THREE.WebGLRenderer) {
   const resize = () => {
     view.setSize(innerWidth, innerHeight, false)
     camera.aspect = innerWidth / innerHeight
+    camera.fov = verticalAngle(camera.aspect)
     camera.updateProjectionMatrix()
   }
   addEventListener('resize', resize)
@@ -98,7 +100,7 @@ function goToEntrance() {
 
 function stand(pose: Pose) {
   at = stood = pose
-  eyes = pose.feet + EYES
+  eyes = world ? eyeHeight(pose.feet, world.ceiling(pose)) : pose.feet
   controls.heading = pose.heading
   controls.pitch = 0
 }
@@ -136,11 +138,11 @@ const currentHouse = () => houseOnScreen(state?.variants, chosen, viewed)
 let drawn = ''
 
 function draw(plot: Plot) {
-  const what = JSON.stringify([plot, currentHouse(), state?.place, state?.surroundings, state?.images])
+  const what = JSON.stringify([plot, currentHouse(), state?.place, state?.surroundings, state?.models, state?.images])
   if (world && what === drawn) return
   const nextWorld = createWorld(plot, currentHouse())
-  const { surroundings, images } = state!
-  const next = buildScene(nextWorld, surroundings, new Looks(surroundings, images, textures, () => daylight?.renewShadows()))
+  const { surroundings, images, models } = state!
+  const next = buildScene(nextWorld, surroundings, models, new Looks(surroundings, images, textures, () => daylight?.renewShadows()))
   textures.keepOnly(Object.values(images))
   world = nextWorld
   if (shown) {
@@ -149,12 +151,19 @@ function draw(plot: Plot) {
     disposeScene(shown)
   }
   shown = next
+  showHeights()
   scene.add(next.group)
   if (next.distance) scene.add(next.distance)
   light()
   if (stood) at = world.settle(stood)
   else goToEntrance()
   drawn = what
+}
+
+/** Only houses with a sloping roof have such lines. */
+function showHeights() {
+  byId('heights-box').hidden = !shown?.heights?.children.length
+  if (shown?.heights) shown.heights.visible = heights.checked
 }
 
 function note(kind: 'error' | 'warning', title: string, lines: string[] = []) {
@@ -262,7 +271,7 @@ function frame(now: number) {
   if (world && at) {
     const by = stride(controls.pressed, controls.heading, controls.run, seconds)
     if (by[0] || by[1]) at = stood = world.move(at, by)
-    const goal = at.feet + EYES
+    const goal = eyeHeight(at.feet, world.ceiling(at))
     eyes += (goal - eyes) * Math.min(1, seconds * 12)
     camera.position.copy(toView([at.x, at.y, eyes]))
     camera.rotation.set((controls.pitch * Math.PI) / 180, ((controls.heading - 90) * Math.PI) / 180, 0)
@@ -280,6 +289,10 @@ variantList.addEventListener('change', () => {
   viewed = null
   show()
   panels.refresh()
+  canvas.focus()
+})
+heights.addEventListener('change', () => {
+  showHeights()
   canvas.focus()
 })
 entrance.addEventListener('click', () => {
