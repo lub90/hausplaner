@@ -5,6 +5,7 @@ export const texts = {
   unknownArgument: (arg: string) => `Unbekannte Angabe „${arg}“.`,
   invalidPort: (port: string) => `Ungültiger Port „${port}“.`,
   noFolder: (dir: string) => `Projektordner nicht gefunden: ${dir}`,
+  internal: (detail: string) => `Unerwarteter Fehler beim Laden: ${detail}`,
   missingFile: 'Die Datei fehlt.',
   unreadable: (detail: string) => `Die Datei ist nicht lesbar: ${detail}`,
   tooLarge: 'Die Datei ist zu groß (mehr als 5 MB).',

@@ -21,6 +21,11 @@ const HEADERS = {
     "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 }
 
+/** Only this computer can connect. */
+export function listen(server: Server, port: number, ready: () => void) {
+  server.listen(port, '127.0.0.1', ready)
+}
+
 export interface AppServer {
   server: Server
   /** Tells all open pages that there is a new state. */
@@ -40,6 +45,11 @@ export function createAppServer(store: ProjectStore, pageDir: string): AppServer
     // A foreign name that resolves to 127.0.0.1 must not read the project (DNS rebinding).
     const port = (server.address() as AddressInfo | null)?.port
     if (request.headers.host !== `127.0.0.1:${port}` && request.headers.host !== `localhost:${port}`) {
+      return fail(403, 'Forbidden')
+    }
+    // Other pages could not read an answer anyway; this also keeps them from opening event streams.
+    const site = request.headers['sec-fetch-site']
+    if (site !== undefined && site !== 'same-origin' && site !== 'none' && request.url?.startsWith('/api/')) {
       return fail(403, 'Forbidden')
     }
     if (request.method !== 'GET') return fail(405, 'Method not allowed')

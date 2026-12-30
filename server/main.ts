@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { readArgs, type Args } from './args.ts'
-import { createAppServer } from './http.ts'
+import { createAppServer, listen } from './http.ts'
 import { ProjectStore } from './load.ts'
 import { texts } from './texts.ts'
 import { watchProject } from './watch.ts'
@@ -32,7 +32,7 @@ server.on('error', (error: NodeJS.ErrnoException) => {
   console.error(error.code === 'EADDRINUSE' ? texts.portInUse(args.port) : error.message)
   process.exit(1)
 })
-server.listen(args.port, '127.0.0.1', () => {
+listen(server, args.port, () => {
   report()
   for (const warning of store.state.warnings) console.warn(texts.warning(warning))
   console.log(texts.running(store.state.name ?? args.project, `http://127.0.0.1:${(server.address() as AddressInfo).port}`))

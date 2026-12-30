@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { houseToWorld, slabs, stairRuns, wallShapes, worldToHouse } from './house.ts'
+import { houseToWorld, slabs, stairRuns, wallFace, wallShapes, worldToHouse } from './house.ts'
+import { signedArea } from './plane.ts'
 import { ridgeHeight, roofFaces, roofUnderside } from './roof.ts'
 import { testHouse } from './testhouse.ts'
 import { parseHouse } from './validate.ts'
@@ -92,6 +93,15 @@ describe('walls', () => {
     const wall = wallShapes(house()).find((w) => w.wall.id === 'eg-s')!
     expect(wall.openings.map((o) => o.id)).toEqual(['tuer', 'fenster'])
   })
+})
+
+it('leaves exactly the openings free in the wall face', () => {
+  const h = house((r) => (r.geschosse[0].oeffnungen[1].bruestung = 0.4))
+  const { outline, holes } = wallFace(wallShapes(h).find((w) => w.wall.id === 'eg-s')!)
+  expect(holes).toHaveLength(1)
+  // 10 m with corners × 2.7 m, less the door 1 × 2.1 m; the window 1.5 × 2.2 m is a hole.
+  expect(Math.abs(signedArea(outline))).toBeCloseTo(27 - 2.1, 1)
+  expect(Math.abs(signedArea(holes[0]!))).toBeCloseTo(3.3, 1)
 })
 
 it('cuts the stairwell into the slab above only', () => {

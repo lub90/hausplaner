@@ -55,9 +55,13 @@ async function readProjectFile(root: string, reference: string): Promise<Result<
 
 function hasPushLock(root: string): Promise<boolean> {
   return new Promise((done) => {
-    execFile('git', ['-C', root, 'config', '--get', 'core.hooksPath'], { windowsHide: true }, (error, stdout) =>
-      done(!error && stdout.trim() !== ''),
-    )
+    // Asks git for the hook it would really run, wherever core.hooksPath points.
+    const args = ['-C', root, 'rev-parse', '--git-path', 'hooks/pre-push']
+    execFile('git', args, { windowsHide: true }, async (error, stdout) => {
+      if (error) return done(false)
+      const hook = await stat(resolve(root, stdout.trim())).catch(() => null)
+      done(hook?.isFile() ?? false)
+    })
   })
 }
 
@@ -87,7 +91,13 @@ export class ProjectStore {
 
   /** Reads all files again. Calls run one after another. */
   reload(): Promise<void> {
-    this.#queue = this.#queue.then(() => this.#load())
+    this.#queue = this.#queue
+      .then(() => this.#load())
+      .catch((error: Error) => {
+        // Stay usable: the next reload may work again.
+        const problems = [{ file: PROJECT_FILE, messages: [texts.internal(error.message)] }]
+        this.#state = { ...this.#state, version: this.#state.version + 1, problems }
+      })
     return this.#queue
   }
 

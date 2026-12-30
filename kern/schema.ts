@@ -9,7 +9,7 @@ const point3 = z.tuple([number, number, number])
 const polygon = z.array(point2).min(3)
 const id = z.string().min(1)
 
-export const projectSchema = z.looseObject({
+export const projectSchema = z.object({
   format: z.literal(1),
   name: z.string(),
   // Missing counts as confidential.
@@ -19,13 +19,14 @@ export const projectSchema = z.looseObject({
   aktive_variante: z.string().nullable().default(null),
 })
 
-// Loose: the plot file also carries sources and notes the view does not need.
-export const plotSchema = z.looseObject({
-  grundstueck: z.looseObject({ grenze: polygon }),
+// Unknown fields (sources, notes, parcel numbers) are allowed in project and plot, but dropped here, so
+// they never reach the browser.
+export const plotSchema = z.object({
+  grundstueck: z.object({ grenze: polygon }),
   gelaende_hoehenpunkte: z.array(point3).min(3),
   nachbargebaeude: z
     .array(
-      z.looseObject({
+      z.object({
         name: z.string(),
         grundriss: polygon,
         // Height above the highest terrain point at the building's corners.

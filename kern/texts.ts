@@ -2,6 +2,8 @@
 
 export const texts = {
   invalidJson: (detail: string) => `Kein gültiges JSON: ${detail}`,
+  jsonAt: (line: string, column: string) => `Fehler in Zeile ${line}, Spalte ${column}.`,
+  jsonIncomplete: 'Die Datei ist unvollständig oder kein JSON.',
   emptyFile: 'Die Datei ist leer.',
   duplicateId: (id: string) => `Die id „${id}“ kommt mehrfach vor.`,
   wallWithoutLength: (id: string) => `Wand „${id}“ hat keine Länge.`,

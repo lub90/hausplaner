@@ -75,6 +75,26 @@ export function wallShapes(house: House): WallShape[] {
   )
 }
 
+/** Wall face as [along, up]: openings that reach the floor notch the outline, the others are holes. */
+export function wallFace({ length, before, after, top, openings }: WallShape): { outline: Vec2[]; holes: Vec2[][] } {
+  // Holes must not touch each other or the outline, or they cannot be triangulated.
+  const GAP = 0.001
+  const reachFloor = openings.filter((o) => o.bruestung === 0).sort((a, b) => a.abstand - b.abstand)
+  const outline: Vec2[] = [[-before, 0]]
+  for (const o of reachFloor) {
+    const [left, right] = [Math.max(o.abstand + GAP, -before + GAP), Math.min(o.abstand + o.breite - GAP, length + after - GAP)]
+    outline.push([left, 0], [left, o.hoehe - GAP], [right, o.hoehe - GAP], [right, 0])
+  }
+  outline.push([length + after, 0], ...top.toReversed())
+  const holes = openings
+    .filter((o) => o.bruestung > 0)
+    .map((o): Vec2[] => {
+      const [l, r, b, t] = [o.abstand + GAP, o.abstand + o.breite - GAP, o.bruestung + GAP, o.bruestung + o.hoehe - GAP]
+      return [[l, b], [l, t], [r, t], [r, b]]
+    })
+  return { outline, holes }
+}
+
 export interface Slab {
   storey: Storey
   outline: Vec2[]

@@ -1,13 +1,13 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { request } from 'node:http'
+import { request, type IncomingHttpHeaders } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { testHouse, testPlot } from '../kern/testhouse.ts'
 import { readArgs } from './args.ts'
-import { createAppServer } from './http.ts'
+import { createAppServer, listen } from './http.ts'
 import { ProjectStore } from './load.ts'
 import { watchProject } from './watch.ts'
 
@@ -105,6 +105,25 @@ describe('store', () => {
     }
   })
 
+  it('refuses a variants folder outside the project', async () => {
+    mkdirSync(join(base, 'fremd', 'b'), { recursive: true })
+    writeFileSync(join(base, 'fremd', 'b', 'haus.json'), JSON.stringify(testHouse()))
+    write('projekt.json', project({ varianten: '../fremd', aktive_variante: null }))
+    const { state } = await load()
+    expect(state.variants).toEqual([])
+    expect(state.problems[0]!.messages[0]).toMatch(/aus dem Projektordner hinaus/)
+  })
+
+  it('does not quote the content of a broken file', async () => {
+    write('grundstueck.json', 'token=geheim')
+    expect(JSON.stringify((await load()).state)).not.toContain('token')
+  })
+
+  it('refuses very large files', async () => {
+    write('grundstueck.json', ' '.repeat(5 * 1024 * 1024 + 1))
+    expect((await load()).state.problems[0]!.messages[0]).toMatch(/zu groß/)
+  })
+
   it('refuses links that leave the project', async () => {
     mkdirSync(join(base, 'fremd'))
     writeFileSync(join(base, 'fremd', 'haus.json'), JSON.stringify(testHouse()))
@@ -120,10 +139,11 @@ describe('store', () => {
   it('warns when a confidential project has no push lock', async () => {
     write('projekt.json', project({ vertraulich: undefined }))
     execFileSync('git', ['init', '-q', root])
-    // An empty local value hides one from the machine's global configuration.
-    execFileSync('git', ['-C', root, 'config', 'core.hooksPath', ''])
-    expect((await load()).state.warnings).toEqual([expect.stringMatching(/Push-Sperre/)])
     execFileSync('git', ['-C', root, 'config', 'core.hooksPath', '.githooks'])
+    // The setting alone blocks nothing.
+    expect((await load()).state.warnings).toEqual([expect.stringMatching(/Push-Sperre/)])
+    mkdirSync(join(root, '.githooks'))
+    write('.githooks/pre-push', '#!/bin/sh\nexit 1\n')
     expect((await load()).state.warnings).toEqual([])
   })
 })
@@ -136,7 +156,7 @@ describe('server', () => {
     writeFileSync(join(page, 'index.html'), '<title>Seite</title>')
     writeFileSync(join(base, 'geheim.txt'), 'geheim')
     const app = createAppServer(store, page)
-    await new Promise<void>((done) => app.server.listen(0, '127.0.0.1', done))
+    await new Promise<void>((done) => listen(app.server, 0, done))
     cleanup.push(() => {
       app.server.closeAllConnections()
       app.server.close()
@@ -145,12 +165,15 @@ describe('server', () => {
   }
 
   /** node:http, because fetch normalises paths and forbids setting Host. */
-  const get = (port: number, path: string, options: { host?: string; method?: string } = {}) =>
-    new Promise<{ status: number; body: string }>((done, fail) => {
-      const headers = { Host: options.host ?? `127.0.0.1:${port}` }
+  const get = (port: number, path: string, options: { host?: string; method?: string; site?: string } = {}) =>
+    new Promise<{ status: number; body: string; headers: IncomingHttpHeaders }>((done, fail) => {
+      const headers = {
+        Host: options.host ?? `127.0.0.1:${port}`,
+        ...(options.site && { 'Sec-Fetch-Site': options.site }),
+      }
       request({ host: '127.0.0.1', port, path, method: options.method ?? 'GET', headers }, (response) => {
         let body = ''
-        response.on('data', (part) => (body += part)).on('end', () => done({ status: response.statusCode!, body }))
+        response.on('data', (part) => (body += part)).on('end', () => done({ status: response.statusCode!, body, headers: response.headers }))
       })
         .on('error', fail)
         .end()
@@ -166,6 +189,30 @@ describe('server', () => {
   it('refuses foreign host names', async () => {
     const { port } = await serve()
     expect((await get(port, '/api/stand', { host: `evil.example:${port}` })).status).toBe(403)
+  })
+
+  it('listens on this computer only', async () => {
+    const { server } = await serve()
+    expect((server.address() as AddressInfo).address).toBe('127.0.0.1')
+  })
+
+  it('keeps other pages from embedding or reading anything', async () => {
+    const { port } = await serve()
+    for (const path of ['/', '/api/stand']) {
+      const { headers } = await get(port, path)
+      expect(headers['cross-origin-resource-policy']).toBe('same-origin')
+      expect(headers['x-content-type-options']).toBe('nosniff')
+      expect(headers['content-security-policy']).toContain("frame-ancestors 'none'")
+      expect(headers['access-control-allow-origin']).toBeUndefined()
+    }
+    expect((await get(port, '/api/ereignisse', { site: 'cross-site' })).status).toBe(403)
+    expect((await get(port, '/api/stand', { site: 'same-origin' })).status).toBe(200)
+  })
+
+  it('does not pass on fields the view does not know', async () => {
+    write('grundstueck.json', { ...testPlot(), notiz: 'vertraulich', grundstueck: { ...testPlot().grundstueck, nummer: 'vertraulich' } })
+    const { port } = await serve()
+    expect((await get(port, '/api/stand')).body).not.toContain('vertraulich')
   })
 
   it('only reads', async () => {
