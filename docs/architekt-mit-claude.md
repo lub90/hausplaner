@@ -23,6 +23,7 @@ npm run bild -- --projekt <Projektordner> --ansicht aussen=suedwest --ansicht ba
 - Ohne `--ansicht` entstehen vier Bilder des Hauses von Süd, West, Nord und Ost. Mehrere Ansichten in einen Aufruf legen: Das Licht wird nur einmal gerechnet, das dauert meist eine halbe bis eine Minute.
 - Orte: `aussen` (nord, nordost, ost, suedost, sued, suedwest, west, nordwest), `bauteil` (Raum, Fenster, Möbel, …), `geschoss` mit `punkt=x,y` in Hauskoordinaten, oder nur `punkt=x,y` auf dem Grundstück. Dazu `blick` (0 Norden, 90 Osten, 180 Süden, 270 Westen) und `neigung` in Grad. Genau ein Ort je Ansicht.
 - `--variante <Ordner>` für eine andere Variante. Für einen Vergleich beide mit denselben Ansichten aufnehmen.
+- Verdeckt ein Baum das Haus, eine andere Seite oder `punkt` nehmen.
 - Der Befehl nennt die Dateien. Alle ansehen, bevor du urteilst. Steht dort, dass das Licht noch nicht fertig ist, nichts über Helligkeit sagen.
 - Die Bilder zeigen heute 12 Uhr bei Sonne. Türblätter und Dachfenster fehlen im Modell, Nachbarn und Bäume sind vereinfacht. Das nicht dem Entwurf anlasten.
 - Bilder echter Projekte nie in dieses Repository legen. Der Befehl braucht Edge, Chrome oder Chromium.

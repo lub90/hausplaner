@@ -43,6 +43,13 @@ viewpoint when it opens and when the address changes; afterwards one walks on as
 - Claude's own browser tools: nothing to build but the viewpoint, but not there in every session. The viewpoint works for them too.
 - A browser package such as Playwright: less code, but a large dependency that downloads its own browser.
 
+## Tried on a copy of the example
+
+Idea "higher knee wall" (1.0 to 1.6 m) as a new variant, following the guide: the ridge rule, already broken by 0.254 m, is then broken
+by 0.854 m; the eaves rule stays unclear because point 001 is open; the number of full storeys stays unclear because a value
+is missing; the living area grows from 164.92 to 174.47 m². The pictures show the higher wall and the roomier attic. From the
+south-west a tree hides much of the house, so the guide says to take another side then.
+
 ## Not included
 
 A chat in the page (#14), views from above, pictures of old states, choosing date and sky for pictures.
