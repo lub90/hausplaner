@@ -241,6 +241,19 @@ describe('daylight', () => {
     expect(share(list, 'ost')![1]).toContain('Fensterfläche 3,00 m²')
   })
 
+  it('counts a window whose middle lies between two rooms', () => {
+    const list = all((h) => {
+      // From x = 4 to 8 with a gap from 5.9 to 6.1.
+      eg(h).oeffnungen = [{ id: 'breit', wand: 'eg-s', art: 'fenster', abstand: 3.85, breite: 4, hoehe: 1 }]
+      eg(h).raeume = [
+        { id: 'west', name: 'West', umriss: [[0.3, 0.3], [5.9, 0.3], [5.9, 3.9], [0.3, 3.9]] },
+        { id: 'ost', name: 'Ost', umriss: [[6.1, 0.3], [9.7, 0.3], [9.7, 3.9], [6.1, 3.9]] },
+      ]
+    })
+    expect(at(list, 'tageslicht', 'breit')).toEqual([])
+    expect(share(list, 'west')![1]).toContain('Fensterfläche 1,90 m²')
+  })
+
   it('splits a window in a wall along y as well', () => {
     const list = all((h) => {
       // From y = 1.15 to 5.15; the rooms meet at y = 4.
