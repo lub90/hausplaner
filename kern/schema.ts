@@ -196,7 +196,7 @@ const storey = z.strictObject({
   /** Material of the floor. */
   boden: id.optional(),
   waende: z.array(wall).max(200).default([]),
-  oeffnungen: z.array(opening).default([]),
+  oeffnungen: z.array(opening).max(2000).default([]),
   raeume: z.array(room).max(200).default([]),
   treppen: z.array(storeyStair).default([]),
   moebel: z.array(furniture).max(500).default([]),
@@ -232,7 +232,7 @@ const outbuilding = z.strictObject({
   hoehe: size,
   dachstaerke: size.default(0.2),
   waende: z.array(wall).max(200).default([]),
-  oeffnungen: z.array(opening).default([]),
+  oeffnungen: z.array(opening).max(500).default([]),
   stuetzen: z.array(z.strictObject({ id, ort: point2, breite: z.number().min(0.02).max(2).default(0.12) })).max(100).default([]),
 })
 
@@ -241,7 +241,7 @@ export const houseSchema = z.strictObject({
   name: z.string(),
   beispiel: z.boolean().default(false),
   lage: z.strictObject({ bezugspunkt: point2, drehung: z.number().min(-360).max(360), ok_eg_nn: altitude }),
-  geschosse: z.array(storey).min(1),
+  geschosse: z.array(storey).min(1).max(20),
   bodenaufbauten: z
     .array(
       z.strictObject({

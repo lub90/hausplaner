@@ -250,6 +250,7 @@ function checkRoofParts(house: House): string[] {
 }
 
 function checkOpenings(house: House, storey: Level): string[] {
+  if (!storey.oeffnungen.length) return []
   const errors: string[] = []
   const walls = openableWalls(house, storey)
   storey.oeffnungen.forEach((o, i) => {
