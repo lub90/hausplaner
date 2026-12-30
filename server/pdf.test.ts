@@ -330,11 +330,12 @@ describe('content', () => {
   })
   it('stays quick with very many openings', async () => {
     const many = Array.from({ length: 2000 }, (_, i) => ({ id: `f${i}`, wand: 'eg-s', art: 'fenster', abstand: i * 0.0045, breite: 0.004, hoehe: 1 }))
-    const start = performance.now()
+    const start = process.threadCpuUsage()
     const [page] = (await draw(100, (h) => (h.geschosse[0].oeffnungen = many))).pages as [ReadPage]
     expect(page.texts.filter((t) => t.endsWith('× 1,00'))).toHaveLength(2000)
-    // Searching a free place for each took more than 45 s.
-    expect(performance.now() - start).toBeLessThan(40_000)
+    // Searching a free place for each took more than 45 s. Time of this thread alone, so a busy computer does not matter much.
+    const { user, system } = process.threadCpuUsage(start)
+    expect((user + system) / 1e6).toBeLessThan(40)
   })
   it('stays quick with names of any length', async () => {
     const endless = 'x'.repeat(100_000)
