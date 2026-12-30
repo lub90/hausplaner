@@ -299,7 +299,8 @@ describe('smoothing', () => {
   })
   it('leaves an edge of light where it is', () => {
     const at = smooth((column) => (column < 20 ? 1 : 3))
-    for (const row of [0, 10, 20]) expect([at(17, row), at(18, row), at(21, row), at(22, row)]).toEqual([1, 1, 3, 3].map((v) => expect.closeTo(v, 1)))
+    // The points right at the edge hold values in between, which may pull those beside them by 3 % at most.
+    for (const row of [0, 10, 20]) for (const [column, value] of [[17, 1], [18, 1], [21, 3], [22, 3]] as const) expect(Math.abs(at(column, row) / value - 1)).toBeLessThan(0.03)
   })
   it('stays dark where there is no light', () => expect(smooth(() => 0)(5, 5)).toBe(0))
 })
