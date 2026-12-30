@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hausplaner</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <canvas id="view" tabindex="0"></canvas>
+    <header id="bar">
+      <strong id="project"></strong>
+      <label><span id="variant-label"></span> <select id="variant"></select></label>
+      <button id="entrance" type="button"></button>
+    </header>
+    <section id="notes" aria-live="polite"></section>
+    <footer id="status"><span id="place"></span><span id="help"></span></footer>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

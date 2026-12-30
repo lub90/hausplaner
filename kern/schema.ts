@@ -1,0 +1,146 @@
+import { z } from 'zod'
+
+// Keys are German because they are the project's file format (docs/projektformat.md).
+
+// The limits catch slips such as map coordinates among local ones; without them one typo can freeze the view.
+const place = z.number().min(-1000).max(1000)
+const altitude = z.number().min(-500).max(9000)
+const level = z.number().min(-100).max(100)
+const size = z.number().positive().max(100)
+const steps = z.int().min(2).max(100)
+const point2 = z.tuple([place, place])
+const point3 = z.tuple([place, place, altitude])
+const polygon = z.array(point2).min(3).max(500)
+const id = z.string().min(1)
+
+export const projectSchema = z.object({
+  format: z.literal(1),
+  name: z.string(),
+  // Missing counts as confidential.
+  vertraulich: z.boolean().default(true),
+  grundstueck: z.string(),
+  varianten: z.string().default('varianten'),
+  aktive_variante: z.string().nullable().default(null),
+})
+
+// Unknown fields (sources, notes, parcel numbers) are allowed in project and plot, but dropped here, so
+// they never reach the browser.
+export const plotSchema = z.object({
+  grundstueck: z.object({ grenze: polygon }),
+  gelaende_hoehenpunkte: z.array(point3).min(3),
+  nachbargebaeude: z
+    .array(
+      z.object({
+        name: z.string(),
+        grundriss: polygon,
+        // Height above the highest terrain point at the building's corners.
+        hoehe_m: size.nullable(),
+        hoehe_geschaetzt: z.boolean().default(false),
+      }),
+    )
+    .default([]),
+})
+
+const wall = z.strictObject({
+  id,
+  von: point2,
+  bis: point2,
+  staerke: size,
+  tragend: z.enum(['ja', 'nein', 'unbekannt']).default('unbekannt'),
+})
+
+const opening = z.strictObject({
+  id,
+  wand: id,
+  art: z.enum(['tuer', 'fenster', 'durchgang']),
+  abstand: place.min(0),
+  breite: size,
+  hoehe: size,
+  bruestung: level.min(0).default(0),
+})
+
+const room = z.strictObject({
+  id,
+  name: z.string(),
+  umriss: polygon,
+  bodenaufbau: id.optional(),
+})
+
+const stair = z.strictObject({
+  id,
+  von: point2,
+  bis: point2,
+  breite: size,
+  steigungen: steps,
+  nach: id,
+})
+
+const storey = z.strictObject({
+  id,
+  name: z.string(),
+  hoehe_ok: level,
+  deckenstaerke: size,
+  umriss: polygon,
+  waende: z.array(wall).default([]),
+  oeffnungen: z.array(opening).default([]),
+  raeume: z.array(room).default([]),
+  treppen: z.array(stair).default([]),
+})
+
+const roof = z.strictObject({
+  id,
+  form: z.enum(['satteldach', 'walmdach', 'flachdach']),
+  geschoss: id,
+  neigung: z.number().min(0).max(75),
+  firstrichtung: z.enum(['x', 'y']).default('x'),
+  kniestock: level.min(0),
+  ueberstand: z.number().min(0).max(10),
+  dicke: size,
+  deckung: z.string().optional(),
+})
+
+export const houseSchema = z.strictObject({
+  format: z.literal(1),
+  name: z.string(),
+  beispiel: z.boolean().default(false),
+  lage: z.strictObject({ bezugspunkt: point2, drehung: z.number().min(-360).max(360), ok_eg_nn: altitude }),
+  geschosse: z.array(storey).min(1),
+  bodenaufbauten: z
+    .array(
+      z.strictObject({
+        id,
+        name: z.string(),
+        schichten: z.array(z.strictObject({ material: z.string(), dicke: size })).min(1),
+      }),
+    )
+    .default([]),
+  dach: roof.nullable().default(null),
+  aussen: z
+    .strictObject({
+      terrassen: z
+        .array(z.strictObject({ id, name: z.string(), umriss: polygon, hoehe_ok: level }))
+        .default([]),
+      treppen: z
+        .array(
+          z.strictObject({
+            id,
+            von: point2,
+            bis: point2,
+            breite: size,
+            steigungen: steps,
+            hoehe_von: level,
+            hoehe_bis: level,
+          }),
+        )
+        .default([]),
+    })
+    .default({ terrassen: [], treppen: [] }),
+})
+
+export type Project = z.infer<typeof projectSchema>
+export type Plot = z.infer<typeof plotSchema>
+export type House = z.infer<typeof houseSchema>
+export type Storey = House['geschosse'][number]
+export type Wall = Storey['waende'][number]
+export type Opening = Storey['oeffnungen'][number]
+export type Roof = NonNullable<House['dach']>
