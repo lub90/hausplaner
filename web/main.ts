@@ -2,17 +2,22 @@ import * as THREE from 'three'
 import { placeName } from '../kern/place.ts'
 import { createWorld, startPose, type Pose, type Position, type World } from '../kern/walk.ts'
 import type { Location } from '../kern/notes.ts'
+import { partOf, pinned, spotOf } from '../kern/pins.ts'
 import { placeHere, visit } from '../kern/visit.ts'
 import type { Plot } from '../kern/schema.ts'
-import type { AppState } from '../server/load.ts'
+import type { AppState, StoredPoint } from '../server/load.ts'
 import { Address, lightMark } from './address.ts'
 import { advicePanel } from './advice.ts'
+import { api } from './api.ts'
 import { comparePanel } from './compare.ts'
 import { Controls, stride } from './controls.ts'
 import { Daylight, type Progress } from './daylight.ts'
 import { button, byId } from './dom.ts'
 import { Looks, TextureStore } from './looks.ts'
+import { NoteCard } from './notecard.ts'
 import { Panels } from './panels.ts'
+import { PinTool, pinKey } from './pinning.ts'
+import { Pins, type Target } from './pins.ts'
 import { pointsPanel, talksPanel } from './points.ts'
 import { areasPanel } from './areas.ts'
 import { floorsPanel } from './floors.ts'
@@ -32,6 +37,7 @@ const entrance = byId<HTMLButtonElement>('entrance')
 
 byId('variant-label').textContent = texts.variant
 byId('heights-label').textContent = texts.heightLines
+byId('pins-label').textContent = texts.notesShown
 byId('help').textContent = texts.help
 byId('place').textContent = texts.loading
 entrance.textContent = texts.entrance
@@ -58,6 +64,7 @@ camera.rotation.order = 'YXZ'
 let daylight: Daylight | null = null
 const choice = firstChoice()
 const controls = new Controls(canvas)
+const pins = new Pins(canvas, scene, camera)
 
 function createRenderer(): THREE.WebGLRenderer | null {
   try {
@@ -148,9 +155,12 @@ function show() {
   variantList.disabled = ids.length < 2
   drawingError = null
   showNotes()
+  if (viewed) pinTool.stop()
+  showPinButtons()
   if (!state.plot) return plan.update()
   try {
     draw(state.plot)
+    pins.show(pinned(state.points, chosen))
   } catch (error) {
     console.error(error)
     drawingError = (error as Error).message
@@ -178,6 +188,7 @@ function draw(plot: Plot) {
     disposeScene(shown)
   }
   shown = next
+  pins.use(nextWorld, next)
   showHeights()
   scene.add(next.group)
   if (next.distance) scene.add(next.distance)
@@ -239,12 +250,82 @@ function showHeightsBox() {
   byId('heights-box').hidden = plan.shown || !shown?.heights?.children.length
 }
 
+const describe = ({ part, ort }: Target) => {
+  const kind = part !== null && world?.house ? partOf(world.house, part) : null
+  if (kind) return texts.pinTarget(kind.kind, kind.name ?? part!)
+  return 'geschoss' in ort ? texts.pinAir : texts.pinOutside
+}
+const pinTool = new PinTool(byId('pinning'), pins, describe, () => {
+  canvas.classList.toggle('pinning', pinTool.active)
+  byId('pin').setAttribute('aria-pressed', String(pinTool.active))
+  if (!plan.shown) byId('help').textContent = pinTool.active ? texts.pinHelp : texts.help
+})
+const card = new NoteCard(byId('note'), {
+  save: api.savePoint,
+  reload: load,
+  variant: () => chosen,
+  edit(point) {
+    panels.show(points)
+    points.edit(point)
+  },
+  move: pin,
+  closed: () => canvas.focus(),
+})
+
+/** The elements of an old state may no longer exist. */
+const canPin = () => !viewed && Boolean(world)
+
+function showPinButtons() {
+  byId('pins-box').hidden = byId('pin').hidden = plan.shown
+  const button = byId<HTMLButtonElement>('pin')
+  button.disabled = !canPin()
+  button.title = viewed ? texts.pinOldState : texts.pinNoteHint
+}
+
+function showPins(on: boolean) {
+  pins.visible = byId<HTMLInputElement>('pins').checked = on
+  showCross()
+}
+
+/** Chooses the place of a note, a new one or `point`. */
+function pin(point: StoredPoint | null) {
+  if (!canPin()) return
+  if (card.busy) return card.remind()
+  card.close()
+  if (plan.shown) showPlan(false)
+  if (document.pointerLockElement) document.exitPointerLock()
+  showPins(true)
+  pinTool.start(point)
+  canvas.focus()
+}
+
+controls.tap = (x, y) => {
+  if (pinTool.active) {
+    const chosenPlace = pinTool.tap(x, y, controls.run)
+    if (chosenPlace?.moving) void card.change(chosenPlace.moving, { ort: chosenPlace.target.ort })
+    else if (chosenPlace) card.write(chosenPlace.target.ort, describe(chosenPlace.target))
+    return true
+  }
+  const point = pins.at(x, y)
+  if (!point) return false
+  if (document.pointerLockElement) document.exitPointerLock()
+  if (card.busy) card.remind()
+  else card.open(point)
+  return true
+}
+
+function showCross() {
+  byId('cross').hidden = document.pointerLockElement !== canvas || !pins.visible
+}
+
 /** Switches between walking and the floor plan. The viewer stays where they are. */
 function showPlan(on: boolean) {
   if (on) plan.open()
   else plan.close()
   if (on && document.pointerLockElement) document.exitPointerLock()
+  if (on) pinTool.stop()
   showHeightsBox()
+  showPinButtons()
   planToggle.textContent = on ? texts.view3d : texts.plan2d
   byId('help').textContent = on ? texts.planHelp : texts.help
   if (!on) canvas.focus()
@@ -261,11 +342,16 @@ const places = {
   here: () => (world && at ? placeHere(world, at) : null),
   visit(place: Location) {
     const pose = world && visit(world, place)
-    if (pose) stand(pose)
+    if (pose) {
+      stand(pose)
+      controls.pitch = pose.pitch ?? 0
+    }
     if (pose && plan.shown) showPlan(false)
     return Boolean(pose)
   },
   reload: load,
+  pin,
+  has: (place: Location) => !world || spotOf(world, place) !== null,
 }
 panels.add(comparePanel({ state: () => state, variant: () => chosen, view, viewed: () => viewed }))
 panels.add(areasPanel({ state: () => state, house: currentHouse }))
@@ -274,7 +360,8 @@ panels.add(lights)
 panels.add(plansPanel(() => chosen, () => viewed))
 panels.add(rulesPanel({ state: () => state, world: () => world }))
 panels.add(advicePanel({ house: currentHouse, world: () => world, visit: places.visit }))
-panels.add(pointsPanel(places))
+const points = pointsPanel(places)
+panels.add(points)
 panels.add(talksPanel(places))
 
 let loading: Promise<void> = Promise.resolve()
@@ -293,6 +380,7 @@ function load(): Promise<void> {
     }
     show()
     panels.refresh()
+    card.refresh(state.points)
     address.arrive()
   })
   return loading
@@ -316,6 +404,8 @@ function frame(now: number) {
     daylight!.look(place === null, seconds)
     shown?.distance?.position.copy(camera.position)
     daylight!.shadows(camera)
+    pins.frame()
+    if (pinTool.active) pinTool.frame([shown?.group.id, ...camera.position, ...camera.rotation, camera.aspect].join(' '), controls.run)
     renderer!.render(scene, camera)
   }
 }
@@ -327,6 +417,25 @@ variantList.addEventListener('change', () => {
 heights.addEventListener('change', () => {
   showHeights()
   canvas.focus()
+})
+byId('pins').addEventListener('change', () => {
+  showPins(byId<HTMLInputElement>('pins').checked)
+  canvas.focus()
+})
+byId('pin').textContent = texts.pinNote
+byId('pin').addEventListener('click', () => (pinTool.active ? pinTool.stop() : pin(null)))
+canvas.addEventListener('pointermove', (event) => (pinTool.pointer = [event.clientX, event.clientY]))
+canvas.addEventListener('pointerleave', () => (pinTool.pointer = null))
+canvas.addEventListener('wheel', (event) => pinTool.active && pinTool.wheel(event.deltaY), { passive: true })
+document.addEventListener('pointerlockchange', showCross)
+addEventListener('keydown', (event) => {
+  if (plan.shown) return
+  const key = pinKey(event, pinTool.active)
+  if (key === 'stop' || (key === 'toggle' && pinTool.active)) pinTool.stop()
+  else if (key === 'toggle') {
+    event.preventDefault()
+    pin(null)
+  }
 })
 entrance.addEventListener('click', () => {
   goToEntrance()

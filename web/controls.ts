@@ -41,6 +41,8 @@ export class Controls {
   pitch = 0
   run = false
   readonly pressed = new Set<Direction>()
+  /** Takes a click at a place in the window; true: it does not catch the mouse. While that is caught, the place is the middle. */
+  tap: ((x: number, y: number) => boolean) | null = null
 
   constructor(canvas: HTMLCanvasElement) {
     const release = () => {
@@ -74,8 +76,11 @@ export class Controls {
       moved += Math.abs(event.movementX) + Math.abs(event.movementY)
       Object.assign(this, turn(this, event.movementX, event.movementY, captured))
     })
-    canvas.addEventListener('click', async () => {
-      if (moved > 4 || document.pointerLockElement === canvas) return
+    canvas.addEventListener('click', async (event) => {
+      if (moved > 4) return
+      const captured = document.pointerLockElement === canvas
+      const { left, top, width, height } = canvas.getBoundingClientRect()
+      if (this.tap?.(...(captured ? [left + width / 2, top + height / 2] as const : [event.clientX, event.clientY] as const)) || captured) return
       try {
         await canvas.requestPointerLock()
       } catch {

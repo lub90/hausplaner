@@ -34,6 +34,7 @@ export class TestElement {
       add: (name: string) => change((all) => all.add(name)),
       remove: (name: string) => change((all) => all.delete(name)),
       contains: (name: string) => names().has(name),
+      toggle: (name: string, on: boolean) => change((all) => (on ? all.add(name) : all.delete(name))),
     }
   }
   append(...children: (TestElement | string)[]) {
@@ -50,6 +51,7 @@ export class TestElement {
     else this.attributes.delete(name)
   }
   setPointerCapture() {}
+  focus() {}
   addEventListener(name: string, listener: (event: unknown) => unknown) {
     this.listeners.set(name, listener)
   }

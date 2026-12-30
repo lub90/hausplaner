@@ -1,4 +1,5 @@
 import type { Location } from '../kern/notes.ts'
+import type { PartKind } from '../kern/pins.ts'
 import { format, texts as common } from '../kern/texts.ts'
 
 export const texts = {
@@ -8,6 +9,34 @@ export const texts = {
   heightLines: 'Höhenlinien 1 m und 2 m',
   clearHeight: (height: number) => `${format(height)} m`,
   help: 'W A S D gehen · Umschalt schneller · Maus umsehen (Klick fängt die Maus, Esc gibt sie frei)',
+  notesShown: 'Zettel',
+  pinNote: 'Zettel anheften',
+  pinNoteHint: 'Einen Zettel an ein Bauteil oder in die Luft hängen (Taste Z)',
+  pinOldState: 'An einen alten Stand lässt sich nichts anheften.',
+  pinHelp: 'Klick heftet an · Umschalt oder „In die Luft“ hängt frei, das Mausrad ändert den Abstand · Ziehen umsehen · W A S D gehen · Esc bricht ab',
+  pinInAir: 'In die Luft',
+  pinInAirHint: 'Der Zettel schwebt vor dir. Das Mausrad ändert den Abstand.',
+  pinNowhere: 'Hier ist nichts zum Anheften. Zeige auf ein Bauteil.',
+  pinTarget: (kind: PartKind, name: string) => `${texts.partKinds[kind]} „${name}“`,
+  pinAir: 'Frei in der Luft',
+  pinOutside: 'Außerhalb des Hauses',
+  partKinds: {
+    wall: 'Wand', window: 'Fenster', door: 'Tür', passage: 'Durchgang', stair: 'Treppe', furniture: 'Möbel', room: 'Raum', storey: 'Geschoss', roof: 'Dach',
+    dormer: 'Gaube', rooftop: 'Dachaufbau', terrace: 'Terrasse', outbuilding: 'Nebengebäude', post: 'Stütze',
+  } satisfies Record<PartKind, string>,
+  newNote: 'Neuer Zettel',
+  noteText: 'Text des Zettels',
+  noteEmpty: 'Bitte einen Text eintragen.',
+  noteContact: 'ich',
+  noteDone: 'Erledigt',
+  noteMove: 'Umhängen',
+  noteDetach: 'Abnehmen',
+  noteDetachHint: 'Der Punkt bleibt in der Liste, hängt aber nirgends mehr.',
+  noteUnsaved: 'Bitte zuerst den offenen Zettel speichern oder abbrechen.',
+  pointOpen: 'Es wird gerade ein anderer Punkt bearbeitet. Bitte zuerst speichern oder abbrechen.',
+  pinPoint: 'Im 3D anheften',
+  placeLost: 'Das Bauteil dazu gibt es in der gezeigten Variante nicht mehr. Der Punkt hängt deshalb nirgends.',
+  exactSpot: 'mit genauer Stelle',
   loading: 'Projekt wird geladen …',
   place: (floor: string, feet: number) => `${floor} · Boden ${format(feet)} m über NN`,
   outside: 'Draußen',
@@ -169,7 +198,7 @@ export const texts = {
   placeHere: 'Mein Standort',
   noPlace: 'Ohne Ort',
   placeOf: (place: Exclude<Location, { bauteil: string }>) =>
-    `${'geschoss' in place ? place.geschoss : 'Grundstück'} (${place.punkt.map((v) => format(v)).join('; ')})`,
+    `${'geschoss' in place ? place.geschoss : 'Grundstück'} (${place.punkt.map((v) => format(v)).join('; ')})${place.hoehe === undefined ? '' : `, ${format(place.hoehe)} m hoch`}`,
   titleMissing: 'Bitte einen Titel eintragen.',
   contactMissing: 'Bitte eintragen, mit wem der Punkt zu klären ist.',
   placeMissing: 'Diese Stelle gibt es in der gezeigten Variante nicht, oder sie ist nicht erreichbar.',
