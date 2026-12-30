@@ -32,7 +32,7 @@
         { "id": "eg-buero", "von": [9.0, 5.0], "bis": [9.0, 8.6], "staerke": 0.115, "tragend": "nein", "material": "wandfarbe" }
       ],
       "oeffnungen": [
-        { "id": "haustuer", "wand": "eg-nord", "art": "tuer", "abstand": 6.8, "breite": 1.1, "hoehe": 2.2 },
+        { "id": "haustuer", "wand": "eg-nord", "art": "tuer", "abstand": 7.4, "breite": 1.0, "hoehe": 2.2 },
         { "id": "tuer-wohnen", "wand": "eg-mitte", "art": "tuer", "abstand": 3.1, "breite": 0.85, "hoehe": 2.05 },
         { "id": "tuer-bad", "wand": "eg-bad", "art": "tuer", "abstand": 2.2, "breite": 0.9, "hoehe": 2.05 },
         { "id": "tuer-buero", "wand": "eg-buero", "art": "tuer", "abstand": 2.2, "breite": 0.9, "hoehe": 2.05 },
@@ -49,7 +49,10 @@
         { "id": "buero", "name": "Büro", "umriss": [[9.0575, 5.0875], [11.6, 5.0875], [11.6, 8.6], [9.0575, 8.6]] }
       ],
       "treppen": [
-        { "id": "treppe-dg", "von": [4.4, 5.65], "bis": [8.4, 5.65], "breite": 1.0, "steigungen": 16, "nach": "dg" }
+        {
+          "id": "treppe-dg", "von": [4.6, 7.95], "bis": [6.6, 7.95], "breite": 1.0, "steigungen": 8, "nach": "dg",
+          "podeste": [{ "umriss": [[6.6, 6.35], [7.6, 6.35], [7.6, 8.45], [6.6, 8.45]], "von": [6.6, 6.85], "bis": [4.6, 6.85], "steigungen": 8 }]
+        }
       ],
       "moebel": [
         { "id": "kuechenzeile", "name": "Küchenzeile", "art": "block", "ort": [1.95, 0.71], "breite": 3.0, "tiefe": 0.6, "hoehe": 0.9, "drehung": 180, "material": "front" },
@@ -83,6 +86,7 @@
       "oeffnungen": [
         { "id": "tuer-zimmer-west", "wand": "dg-flurwand", "art": "tuer", "abstand": 1.6, "breite": 0.9, "hoehe": 2.05 },
         { "id": "tuer-zimmer-ost", "wand": "dg-flurwand", "art": "tuer", "abstand": 9.0, "breite": 0.9, "hoehe": 2.05 },
+        { "id": "fenster-gaube", "wand": "gaube-sued", "art": "fenster", "abstand": 0.6, "breite": 2.4, "hoehe": 0.7, "bruestung": 1.5 },
         { "id": "fenster-giebel-west", "wand": "dg-west", "art": "fenster", "abstand": 5.0, "breite": 1.4, "hoehe": 1.2, "bruestung": 0.9 },
         { "id": "fenster-giebel-ost", "wand": "dg-ost", "art": "fenster", "abstand": 2.4, "breite": 1.4, "hoehe": 1.2, "bruestung": 0.9 }
       ],
@@ -111,7 +115,8 @@
   ],
   "dach": {
     "id": "dach", "form": "satteldach", "geschoss": "dg", "neigung": 35, "firstrichtung": "x",
-    "kniestock": 1.0, "ueberstand": 0.6, "dicke": 0.32, "deckung": "Ziegel, anthrazit", "material": "dachziegel"
+    "kniestock": 1.0, "ueberstand": 0.6, "dicke": 0.32, "deckung": "Ziegel, anthrazit", "material": "dachziegel",
+    "gauben": [{ "id": "gaube-sued", "seite": "klein", "abstand": 1.5, "breite": 3.6, "zurueck": 0.6, "hoehe": 2.4 }]
   },
   "aussen": {
     "terrassen": [
@@ -119,6 +124,24 @@
     ],
     "treppen": [
       { "id": "gartentreppe", "von": [7, -6.7], "bis": [7, -3.5], "breite": 1.4, "steigungen": 11, "hoehe_von": -1.9, "hoehe_bis": -0.02 }
+    ],
+    "nebengebaeude": [
+      {
+        "id": "garage", "name": "Garage", "umriss": [[13, 1], [16.4, 1], [16.4, 7], [13, 7]], "hoehe_ok": -0.6, "hoehe": 2.6,
+        "waende": [
+          { "id": "garage-west", "von": [13.1, 7], "bis": [13.1, 1.1], "staerke": 0.2 },
+          { "id": "garage-sued", "von": [13.1, 1.1], "bis": [16.3, 1.1], "staerke": 0.2 },
+          { "id": "garage-ost", "von": [16.3, 1.1], "bis": [16.3, 7], "staerke": 0.2 }
+        ],
+        "oeffnungen": [{ "id": "garage-hintertuer", "wand": "garage-sued", "art": "tuer", "abstand": 0.6, "breite": 1.0, "hoehe": 2.1 }]
+      },
+      {
+        "id": "carport", "name": "Carport", "umriss": [[13, 7], [16.4, 7], [16.4, 12], [13, 12]], "hoehe_ok": -0.3, "hoehe": 2.3,
+        "stuetzen": [
+          { "id": "stuetze-1", "ort": [13.1, 9.4] }, { "id": "stuetze-2", "ort": [13.1, 11.9] },
+          { "id": "stuetze-3", "ort": [16.3, 9.4] }, { "id": "stuetze-4", "ort": [16.3, 11.9] }
+        ]
+      }
     ]
   }
 }

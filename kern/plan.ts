@@ -1,9 +1,10 @@
 import polylabel from 'polylabel'
 import { areaInside, difference, intersection } from './area.ts'
-import { stairsFromBelow, storeyAbove, wallOutlines } from './house.ts'
+import { heightLines } from './heights.ts'
+import { flights, openableWalls, stairsFromBelow, storeyAbove, wallOutlines, wallShapes } from './house.ts'
 import { livingAreas } from './living.ts'
 import { along, bounds, contains, corners, distance, edges, isRectangle, middle, signedArea, strip, type Vec2 } from './plane.ts'
-import { roofZone } from './roof.ts'
+import { mainZone, roofZone } from './roof.ts'
 import type { House, Opening, Storey } from './schema.ts'
 
 // What a floor plan shows, in metres in house coordinates. Drawing it on paper is up to server/pdf.ts.
@@ -28,9 +29,12 @@ export interface PlanOpening {
   cut: boolean
 }
 
+/** A flight of a stair. */
 export interface PlanStair {
   id: string
   outline: Vec2[]
+  /** The landing it starts from. */
+  landing: Vec2[] | null
   /** Edges between the treads. */
   treads: [Vec2, Vec2][]
   /** From the bottom to the top. */
@@ -79,9 +83,10 @@ export interface FloorPlan {
   north: Vec2
 }
 
-function openingsOf(storey: Storey): PlanOpening[] {
+function openingsOf(house: House, storey: Storey): PlanOpening[] {
+  const walls = openableWalls(house, storey).map((w) => w.wall)
   return storey.oeffnungen.map((o) => {
-    const wall = storey.waende.find((w) => w.id === o.wand)!
+    const wall = walls.find((w) => w.id === o.wand)!
     const length = distance(wall.von, wall.bis)
     const at = (s: number) => along(wall.von, wall.bis, s / length)
     return {
@@ -94,19 +99,23 @@ function openingsOf(storey: Storey): PlanOpening[] {
 function stairsOf(house: House, storey: Storey): PlanStair[] {
   const own = storey.treppen.map((stair) => ({ stair, from: storey }))
   // The one from the storey right below comes first and hides those from further down.
-  const all = [...own, ...stairsFromBelow(house, storey).toReversed()].map((s) => ({ ...s, outline: strip(s.stair.von, s.stair.bis, s.stair.breite) }))
-  return all.map(({ stair, from, outline }, i) => {
+  const all = [...own, ...stairsFromBelow(house, storey).toReversed()].flatMap(({ stair, from }) => {
+    const total = flights(stair).reduce((sum, f) => sum + f.steigungen, 0)
+    return flights(stair).map((flight, i) => ({ stair, from, total, flight, landing: stair.podeste[i - 1]?.umriss ?? null, outline: strip(flight.von, flight.bis, stair.breite) }))
+  })
+  return all.map(({ stair, from, total, flight, landing, outline }, i) => {
     const [a, b, c, d] = outline as [Vec2, Vec2, Vec2, Vec2]
-    const { steigungen: steps } = stair
+    const { von, bis, steigungen: steps } = flight
     return {
       id: stair.id,
       outline: [a, b, c, d],
+      landing,
       treads: Array.from({ length: steps - 1 }, (_, i) => [along(a, b, (i + 1) / steps), along(d, c, (i + 1) / steps)]),
-      walk: [stair.von, stair.bis],
+      walk: [von, bis],
       steps,
-      rise: (house.geschosse.find((g) => g.id === stair.nach)!.hoehe_ok - from.hoehe_ok) / steps,
-      run: distance(stair.von, stair.bis) / steps,
-      covered: from !== storey && all.slice(0, i).some((other) => areaInside([other.outline], outline) > 0.01),
+      rise: (house.geschosse.find((g) => g.id === stair.nach)!.hoehe_ok - from.hoehe_ok) / total,
+      run: distance(von, bis) / steps,
+      covered: from !== storey && all.slice(0, i).some((other) => other.stair !== stair && areaInside([other.outline], outline) > 0.01),
     }
   })
 }
@@ -131,21 +140,9 @@ function roomsOf(house: House, storey: Storey, taken: Vec2[][]): PlanRoom[] {
   })
 }
 
-function heightLines(house: House, storey: Storey, box: FloorPlan['box']): FloorPlan['heights'] {
+function clearHeights(house: House, storey: Storey): FloorPlan['heights'] {
   if (storeyAbove(house, storey)) return []
-  return [1, 2].flatMap((height) => {
-    const zone = roofZone(house, storey.hoehe_ok + height)
-    if (!Array.isArray(zone)) return []
-    const inner = bounds(zone)
-    const [x0, x1] = [Math.max(inner.minX, box.minX), Math.min(inner.maxX, box.maxX)]
-    const [y0, y1] = [Math.max(inner.minY, box.minY), Math.min(inner.maxY, box.maxY)]
-    const inside = (v: number, min: number, max: number) => v > min + SAME && v < max - SAME
-    const lines: [Vec2, Vec2][] = [
-      ...[inner.minY, inner.maxY].filter((y) => inside(y, box.minY, box.maxY)).map((y): [Vec2, Vec2] => [[x0, y], [x1, y]]),
-      ...[inner.minX, inner.maxX].filter((x) => inside(x, box.minX, box.maxX)).map((x): [Vec2, Vec2] => [[x, y0], [x, y1]]),
-    ]
-    return lines.map((line) => ({ height, line }))
-  })
+  return [1, 2].flatMap((height) => heightLines(house, height).map((line) => ({ height, line })))
 }
 
 function dimensionsOf(storey: Storey, openings: PlanOpening[], box: FloorPlan['box']): Dimension[] {
@@ -175,6 +172,14 @@ function dimensionsOf(storey: Storey, openings: PlanOpening[], box: FloorPlan['b
   })
 }
 
+/** Walls of dormers that stand on the roof, without the openings that the cut meets. */
+function onRoofOf(house: House, storey: Storey, openings: PlanOpening[]): Vec2[][] {
+  const shapes = wallShapes(house).filter((w) => w.storey === storey && w.bottom)
+  if (!shapes.length) return []
+  const own = openings.filter((o) => o.cut && shapes.some((w) => w.openings.some((p) => p.id === o.id)))
+  return difference(shapes.map(({ wall }) => strip(wall.von, wall.bis, wall.staerke)), own.map((o) => strip(...o.ends, o.thickness + 2 * SAME)))
+}
+
 /** The walls without their openings, apart: those the cut meets, and lower ones under a roof. */
 function wallsOf(house: House, storey: Storey, outlines: ReturnType<typeof wallOutlines>, openings: PlanOpening[]): Pick<FloorPlan, 'walls' | 'lowWalls'> {
   // An opening cuts its own wall only, as in the 3D view.
@@ -182,14 +187,19 @@ function wallsOf(house: House, storey: Storey, outlines: ReturnType<typeof wallO
     const own = openings.filter((o) => o.cut && storey.oeffnungen.some((p) => p.id === o.id && p.wand === wall.id))
     return difference([outline], own.map((o) => strip(...o.ends, o.thickness + 2 * SAME)))
   })
-  const zone = storeyAbove(house, storey) ? 'all' : (roofZone(house, storey.hoehe_ok + CUT) ?? 'all')
+  const height = storey.hoehe_ok + CUT
+  const zone = storeyAbove(house, storey) ? 'all' : (roofZone(house, height, true) ?? 'all')
   if (zone === 'all') return { walls: difference(pieces, []), lowWalls: [] }
   if (zone === 'none') return { walls: [], lowWalls: difference(pieces, []) }
-  return { walls: intersection(pieces, zone), lowWalls: difference(pieces, [zone]) }
+  // Walls of a dormer that stand on the roof are cut where the roof itself is lower.
+  const main = mainZone(house, height)
+  const onRoof = difference(onRoofOf(house, storey, openings), Array.isArray(main) ? [main] : [])
+  // All at once: rings of a result are not fit for another run, their holes would count as walls.
+  return { walls: intersection([...pieces, ...onRoof], [...zone, ...onRoof]), lowWalls: difference(pieces, zone) }
 }
 
 export function floorPlan(house: House, storey: Storey): FloorPlan {
-  const openings = openingsOf(storey)
+  const openings = openingsOf(house, storey)
   const outlines = wallOutlines(house, storey)
   const stairs = stairsOf(house, storey)
   const box = bounds(storey.umriss)
@@ -200,8 +210,8 @@ export function floorPlan(house: House, storey: Storey): FloorPlan {
     ...wallsOf(house, storey, outlines, openings),
     openings,
     stairs,
-    rooms: roomsOf(house, storey, [...outlines.map((w) => w.outline), ...stairs.map((s) => s.outline)]),
-    heights: heightLines(house, storey, box),
+    rooms: roomsOf(house, storey, [...outlines.map((w) => w.outline), ...stairs.flatMap((s) => [s.outline, ...(s.landing ? [s.landing] : [])])]),
+    heights: clearHeights(house, storey),
     dimensions: dimensionsOf(storey, openings, box),
     north: [Math.sin(turn), Math.cos(turn)],
   }

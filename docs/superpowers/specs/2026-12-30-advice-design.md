@@ -49,3 +49,9 @@ Prices, roof windows (not in the model), headroom above stairs, and a daylight f
 - Daylight factor from the light map: closer to reality, but takes about 20 seconds, runs in the page only and changes with
   the grid. Can follow as its own issue.
 - A field for the use of a room: better advice, but a new entry in the project format that the owner has not asked for.
+
+## Dormers, roof windows and landings (#17, #22)
+
+Added when `develop` was merged in. A window in the front of a dormer leads outside, although storey and room reach on to the eaves.
+Roof windows count by width times length along the slope, in each room by the part that lies over it; their light starts at the upper
+edge. Every flight of a stair is measured; equal flights are named once.

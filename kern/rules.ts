@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { areaInside, areaOutside } from './area.ts'
-import { formatMeasure, measure, MEASURES, outlines, type MeasureName, type Part } from './measures.ts'
+import { formatMeasure, measure, MEASURES, outlines, PARTS, type MeasureName, type Part } from './measures.ts'
 import type { Point } from './notes.ts'
 import { along, contains, corners, crossesItself, distance, distanceToOutline, distanceToSegment, edges, signedArea, type Vec2 } from './plane.ts'
 import { place, ROOF_FORMS } from './schema.ts'
@@ -43,7 +43,7 @@ const base = {
   notiz: z.string().optional().transform(() => undefined),
 }
 const soll = z.boolean().default(false)
-const parts = z.array(z.enum(['haus', 'dach', 'terrassen', 'aussentreppen'])).min(1).default(['haus'])
+const parts = z.array(z.enum(PARTS)).min(1).default(['haus'])
 
 const rule = z
   .discriminatedUnion('typ', [

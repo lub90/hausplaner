@@ -276,3 +276,49 @@ it('knows north in the drawing, and the box of the storey', () => {
   expect(north(-90)).toEqual([-1, 0])
   expect(plan(0, (h) => (h.geschosse[0].umriss = [[-2, 1], [10, 1], [10, 8], [-2, 8]])).box).toEqual({ minX: -2, maxX: 10, minY: 1, maxY: 8 })
 })
+
+describe('a storey under a roof with a dormer', () => {
+  const dormer = { id: 'gaube', seite: 'klein', abstand: 3, breite: 4, zurueck: 0.5, hoehe: 2.1, wandstaerke: 0.2 }
+  const pane = { id: 'blick', wand: 'gaube', art: 'fenster', abstand: 1, breite: 2, hoehe: 1, bruestung: 0.9 }
+  const attic = (openings: object[], change: (h: any) => void = () => {}) => plan(1, (h) => {
+    h.dach.gauben = [dormer]
+    h.geschosse[1].oeffnungen = openings
+    change(h)
+  })
+  it('keeps its rooms open', () => {
+    // Knee wall of 1 m: at the cut the roof has just begun, so the ring of walls is whole; the dormer's front and cheeks are above the roof there.
+    expect(area(plan(1).walls)).toBeCloseTo(10.44, 4)
+    expect(plan(1).walls).toHaveLength(2)
+  })
+  it('shows the raised outer wall and the cheeks of a dormer that rises from it', () => {
+    const low = (h: any) => {
+      h.dach.kniestock = 0.5
+      if (h.dach.gauben) h.dach.gauben = [{ ...dormer, zurueck: 0 }]
+    }
+    // The roof is 1 m high at 0.866 m. Outer wall of 4 × 0.3 m, cheeks from its inner face to there.
+    expect(area(attic([], low).walls) - area(plan(1, low).walls)).toBeCloseTo(4 * 0.3 + 2 * 0.2 * (Math.sqrt(3) / 2 - 0.3), 3)
+  })
+  it.each([false, true])('shows the walls of the dormer where the roof is lower than the cut, with a gap for its window, front on the floor: %s', (bis_boden) => {
+    const low = (h: any) => {
+      h.dach.kniestock = 0
+      h.dach.gauben?.forEach((g: any) => (g.bis_boden = bis_boden))
+    }
+    // The roof is 1 m high at 1.732 m. Front of 4 × 0.2 m at 0.5 m, cheeks from 0.7 m to there.
+    const solid = area(attic([], low).walls) - area(plan(1, low).walls)
+    expect(solid).toBeCloseTo(4 * 0.2 + 2 * 0.2 * (Math.sqrt(3) - 0.7), 3)
+    const open = attic([pane], low)
+    expect(solid - (area(open.walls) - area(plan(1, low).walls))).toBeCloseTo(2 * 0.2, 3)
+    expect(open.openings.find((o) => o.id === 'blick')).toMatchObject({ ends: [[expect.closeTo(4), expect.closeTo(0.6)], [expect.closeTo(6), expect.closeTo(0.6)]], cut: true })
+  })
+  it('draws a stair with a landing as flights with equal steps', () => {
+    const { stairs, rooms } = plan(0, (h) => {
+      h.geschosse[0].raeume = [room('eck', [[4, 3.5], [7, 3.5], [7, 6.5], [4, 6.5]])]
+      Object.assign(h.geschosse[0].treppen[0], { von: [2, 6], bis: [4, 6], steigungen: 8, podeste: [{ umriss: [[4, 4.5], [5, 4.5], [5, 6.5], [4, 6.5]], von: [4, 5], bis: [2, 5], steigungen: 8 }] })
+    })
+    expect(stairs.map((s) => [s.id, s.steps, s.landing?.length ?? 0])).toEqual([['treppe', 8, 0], ['treppe', 8, 4]])
+    // Room of 3 × 3 m with the landing in one corner: the largest free circle has a radius of 1 m.
+    expect(rooms[0]!.radius).toBeCloseTo(1, 1)
+    expect(rooms[0]!.at[0]).toBeCloseTo(6, 1)
+    for (const s of stairs) expect([s.rise, s.run]).toEqual([expect.closeTo(3 / 16), expect.closeTo(0.25)])
+  })
+})
