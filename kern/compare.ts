@@ -149,6 +149,7 @@ function parts(house: House): Part[] {
       add(labels.room, room.id, room.name, [
         text(labels.name, room.name),
         reference(labels.floor, floor),
+        text(labels.living, labels.shares[room.wohnflaeche]),
       ], { outline: room.umriss })
     }
     for (const stair of storey.treppen) {
@@ -188,7 +189,7 @@ function parts(house: House): Part[] {
   for (const terrace of aussen.terrassen) {
     result.push({
       kind: labels.terrace, id: terrace.id, name: terrace.name, storey: null,
-      properties: [text(labels.name, terrace.name), metres(labels.level, terrace.hoehe_ok)],
+      properties: [text(labels.name, terrace.name), metres(labels.level, terrace.hoehe_ok), text(labels.living, terrace.wohnflaeche ? 'ja' : 'nein')],
       outline: terrace.umriss,
     })
   }

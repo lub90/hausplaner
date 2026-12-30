@@ -22,6 +22,17 @@ const compare = (change: (house: any) => void) => compareHouses(build(), build(c
 describe('comparison', () => {
   it('finds nothing between equal houses', () => expect(compare(() => {})).toEqual([]))
 
+  it('names a changed mark for the living area', () => {
+    const changes = compare((h) => {
+      h.geschosse[0].raeume[0].wohnflaeche = 'halb'
+      h.aussen.terrassen[0].wohnflaeche = false
+    })
+    expect(changes.map((c) => [c.id, c.fields])).toEqual([
+      ['wohnen', [{ label: 'Zählt als Wohnfläche', before: 'voll', after: 'zur Hälfte' }]],
+      ['terrasse', [{ label: 'Zählt als Wohnfläche', before: 'ja', after: 'nein' }]],
+    ])
+  })
+
   it('ignores another first corner, another direction and differences below half a millimetre', () => {
     expect(
       compare((h) => {
@@ -281,6 +292,7 @@ describe('comparison', () => {
       kind: 'Raum', id: 'kueche', name: 'Küche', storey: 'Erdgeschoss', change: 'removed',
       fields: [
         { label: 'Name', before: 'Küche', after: null }, { label: 'Bodenaufbau', before: 'ohne', after: null },
+        { label: 'Zählt als Wohnfläche', before: 'voll', after: null },
         { label: 'Fläche des Umrisses', before: '34,04 m²', after: null }, { label: 'Außenmaße x × y', before: '4,60 × 7,40 m', after: null },
         { label: 'Kleinste Ecke', before: '(5,10; 0,30)', after: null },
       ],

@@ -64,6 +64,8 @@ export interface AppState {
   activeVariant: string | null
   points: StoredPoint[]
   talks: StoredTalk[]
+  /** How much of a terrace counts as living area. */
+  terraceShare: number
   /** Files that may hold a point the program does not know. */
   unreadPoints: string[]
   /** Rules of the project, then those of the state's set. */
@@ -166,6 +168,7 @@ export class ProjectStore {
     activeVariant: null,
     points: [],
     talks: [],
+    terraceShare: 0.25,
     unreadPoints: [],
     rules: [],
     ruleSet: null,
@@ -313,6 +316,7 @@ export class ProjectStore {
       activeVariant: variants.some((v) => v.id === wanted) ? wanted! : (variants[0]?.id ?? null),
       points: points.sort(byId),
       talks,
+      terraceShare: project?.terrassen_anteil ?? this.#state.terraceShare,
       unreadPoints,
       rules,
       ruleSet,

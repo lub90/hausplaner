@@ -1,4 +1,5 @@
 import { compareHouses, type Difference } from '../kern/compare.ts'
+import { compareAreas, livingAreas } from '../kern/living.ts'
 import { checkState, compareResults } from '../kern/rules.ts'
 import type { House } from '../kern/schema.ts'
 import { createWorld } from '../kern/walk.ts'
@@ -99,16 +100,21 @@ function entry({ change, kind, id, name, storey, fields }: Difference) {
   )
 }
 
+const changeList = (title: string, changes: { title: string; before: string; after: string }[]): HTMLElement[] =>
+  changes.length
+    ? [el('h3', { textContent: title }), el('dl', {}, ...changes.flatMap((c) => [el('dt', { textContent: c.title }), el('dd', { textContent: `${c.before} → ${c.after}` })]))]
+    : []
+
+/** Both sides with today's share for terraces. */
+function areaChanges(state: AppState, before: House, after: House): HTMLElement[] {
+  return changeList(texts.areaChanges, compareAreas(livingAreas(before, state.terraceShare), livingAreas(after, state.terraceShare)))
+}
+
 /** Rules that come out differently on today's plot. */
 function ruleChanges(state: AppState, before: House, after: House): HTMLElement[] {
   if (!state.plot) return []
   const [was, now] = [before, after].map((house) => checkState(createWorld(state.plot!, house), state)) as [ReturnType<typeof checkState>, ReturnType<typeof checkState>]
-  const changes = compareResults(was, now)
-  if (!changes.length) return []
-  return [
-    el('h3', { textContent: texts.ruleChanges }),
-    el('dl', {}, ...changes.flatMap((c) => [el('dt', { textContent: c.title }), el('dd', { textContent: `${c.before} → ${c.after}` })])),
-  ]
+  return changeList(texts.ruleChanges, compareResults(was, now))
 }
 
 export function comparePanel(
@@ -117,7 +123,7 @@ export function comparePanel(
   const message = el('p', { className: 'message' })
   message.setAttribute('role', 'status')
   const list = el('ul', { className: 'states' })
-  const rules = el('div')
+  const results = el('div')
   const before = new Chooser(texts.before, () => refresh())
   const after = new Chooser(texts.after, () => refresh())
   let sides: [Side, Side] | null = null
@@ -128,7 +134,7 @@ export function comparePanel(
   }
   const switches = [button(texts.showBefore, () => show(0)), button(texts.showAfter, () => show(1))]
   for (const toggle of switches) toggle.disabled = true
-  const body = el('div', {}, before.element, after.element, el('div', { className: 'row' }, ...switches), message, rules, list)
+  const body = el('div', {}, before.element, after.element, el('div', { className: 'row' }, ...switches), message, results, list)
 
   function mark() {
     const shown = app.viewed()?.comparing
@@ -165,14 +171,14 @@ export function comparePanel(
       message.textContent = [before.notice, after.notice, count].filter(Boolean).join(' ')
       message.classList.remove('error')
       list.replaceChildren(...differences.map(entry))
-      rules.replaceChildren(...ruleChanges(state, sides[0].house, sides[1].house))
+      results.replaceChildren(...areaChanges(state, sides[0].house, sides[1].house), ...ruleChanges(state, sides[0].house, sides[1].house))
     } catch (error) {
       if (turn !== asked) return
       sides = null
       message.textContent = (error as Error).message
       message.classList.add('error')
       list.replaceChildren()
-      rules.replaceChildren()
+      results.replaceChildren()
     }
     mark()
     const shown = app.viewed()?.comparing

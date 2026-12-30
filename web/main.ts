@@ -12,6 +12,7 @@ import { button, byId } from './dom.ts'
 import { Looks, TextureStore } from './looks.ts'
 import { Panels } from './panels.ts'
 import { pointsPanel, talksPanel } from './points.ts'
+import { areasPanel } from './areas.ts'
 import { rulesPanel } from './rules.ts'
 import { buildScene, disposeScene, toView, type Drawing } from './scene.ts'
 import { statesPanel, type ViewedState } from './states.ts'
@@ -126,8 +127,10 @@ function show() {
   }
 }
 
+const currentHouse = () => viewed?.house ?? state?.variants.find((v) => v.id === chosen)?.house ?? null
+
 function draw(plot: Plot) {
-  const nextWorld = createWorld(plot, viewed?.house ?? state!.variants.find((v) => v.id === chosen)?.house ?? null)
+  const nextWorld = createWorld(plot, currentHouse())
   const { surroundings, images } = state!
   const next = buildScene(nextWorld, surroundings, new Looks(surroundings, images, textures))
   textures.keepOnly(Object.values(images))
@@ -198,6 +201,7 @@ const places = {
   reload: load,
 }
 panels.add(comparePanel({ state: () => state, variant: () => chosen, view, viewed: () => viewed }))
+panels.add(areasPanel({ state: () => state, house: currentHouse }))
 panels.add(rulesPanel({ state: () => state, world: () => world }))
 panels.add(pointsPanel(places))
 panels.add(talksPanel(places))

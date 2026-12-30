@@ -53,6 +53,24 @@ export function roofBreaks(house: House, a: Vec2, b: Vec2): number[] {
   return breaks.sort((x, y) => x - y)
 }
 
+/** Where the underside lies at least this high above the finished ground floor; null without a roof. */
+export function roofZone(house: House, height: number): 'all' | 'none' | Vec2[] | null {
+  const s = shape(house)
+  if (!s) return null
+  const { box, slope } = s
+  const missing = height - s.eaves
+  if (slope === 0) return missing <= 1e-9 ? 'all' : 'none'
+  // Each slope reaches the height at this distance from its eaves; beyond the walls it goes on.
+  const inset = missing / slope
+  const far = 1e4
+  const hip = house.dach!.form === 'walmdach'
+  const [x, y] = [hip || !s.ridgeAlongX, hip || s.ridgeAlongX]
+  const span = (cut: boolean, min: number, max: number) => (cut ? [Math.max(min + inset, -far), Math.min(max - inset, far)] as const : [-far, far] as const)
+  const [x0, x1] = span(x, box.minX, box.maxX)
+  const [y0, y1] = span(y, box.minY, box.maxY)
+  return x0 >= x1 || y0 >= y1 ? 'none' : [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+}
+
 export interface RoofSkin {
   /** Heights of the outer skin above the finished ground floor: over the outer wall face, and at the highest line. */
   eaves: number

@@ -57,6 +57,10 @@ textarea { width: 100%; resize: vertical; }
 .rule-unklar { border-left-style: dashed; }
 .rule-eingehalten { border-left: 4px solid #8fd694; }
 .rule-hinweis { border-left: 4px solid #8ec5ff; }
+#panel table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+#panel th { text-align: left; font-weight: normal; padding: 3px 0 3px 12px; }
+#panel td, #panel thead th { text-align: right; padding: 3px 0 3px 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#panel .sum > * { font-weight: bold; padding-left: 0; border-top: 1px solid rgb(255 255 255 / 20%); }
 #print { display: none; }
 @media print {
   body.printing { overflow: visible; color: #000; background: #fff; }

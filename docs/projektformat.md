@@ -21,7 +21,7 @@ Grundstück: örtliche Koordinaten bis 1000 m um den Ursprung, keine Kartenkoord
 
 ## projekt.json
 
-`format` (1), `name`, `vertraulich` (fehlt es, gilt ja), `grundstueck`, `varianten` (Ordner), `aktive_variante` (Ordnername oder null), `umgebung` (Pfad zu `umgebung.json`, optional), optional `regelsatz` (siehe Regeln). Verweise dürfen den Projektordner nicht verlassen.
+`format` (1), `name`, `vertraulich` (fehlt es, gilt ja), `grundstueck`, `varianten` (Ordner), `aktive_variante` (Ordnername oder null), `umgebung` (Pfad zu `umgebung.json`, optional), optional `regelsatz` (siehe Regeln) und `terrassen_anteil` (Anteil der Terrassen an der Wohnfläche, 0 bis 0,5, sonst 0,25). Verweise dürfen den Projektordner nicht verlassen.
 
 ## grundstueck.json
 
@@ -63,13 +63,25 @@ Alle Maße im Haus stehen in **Hauskoordinaten**: Meter ab `lage.bezugspunkt`, H
   - `id`, `name`, `hoehe_ok` (Oberkante Fertigfußboden), `deckenstaerke` (gesamter Boden unter dieser Oberkante), `umriss` (Außenkante), optional `vollgeschoss` (true oder false, vom Architekten bestätigt)
   - `waende[]`: `id`, `von`, `bis` (Wandachse; Innenwände enden an der Oberfläche der Außenwand oder in der Achse einer anderen Innenwand), `staerke`, `tragend` (ja, nein, unbekannt). Die Höhe ergibt sich aus der nächsten Decke oder dem Dach.
   - `oeffnungen[]`: `id`, `wand`, `art` (tuer, fenster, durchgang), `abstand` (vom Punkt `von` der Wand bis zum Anfang der Öffnung), `breite`, `hoehe`, `bruestung` (Unterkante über dem Boden, sonst 0)
-  - `raeume[]`: `id`, `name`, `umriss` (entlang der Wandoberflächen), `bodenaufbau` (id, optional)
+  - `raeume[]`: `id`, `name`, `umriss` (entlang der Wandoberflächen), `bodenaufbau` (id, optional), `wohnflaeche` (voll, halb oder keine, sonst voll; siehe Flächen)
   - `treppen[]`: gerade Treppe mit `id`, `von` (unten) und `bis` (oben) auf der Mittellinie, `breite`, `steigungen`, `nach` (Geschoss). Die Deckenöffnung entsteht über der ganzen Treppe.
 - `bodenaufbauten[]`: `id`, `name`, `schichten[]` mit `material` und `dicke`. Wird noch nicht angezeigt.
 - `dach` (oder null): `id`, `form` (satteldach, walmdach, flachdach), `geschoss` (das oberste), `neigung` in Grad, `firstrichtung` (x oder y im Haus), `kniestock` (Fußboden bis Unterkante Sparren an der Außenseite der Wand), `ueberstand`, `dicke`, `deckung`. Das oberste Geschoss muss derzeit rechteckig sein.
-- `aussen` (optional): `terrassen[]` mit `id`, `name`, `umriss`, `hoehe_ok`; `treppen[]` mit `id`, `von`, `bis`, `breite`, `steigungen`, `hoehe_von`, `hoehe_bis`. Garage, Carport, Zufahrt und Zäune folgen.
+- `aussen` (optional): `terrassen[]` mit `id`, `name`, `umriss`, `hoehe_ok`, `wohnflaeche` (false: zählt nicht mit); `treppen[]` mit `id`, `von`, `bis`, `breite`, `steigungen`, `hoehe_von`, `hoehe_bis`. Garage, Carport, Zufahrt und Zäune folgen.
 
 Jedes Bauteil hat eine feste, im Haus eindeutige `id`. Daran erkennt der Vergleich, was verschoben, geändert oder gelöscht wurde.
+
+## Flächen
+
+Das Programm rechnet nach der Wohnflächenverordnung (`kern/living.ts`) und nennt drei Flächen getrennt:
+
+- **Raumfläche** (§ 3): Umriss des Raums ohne Wände darin, ohne Treppen mit mehr als drei Steigungen und ohne Treppenlöcher. Eine Treppe über mehrere Geschosse hat in jedem davon ein Loch.
+- **Wohnfläche** (§ 4): davon ab 2 m lichter Höhe alles, von 1 m bis unter 2 m die Hälfte, darunter nichts. Terrassen zählen mit `terrassen_anteil`.
+- **Grundfläche des Hauses**: alle Geschosse von oben gesehen.
+
+`wohnflaeche` eines Raums: `halb` für nicht beheizbare Wintergärten, Schwimmbäder und ähnliche geschlossene Räume; unter einer Schräge wird von dem, was dort zählt, noch einmal die Hälfte genommen (so gelesen, die Verordnung sagt es nicht ausdrücklich). `keine` zum Beispiel für Keller, Heizraum, Abstellraum außerhalb der Wohnung oder Garage. Die lichte Höhe reicht bis zur Decke oder zur Unterkante der Sparren. Balkone, Loggien und Dachgärten gehören in `terrassen`, nicht in `raeume`. Eine Verkleidung, Schornsteine, Pfeiler und Fensternischen kennt das Modell nicht.
+
+Unklar ist die Wohnfläche, wenn das oberste Geschoss kein Dach hat, das Geschoss darüber einen Raum nicht ganz abdeckt, oder Terrassen sich überdecken oder im Haus liegen. Hat ein Geschoss keine Räume, überdecken sie sich oder ragen sie über den Umriss, ist auch die Raumfläche unklar. Überdeckungen bis 0,05 m² gelten als Zeichenungenauigkeit. Eine kurze Wand als Pfeiler wird immer abgezogen, auch wenn sie unter 0,1 m² bleibt. Gehört mehr als 0,5 m² eines Geschosses zu keinem Raum, gibt es einen Hinweis.
 
 ## Regeln
 

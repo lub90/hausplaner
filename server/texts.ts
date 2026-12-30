@@ -32,6 +32,9 @@ export const texts = {
   summary: (variant: string, floor: string, low: string, high: string) =>
     `Variante ${variant}: Oberkante Erdgeschoss ${floor} m über NN, Gelände an den Hausecken ${low} bis ${high} m`,
   hint: (message: string) => `Hinweis     ${message}`,
+  areas: (living: string, floor: string, footprint: string) =>
+    `Wohnfläche ${living}, Fläche aller Räume ${floor}, Grundfläche des Hauses ${footprint}`,
+  unclear: (reason: string) => `unklar      ${reason}`,
   stairFoot: (id: string, bottom: string, ground: string) =>
     `Außentreppe ${id}: hoehe_von ${bottom}, Gelände am Fuß ${ground} (über Oberkante Erdgeschoss)`,
   badRequest: 'Die Anfrage ist unvollständig oder falsch aufgebaut.',

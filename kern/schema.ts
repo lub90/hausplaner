@@ -22,6 +22,8 @@ export const projectSchema = z.object({
   umgebung: z.string().nullable().default(null),
   varianten: z.string().default('varianten'),
   aktive_variante: z.string().nullable().default(null),
+  /** Share of terraces that counts as living area; the ordinance allows at most one half. */
+  terrassen_anteil: z.number().min(0).max(0.5).default(0.25),
   /** Building rules of a German state that come with the program (regelsaetze/). */
   regelsatz: z.strictObject({ land: z.string().min(1).max(50), gebiet: z.string().max(50).default('allgemein') }).nullable().default(null),
 })
@@ -67,6 +69,8 @@ const room = z.strictObject({
   name: z.string(),
   umriss: polygon,
   bodenaufbau: id.optional(),
+  /** How the room counts as living area: fully, half (conservatory that cannot be heated) or not (cellar, heating, garage). */
+  wohnflaeche: z.enum(['voll', 'halb', 'keine']).default('voll'),
 })
 
 const stair = z.strictObject({
@@ -125,7 +129,7 @@ export const houseSchema = z.strictObject({
   aussen: z
     .strictObject({
       terrassen: z
-        .array(z.strictObject({ id, name: z.string(), umriss: polygon, hoehe_ok: level }))
+        .array(z.strictObject({ id, name: z.string(), umriss: polygon, hoehe_ok: level, wohnflaeche: z.boolean().default(true) }))
         .default([]),
       treppen: z
         .array(
@@ -234,4 +238,5 @@ export type House = z.infer<typeof houseSchema>
 export type Storey = House['geschosse'][number]
 export type Wall = Storey['waende'][number]
 export type Opening = Storey['oeffnungen'][number]
+export type Terrace = House['aussen']['terrassen'][number]
 export type Roof = NonNullable<House['dach']>

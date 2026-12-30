@@ -110,6 +110,14 @@ it('cuts the stairwell into the slab above only', () => {
   expect(attic!.holes).toEqual([[[2, 5.5], [6, 5.5], [6, 6.5], [2, 6.5]]])
 })
 
+it('cuts the stairwell into every slab the stair passes', () => {
+  const holes = slabs(house((h) => {
+    h.geschosse.splice(1, 0, { ...h.geschosse[1], id: 'og', waende: [], hoehe_ok: 2.8 })
+    h.geschosse[2].hoehe_ok = 5.6
+  })).map((s) => s.holes.length)
+  expect(holes).toEqual([0, 1, 1])
+})
+
 it('gives stairs their height from the storeys', () => {
   expect(stairRuns(house())[0]).toMatchObject({ bottom: 0, top: 3, steps: 16 })
 })
