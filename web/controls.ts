@@ -41,6 +41,8 @@ export class Controls {
   pitch = 0
   run = false
   readonly pressed = new Set<Direction>()
+  /** Takes clicks into the view, which then do not catch the mouse. */
+  tap: ((x: number, y: number) => void) | null = null
 
   constructor(canvas: HTMLCanvasElement) {
     const release = () => {
@@ -74,8 +76,10 @@ export class Controls {
       moved += Math.abs(event.movementX) + Math.abs(event.movementY)
       Object.assign(this, turn(this, event.movementX, event.movementY, captured))
     })
-    canvas.addEventListener('click', async () => {
-      if (moved > 4 || document.pointerLockElement === canvas) return
+    canvas.addEventListener('click', async (event) => {
+      if (moved > 4) return
+      if (this.tap) return this.tap(event.clientX, event.clientY)
+      if (document.pointerLockElement === canvas) return
       try {
         await canvas.requestPointerLock()
       } catch {

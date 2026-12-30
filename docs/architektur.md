@@ -80,6 +80,10 @@ Der Berater ist eine Anleitung für Claude Code (`docs/architekt-mit-claude.md`)
 
 `kern/plan.ts` bestimmt, was ein Grundriss zeigt, `server/pdf.ts` setzt es mit `pdfkit` auf A3. Der Maßstab stimmt genau: Passt ein Geschoss nicht aufs Blatt, gibt es eine Meldung statt eines kleineren Plans. Entspricht die Variante dem letzten Stand, kommt das Haus aus diesem Commit, damit Beschriftung und Zeichnung zusammengehören. Der Server schickt die Datei nur an die eigene Seite und legt sie nirgends ab. Die Tests messen das fertige PDF mit einem zweiten Paket (`pdfjs-dist`) nach.
 
+## Leiste
+
+`web/bar.ts` baut die Menüs der Leiste: eine Gruppe je Aufgabe, jeder Eintrag mit Icon und Text. Auf- und Zuklappen übernimmt der Browser (Popover). Welche Gruppen es gibt, steht in `web/main.ts`; ein neues Werkzeug mit Seitenfenster kommt mit `panels.add(fenster, menü, icon)` dazu. Die Icons stammen aus dem Paket `lucide` und werden fest in die Seite gebaut.
+
 ## 2D-Plan im Programm
 
 - `kern/dimensions.ts` rechnet die Maße. Raummaße gehen von Wandoberfläche zu Wandoberfläche. Grundlage sind die Wände, nicht die gezeichneten Raumgrenzen: Räume ohne Wand dazwischen bekommen ein gemeinsames Maß. Flächen mit Ecken werden in Abschnitte geteilt.
@@ -92,6 +96,12 @@ Der Berater ist eine Anleitung für Claude Code (`docs/architekt-mit-claude.md`)
 
 - `kern/furniture.ts` macht aus jedem Möbel Quader innerhalb der genauen Maße und das Rechteck, das den Weg versperrt.
 - `kern/pieces.ts` teilt Böden nach Räumen, `web/materials.ts` zeichnet Muster und nutzt für Bilder denselben Weg wie die Umgebung (`web/looks.ts`).
+
+## Messen
+
+- `kern/measuring.ts` rechnet Abstände und das Einrasten auf Ecken, Kanten und den rechten Winkel zur ersten Fläche.
+- `web/surfaces.ts` sucht mit Strahlen (`three-mesh-bvh`), was unter dem Zeiger zu sehen ist. Gemessen wird an den gezeichneten Flächen, die genau aus dem Modell kommen. `userData.measure` nimmt Markierungen aus, weggelassenes Gelände zählt nicht, und Glas hält den Zeiger auf.
+- `web/measuring.ts` merkt sich die Klicks und zeichnet. Nach jeder Änderung der Ansicht sind die Maße weg, damit keine veraltete Zahl stehen bleibt.
 
 ## Tageslicht
 

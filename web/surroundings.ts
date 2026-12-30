@@ -130,6 +130,7 @@ function dice(seed: string) {
 
 export function trees(world: World, surroundings: Surroundings) {
   const group = new THREE.Group()
+  group.userData.measure = 'freely'
   const colours = { laub: 0x5e7a3a, kahl: 0x5b5048, nadel: 0x2f4630, busch: 0x6b5a48 }
   for (const tree of surroundings.baeume) {
     const random = dice(tree.id)
