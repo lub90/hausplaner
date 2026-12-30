@@ -183,6 +183,10 @@ describe('text of a note', () => {
     expect(note.text).toBe(`${long}\nmehr`)
     expect(splitNote('x'.repeat(600))!.titel).toBe(`${'x'.repeat(80)} …`)
   })
+  it('never cuts a character in half', () => {
+    const { titel } = splitNote(`${'x'.repeat(79)}\u{1F600}${'y'.repeat(20)}`)!
+    expect(titel.isWellFormed()).toBe(true)
+  })
   it('is nothing without letters', () => expect([splitNote(''), splitNote(' \n ')]).toEqual([null, null]))
 })
 

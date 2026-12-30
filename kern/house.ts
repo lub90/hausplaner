@@ -65,6 +65,8 @@ export interface WallShape {
   bottom?: Vec2[]
   /** Front of a dormer. */
   front?: true
+  /** The dormer it belongs to. */
+  dormer?: string
   openings: Opening[]
 }
 
@@ -98,7 +100,7 @@ function dormerWalls(house: House): WallShape[] {
     const part = (id: string, von: Vec2, bis: Vec2): WallShape => {
       const length = distance(von, bis)
       const wall: Wall = { id, von, bis, staerke: d.wall, tragend: 'unbekannt' }
-      return { storey, wall, length, before: 0, after: 0, top: [[0, height], [length, height]], openings: openingsIn(storey, id) }
+      return { storey, wall, length, before: 0, after: 0, top: [[0, height], [length, height]], dormer: d.id, openings: openingsIn(storey, id) }
     }
     const under = (p: Vec2) => roof(p) - storey.hoehe_ok
     const front: WallShape = { ...part(d.id, d.at(d.from, d.front + d.wall / 2), d.at(d.to, d.front + d.wall / 2)), front: true }
@@ -317,14 +319,14 @@ export function stairRuns(house: House): StairRun[] {
   return [...inside, ...outside]
 }
 
-export function landings(house: House): { outline: Vec2[]; height: number }[] {
+export function landings(house: House): { id: string; outline: Vec2[]; height: number }[] {
   return house.geschosse.flatMap((storey) =>
     storey.treppen.flatMap((t) => {
       let climbed = t.steigungen
       return t.podeste.map((p) => {
         const height = stairLevel(house, storey, t, climbed)
         climbed += p.steigungen
-        return { outline: p.umriss, height }
+        return { id: t.id, outline: p.umriss, height }
       })
     }),
   )

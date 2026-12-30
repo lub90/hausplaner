@@ -3,8 +3,9 @@ import { houseToWorld, worldToHouse } from './house.ts'
 import { contains, distance, type Vec2 } from './plane.ts'
 import { testHouse, testPlot } from './testhouse.ts'
 import { parseHouse, parsePlot } from './validate.ts'
+import { spotOf } from './pins.ts'
 import { hasPlace, placeHere, visit } from './visit.ts'
-import { createWorld } from './walk.ts'
+import { createWorld, startPose } from './walk.ts'
 
 function build(change: (house: any) => void = () => {}) {
   const raw: any = testHouse()
@@ -216,4 +217,47 @@ it('finds parts of dormers and outbuildings', () => {
     expect(visit(world, { bauteil })).not.toBeNull()
   }
   expect(hasPlace(world.house!, { bauteil: 'gibtsnicht' })).toBe(false)
+})
+
+describe('exact spots', () => {
+  const turned = (change: (h: any) => void = () => {}) => {
+    const raw = testHouse()
+    raw.lage = { bezugspunkt: [3, -2], drehung: 30, ok_eg_nn: 100 }
+    raw.geschosse[0]!.waende!.push({ id: 'innen', von: [6.5, 0.3], bis: [6.5, 5], staerke: 0.2 })
+    change(raw)
+    const [plot, house] = [parsePlot(JSON.stringify(testPlot())), parseHouse(JSON.stringify(raw))]
+    if (!plot.ok || !house.ok) throw new Error('test data')
+    return createWorld(plot.value, house.value)
+  }
+  it.each([[0.1, 6.4], [-0.1, 6.6]])('stands on the side of the wall where the note hangs (%d)', (y, face) => {
+    const w = turned()
+    const place = { bauteil: 'innen', stelle: [2, y, 2.3] as [number, number, number] }
+    const pose = visit(w, place)!
+    const [x] = worldToHouse(w.house!.lage, [pose.x, pose.y])
+    expect(Math.sign(x - 6.5)).toBe(Math.sign(face - 6.5))
+    const [sx, sy, sz] = spotOf(w, place)!
+    // Heading and pitch lead from the eyes to the note.
+    const away = Math.hypot(sx - pose.x, sy - pose.y)
+    expect(pose.pitch).toBeCloseTo((Math.atan2(sz - pose.feet - 1.58, away) * 180) / Math.PI, 1)
+    expect(Math.cos(((pose.heading - (Math.atan2(sy - pose.y, sx - pose.x) * 180) / Math.PI) * Math.PI) / 180)).toBeGreaterThan(0.99)
+  })
+  it('stands below a note on the ceiling and in front of one outside', () => {
+    const w = turned()
+    expect(visit(w, { bauteil: 'dg', stelle: [5, 3, -0.4] })!.feet).toBeCloseTo(100, 2)
+    const outside = visit(w, { bauteil: 'eg-s', stelle: [2, -0.15, 1.5] })!
+    expect(outside.feet).toBeCloseTo(99.7, 2)
+    expect(worldToHouse(w.house!.lage, [outside.x, outside.y])[1]).toBeLessThan(0)
+  })
+  it('goes to a note in the air, in the house and on the plot', () => {
+    const w = turned()
+    expect(visit(w, { geschoss: 'dg', punkt: [5, 3], hoehe: 1.5 })!.feet).toBeCloseTo(103, 2)
+    const pose = visit(w, { punkt: [-15, -15], hoehe: 5 })!
+    expect(pose.feet).toBeCloseTo(99.7, 2)
+    expect(pose.pitch).toBeGreaterThan(50)
+  })
+  it('shows a note on top of the roof from the entrance, and none on a missing part', () => {
+    const w = turned()
+    expect(visit(w, { bauteil: 'dach', stelle: [5, 4, 9] })).toMatchObject(startPose(w))
+    expect(visit(w, { bauteil: 'fehlt', stelle: [1, 1, 1] })).toBeNull()
+  })
 })

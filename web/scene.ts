@@ -99,6 +99,12 @@ function fitImage<T extends THREE.BufferGeometry>(geometry: T, [width, height]: 
 }
 
 
+/** Tells `Aim` which element of the house something shows. */
+function ofPart<T extends THREE.Object3D>(id: string, shown: T): T {
+  shown.userData.part = id
+  return shown
+}
+
 function mesh(geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], shadow = true) {
   const result = new THREE.Mesh(geometry, material)
   const mark = material === materials.unknown || material === materials.post || LINES.some((l) => l.material === material)
@@ -199,7 +205,9 @@ function slabParts(slab: Slab, walls: WallShape[], below: WallShape[], finish: F
   add(sides(outline, holes, top - bottom), bottom, materials.slab)
   for (const piece of floorPieces(slab.storey, outline, holes, walls)) add(flat(piece), top, materials.floor, piece.material)
   for (const piece of lidPieces(outline, holes, below)) add(flat(piece, true), bottom, materials.slab)
-  return group
+  // Its upper side is the floor of rooms.
+  group.userData.floor = true
+  return ofPart(slab.storey.id, group)
 }
 
 const outlinePoints = (outline: Vec2[]): Vec2[] =>
@@ -444,7 +452,7 @@ function walls(house: House, finish: FinishOf, style: Style) {
   const shapes = wallShapes(house)
   for (const part of shapes) {
     const { wall, storey, openings } = part
-    const line = alongLine(wall.von, wall.bis, storey.hoehe_ok)
+    const line = ofPart(part.dormer ?? wall.id, alongLine(wall.von, wall.bis, storey.hoehe_ok))
     const beside = shapes.filter((s) => s.storey === storey)
     const plain = storey.hoehe_ok < 0 && house.geschosse.some((g) => g === storey) ? style.basement : style.wall
     line.add(finished(wallEdges(part, beside), finish(wall.material), plain))
@@ -463,7 +471,7 @@ function walls(house: House, finish: FinishOf, style: Style) {
       if (o.art === 'durchgang') continue
       const bar = 0.04
       const add = (x: number, y: number, width: number, height: number, depth: number, material: THREE.Material, z = 0) => {
-        const piece = mesh(new THREE.BoxGeometry(width, height, depth), material)
+        const piece = ofPart(o.id, mesh(new THREE.BoxGeometry(width, height, depth), material))
         piece.position.set(o.abstand + x, o.bruestung + y, z)
         line.add(piece)
       }
@@ -487,7 +495,7 @@ function walls(house: House, finish: FinishOf, style: Style) {
         const bars = Math.min(100, Math.ceil(o.breite / 0.12))
         const rails = [0.08, 0.9].map((y) => ({ size: [o.breite, 0.03, 0.03] as Vec3, at: [o.abstand + o.breite / 2, o.bruestung + y, z] as Vec3 }))
         const rods = Array.from({ length: bars + 1 }, (_, i) => ({ size: [0.015, 0.82, 0.015] as Vec3, at: [o.abstand + (o.breite * i) / bars, o.bruestung + 0.49, z] as Vec3 }))
-        line.add(boxes([...rails, ...rods], style.frame))
+        line.add(ofPart(o.id, boxes([...rails, ...rods], style.frame)))
       }
     }
     group.add(line)
@@ -498,7 +506,7 @@ function walls(house: House, finish: FinishOf, style: Style) {
 function stairs(house: House) {
   const group = new THREE.Group()
   for (const stair of stairRuns(house)) {
-    const line = alongLine(stair.von, stair.bis, stair.bottom)
+    const line = ofPart(stair.id, alongLine(stair.von, stair.bis, stair.bottom))
     const rise = (stair.top - stair.bottom) / stair.steps
     const tread = distance(stair.von, stair.bis) / stair.steps
     const material = stair.outside ? materials.terrace : materials.stair
@@ -511,7 +519,7 @@ function stairs(house: House) {
     }
     group.add(line)
   }
-  for (const { outline, height } of landings(house)) group.add(block(outline, height - 0.2, height, materials.stair))
+  for (const { id, outline, height } of landings(house)) group.add(ofPart(id, block(outline, height - 0.2, height, materials.stair)))
   return group
 }
 
@@ -625,6 +633,7 @@ function roof(house: House, finish: FinishOf, style: Style) {
   const group = new THREE.Group()
   const under = mainUnderside(house)
   if (!house.dach || !under) return group
+  ofPart(house.dach.id, group)
   const { dicke, form, neigung } = house.dach
   const thickness = dicke / Math.cos((form === 'flachdach' ? 0 : neigung) * (Math.PI / 180))
   const material = finish(house.dach.material)
@@ -642,9 +651,9 @@ function roof(house: House, finish: FinishOf, style: Style) {
     const eave = 0.15
     const cover = [d.at(d.from - eave, d.front - eave), d.at(d.to + eave, d.front - eave), d.at(d.to + eave, d.back), d.at(d.from - eave, d.back)]
     const outline = signedArea(cover) > 0 ? cover : cover.toReversed()
-    group.add(...plate(outline, [], () => d.ceiling, dicke, walls, style.dormer, style.dormer.material, style.soffit))
+    group.add(...plate(outline, [], () => d.ceiling, dicke, walls, style.dormer, style.dormer.material, style.soffit).map((part) => ofPart(d.id, part)))
   }
-  for (const part of parts) group.add(rooftop(part, (p) => under(p) + thickness, style))
+  for (const part of parts) group.add(ofPart(part.id, rooftop(part, (p) => under(p) + thickness, style)))
   return group
 }
 
@@ -685,6 +694,8 @@ function guards(house: House) {
   const [HEIGHT, BAR, GAP] = [0.9, 0.02, 0.12]
   for (const rail of railings(house)) {
     const line = alongLine(rail.from, rail.to, rail.height)
+    const storey = house.geschosse.find((g) => g.hoehe_ok === rail.height)
+    if (storey) ofPart(storey.id, line)
     const length = distance(rail.from, rail.to)
     const bars = Math.min(200, Math.max(1, Math.ceil(length / GAP)))
     line.add(boxes([{ size: [length, 0.04, 0.05], at: [length / 2, HEIGHT, 0] }], materials.stair))
@@ -696,11 +707,11 @@ function guards(house: House) {
 
 function outbuildings(house: House) {
   const group = new THREE.Group()
-  for (const { umriss, hoehe_ok, hoehe, dachstaerke, stuetzen } of house.aussen.nebengebaeude) {
+  for (const { id, umriss, hoehe_ok, hoehe, dachstaerke, stuetzen } of house.aussen.nebengebaeude) {
     const under = hoehe_ok + hoehe
-    group.add(block(umriss, under, under + dachstaerke, materials.slab))
-    for (const { ort, breite } of stuetzen) {
-      const post = mesh(new THREE.BoxGeometry(breite, hoehe, breite), materials.stair)
+    group.add(ofPart(id, block(umriss, under, under + dachstaerke, materials.slab)))
+    for (const { id: name, ort, breite } of stuetzen) {
+      const post = ofPart(name, mesh(new THREE.BoxGeometry(breite, hoehe, breite), materials.stair))
       post.position.copy(toView([...ort, hoehe_ok + hoehe / 2]))
       group.add(post)
     }
@@ -734,7 +745,7 @@ function furniture(house: House, finish: FinishOf) {
         const [width, depth, height] = [max[0] - min[0], max[1] - min[1], max[2] - min[2]]
         return new THREE.BoxGeometry(width, height, depth).translate(min[0] + width / 2, min[2] + height / 2, -min[1] - depth / 2)
       })
-      const piece = mesh(mergeGeometries(boxes)!, finish(item.material)?.plain ?? materials.furniture)
+      const piece = ofPart(item.id, mesh(mergeGeometries(boxes)!, finish(item.material)?.plain ?? materials.furniture))
       piece.position.copy(toView([...item.ort, storey.hoehe_ok]))
       piece.rotation.y = (item.drehung * Math.PI) / 180
       group.add(piece)
@@ -749,6 +760,8 @@ function houseGroup(world: World, house: House, looks: Looks, style = ownStyle) 
   const finish = finishes(house.materialien, looks)
   const { lage } = house
   const own = style === ownStyle
+  // Ids of a neighbour mean nothing in the own house.
+  group.userData.foreign = !own
   group.position.copy(toView([...lage.bezugspunkt, lage.ok_eg_nn]))
   group.rotation.y = (lage.drehung * Math.PI) / 180
 
@@ -768,11 +781,11 @@ function houseGroup(world: World, house: House, looks: Looks, style = ownStyle) 
     }
     if (i > 0) return
     const ground = lowestGround(slab.outline)
-    if (ground < slab.bottom) group.add(block(slab.outline, ground, slab.bottom, style.plinth.material, style.plinth.size))
+    if (ground < slab.bottom) group.add(ofPart(slab.storey.id, block(slab.outline, ground, slab.bottom, style.plinth.material, style.plinth.size)))
   })
-  for (const { umriss, hoehe_ok } of platforms(house)) {
+  for (const { id, umriss, hoehe_ok } of platforms(house)) {
     const bottom = Math.min(lowestGround(umriss), hoehe_ok - 0.2)
-    group.add(block(umriss, bottom, hoehe_ok, materials.terrace), curb(world, house, umriss, hoehe_ok))
+    group.add(ofPart(id, block(umriss, bottom, hoehe_ok, materials.terrace)), ofPart(id, curb(world, house, umriss, hoehe_ok)))
   }
   group.add(walls(house, finish, style), stairs(house), roof(house, finish, style), outbuildings(house))
   if (own) group.add(guards(house), furniture(house, finish))

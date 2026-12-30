@@ -195,7 +195,7 @@ export function splitNote(note: string): { titel: string; text: string } | null 
   const titel = first.replace(/\s+/g, ' ').trim()
   if (titel.length <= LONGEST_TITLE) return { titel, text: rest!.trim() }
   // Cut between two words if there are any; the whole line is kept in the text.
-  const start = titel.slice(0, LONGEST_TITLE + 1).replace(/\s\S*$/, '').slice(0, LONGEST_TITLE)
+  const start = titel.slice(0, LONGEST_TITLE + 1).replace(/\s\S*$/, '').slice(0, LONGEST_TITLE).replace(/[\uD800-\uDBFF]$/, '')
   return { titel: `${start} …`, text: note.replaceAll('\r\n', '\n').trim() }
 }
 
