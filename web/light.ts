@@ -25,6 +25,8 @@ export const positionFor = (place: Place | null, { date, time }: LightChoice): S
 
 export const progressText = (p: Progress) => [texts.progress(p.kind, p.share, p.sun), ...(p.corners ? [texts.cornersFailed] : [])].join(' ')
 
+export const hasFailed = (p: Progress) => p.kind === 'failed' || p.corners === 'failed'
+
 /** What limits the light shown, in words. */
 export function lightNotes(place: Place | null, choice: LightChoice, world: World | null): string[] {
   const position = positionFor(place, choice)
@@ -70,7 +72,7 @@ export function lightPanel(source: { place(): Place | null; world(): World | nul
     refresh,
     progress(p) {
       status.textContent = progressText(p)
-      status.classList.toggle('error', p.kind === 'failed' || p.corners === 'failed')
+      status.classList.toggle('error', hasFailed(p))
     },
   }
 }

@@ -97,6 +97,48 @@ describe('picture of the shadows', () => {
   })
 })
 
+describe('surfaces with corner shadows', () => {
+  it('are those of the house alone', () => {
+    const own = box([0, 0, 0], [1, 1, 1])
+    const others = [{ texel: 1 }, { open: true }, { unlit: true }].map((userData, i) => {
+      const other = box([3 * i + 3, 0, 0], [3 * i + 4, 1, 1])
+      Object.assign(other.userData, userData)
+      return other
+    })
+    expect(cornerCharts(group(own)).charts).toHaveLength(6)
+    expect(cornerCharts(group(own, ...others)).charts).toHaveLength(6)
+  })
+  it('have two million points at most', () => {
+    const { texels } = cornerCharts(group(box([0, 0, 0], [150, 1, 150])))
+    expect(texels).toBeLessThanOrEqual(2_000_000)
+    expect(texels).toBeGreaterThan(1_000_000)
+  })
+})
+
+describe('single points of the picture', () => {
+  const charts = cornerCharts(group(box([0, 0, 0], [1, 1, 1])), 0.1)
+  const [chart, other] = charts.charts
+  const { first, columns, rows } = chart!
+  const at = (data: Uint8Array, column: number, row: number, c = chart!) => data[(c.y + row) * charts.width + c.x + column]
+  it('go on beyond the edge, so that nothing bright mixes in there', () => {
+    const data = cornerPicture(charts, new Float32Array(charts.texels).fill(0.4))
+    for (const [column, row] of [[-1, -1], [-1, 3], [columns, 3], [3, -1], [3, rows], [columns, rows]] as const) expect(at(data, column, row)).toBe(102)
+  })
+  it('are white where nothing around is known, and only there', () => {
+    const free = new Float32Array(charts.texels).fill(0.4).fill(-1, first, first + columns * rows)
+    const data = cornerPicture(charts, free)
+    expect(at(data, 3, 3)).toBe(255)
+    expect(at(data, 3, 3, other)).toBe(102)
+  })
+  it('are smoothed with those beside them', () => {
+    const free = new Float32Array(charts.texels).fill(1)
+    free[first + 4 * columns + 4] = 0
+    const data = cornerPicture(charts, free)
+    // Shares of 4, 2 and 1 in 16.
+    expect([at(data, 4, 4), at(data, 5, 4), at(data, 5, 5), at(data, 6, 4)]).toEqual([191, 223, 239, 255])
+  })
+})
+
 describe('calculation in chunks', () => {
   const g = group(box([0, -0.2, 0], [8, 0, 8]), box([1, 0, 1], [2, 1, 2]))
   const bake = bakeOf(g)
@@ -116,6 +158,28 @@ describe('calculation in chunks', () => {
     const before = jobs.length
     expect(await corners.finish(run, 3, () => false)).toBe(true)
     expect(jobs).toHaveLength(before)
+  })
+  it('puts every result in its place', async () => {
+    const corners = fresh()
+    const value = (points: Float32Array, i: number) => 0.2 + 0.04 * points[i * 3]! + 0.1 * points[i * 3 + 1]! + 0.03 * points[i * 3 + 2]!
+    let jobs = 0
+    await corners.finish(async (job) => {
+      jobs++
+      const { points } = job as Extract<Job, { kind: 'corners' }>
+      return new Float32Array(points.length / 3).map((_, i) => value(points, i))
+    }, 2, () => false)
+    expect(jobs).toBeGreaterThan(3)
+    const { charts, width, points } = corners.charts
+    const data = corners.picture()
+    let furthest = 0
+    // Smoothing leaves an even slope alone, except at the edges.
+    for (const { first, columns, rows, x, y } of charts) {
+      for (let row = 1; row < rows - 1; row++) for (let column = 1; column < columns - 1; column++) {
+        furthest = Math.max(furthest, Math.abs(data[(y + row) * width + x + column]! - 255 * value(points, first + row * columns + column)))
+      }
+    }
+    // Rounded to whole steps, and points at the edge lie a little closer together.
+    expect(furthest).toBeLessThan(1)
   })
   it('keeps the rest open after a failure', async () => {
     const corners = fresh()

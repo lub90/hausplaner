@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Sky } from '../kern/sky.ts'
-import { Bake, finish, openLight, type Outside } from './bake.ts'
+import { Bake, calm, finish, openLight, type Outside } from './bake.ts'
 import { chartsOf, type Charts } from './charts.ts'
 import { Looks, TextureStore } from './looks.ts'
 
@@ -295,12 +295,22 @@ describe('smoothing', () => {
     const mean = values.reduce((a, b) => a + b) / values.length
     expect(mean).toBeCloseTo(1, 2)
     // Evenly spread noise of 10 % has a standard deviation of 5.8 %.
-    expect(Math.sqrt(values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / values.length)).toBeLessThan(0.058 / 4)
+    expect(Math.sqrt(values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / values.length)).toBeLessThan(0.058 / 10)
   })
   it('leaves an edge of light where it is', () => {
     const at = smooth((column) => (column < 20 ? 1 : 3))
     // The points right at the edge hold values in between, which may pull those beside them by 3 % at most.
     for (const row of [0, 10, 20]) for (const [column, value] of [[17, 1], [18, 1], [21, 3], [22, 3]] as const) expect(Math.abs(at(column, row) / value - 1)).toBeLessThan(0.03)
+  })
+  it('mixes only points that differ by less than 30 % of their mean', () => {
+    const middle = (others: number) => {
+      const light = new Float32Array(75).fill(others).fill(1, 36, 39)
+      calm({ first: 0, columns: 5, rows: 5 } as (typeof charts.charts)[number], light, new Uint8Array(25).fill(1))
+      return light[36]!
+    }
+    // 1 and 1.367 differ by 31 % of their mean, 1 and 1.327 by 28 %.
+    expect(middle(1.367)).toBe(1)
+    expect(middle(1.327)).toBeGreaterThan(1.05)
   })
   it('stays dark where there is no light', () => expect(smooth(() => 0)(5, 5)).toBe(0))
 })

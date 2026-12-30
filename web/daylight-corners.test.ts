@@ -4,6 +4,7 @@ import { testHouse, testPlot } from '../kern/testhouse.ts'
 import { parseHouse, parsePlot } from '../kern/validate.ts'
 import { createWorld } from '../kern/walk.ts'
 import type { ToWorker } from './bakeworker.ts'
+import { cornerCharts } from './corners.ts'
 import { Daylight, type Progress } from './daylight.ts'
 import { Looks, TextureStore } from './looks.ts'
 import type { Job } from './rounds.ts'
@@ -12,24 +13,32 @@ import { buildScene } from './scene.ts'
 /** What the workers were asked, and how they answer corner jobs. */
 let jobs: Job[] = []
 let mode: 'ok' | 'fail' | 'silent' = 'ok'
+/** Corner jobs still answered before the workers fall silent. */
+let answers = Infinity
+let workers: FakeWorker[] = []
 class FakeWorker {
   onmessage: ((event: { data: unknown }) => void) | null = null
   onerror = null
-  #ended = false
+  ended = false
+  constructor() {
+    workers.push(this)
+  }
   postMessage(message: ToWorker) {
     if (!('job' in message)) return
     const { id, job } = message
     jobs.push(job)
-    if (job.kind === 'corners' && mode === 'silent') return
+    if (job.kind === 'corners' && (mode === 'silent' || answers-- <= 0)) return
     const size = job.kind === 'corners' ? job.points.length / 3 : (job.to - job.from) * (job.kind === 'gather' ? 3 : 1)
     const data = job.kind === 'corners' && mode === 'fail' ? { id, error: 'kaputt' } : { id, result: job.kind === 'solid' ? new Uint8Array(size) : new Float32Array(size).fill(0.5) }
-    setTimeout(() => this.#ended || this.onmessage?.({ data }))
+    setTimeout(() => this.ended || this.onmessage?.({ data }))
   }
-  terminate = () => (this.#ended = true)
+  terminate = () => (this.ended = true)
 }
 beforeEach(() => {
   jobs = []
   mode = 'ok'
+  answers = Infinity
+  workers = []
   const context = { measureText: () => ({ width: 100 }), fillRect() {}, fillText() {} }
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) })
   vi.stubGlobal('Worker', FakeWorker)
@@ -72,10 +81,19 @@ it('calculates corner shadows once for a house, whatever the light does', async 
   const [map, ...more] = maps(scene.group)
   expect(more).toEqual([])
   expect(map?.channel).toBe(2)
-  // Everything with such a material finds its place, the ground too.
-  scene.group.traverse((part) => {
-    if (part instanceof THREE.Mesh && part.material instanceof THREE.MeshStandardMaterial) expect(part.geometry.getAttribute('uv2')).toBeDefined()
-  })
+  // Handed to the graphics card.
+  expect(map!.version).toBeGreaterThan(0)
+  // The ground has no shadows of its own, but the same kind of material: it looks at a white place, with white ones around.
+  const { data, width } = map!.image as { data: Uint8Array; width: number }
+  expect(data).toContain(128)
+  expect(scene.grounds.length).toBeGreaterThan(0)
+  for (const { geometry } of scene.grounds) {
+    const uv = geometry.getAttribute('uv2')
+    for (let i = 0; i < uv.count; i++) {
+      const [x, y] = [uv.getX(i) * width, uv.getY(i) * (data.length / width)].map(Math.round) as [number, number]
+      expect([[-1, -1], [0, -1], [-1, 0], [0, 0]].map(([dx, dy]) => data[(y + dy!) * width + x + dx!])).toEqual([255, 255, 255, 255])
+    }
+  }
   day.show(world, scene, 'bewoelkt', noon)
   await done(2)
   expect(corners()).toBe(count)
@@ -91,10 +109,13 @@ it('does not bring the shadows of an old house to a new one', async () => {
   day.show(world, old, 'bewoelkt', noon)
   await done()
   const [before] = maps(old.group)
+  const freed = vi.fn()
+  before!.addEventListener('dispose', freed)
   // Some materials are the same for all houses.
   mode = 'silent'
   day.show(world, next, 'bewoelkt', noon)
   expect(maps(next.group)).toEqual([null])
+  expect(freed).toHaveBeenCalledOnce()
   // Stopped on the way by another sky.
   const asked = corners()
   await vi.waitFor(() => expect(corners()).toBeGreaterThan(asked), 20_000)
@@ -105,6 +126,28 @@ it('does not bring the shadows of an old house to a new one', async () => {
   expect(more).toEqual([])
   expect(map).not.toBeNull()
   expect(map).not.toBe(before)
+})
+
+it('keeps what is calculated when the sky changes on the way, and ends the old workers', async () => {
+  const { day, done } = start()
+  const scene = built()
+  const points = () => jobs.flatMap((j) => (j.kind === 'corners' ? [j.points.length / 3] : []))
+  const sum = (list: number[]) => list.reduce((a, b) => a + b, 0)
+  const total = sum([...cornerCharts(built().group).covered])
+  answers = 3
+  day.show(world, scene, 'bewoelkt', noon)
+  // Each answer brings another job, so by then the three answers are in.
+  const first = () => workers[0]!
+  await vi.waitFor(() => expect(answers).toBeLessThan(-1), 20_000)
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  const answered = sum(points().slice(0, 3))
+  const [asked, old] = [points().length, [...workers]]
+  expect(first().ended).toBe(false)
+  answers = Infinity
+  day.show(world, scene, 'sonnig', noon)
+  expect(old.every((w) => w.ended)).toBe(true)
+  await done()
+  expect(sum(points().slice(asked))).toBe(total - answered)
 })
 
 it('finishes the light without corner shadows when they fail, and says so', async () => {

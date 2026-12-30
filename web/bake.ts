@@ -235,7 +235,7 @@ export class Bake {
 const EDGE = 0.3
 
 /** Evens out noise within a surface, first between points side by side, then between every second one. */
-function calm({ first, columns, rows }: Charts['charts'][number], light: Float32Array, valid: Uint8Array) {
+export function calm({ first, columns, rows }: Charts['charts'][number], light: Float32Array, valid: Uint8Array) {
   const brightness = (at: number) => 0.2126 * light[at * 3]! + 0.7152 * light[at * 3 + 1]! + 0.0722 * light[at * 3 + 2]!
   for (const step of [1, 2]) {
     const own = new Float32Array(columns * rows).map((_, i) => brightness(first + i))
@@ -244,14 +244,20 @@ function calm({ first, columns, rows }: Charts['charts'][number], light: Float32
       for (let column = 0; column < columns; column++) {
         const i = row * columns + column
         if (!valid[first + i]) continue
-        let [weight, r, g, b] = [0, 0, 0, 0]
+        const here = own[i]!
+        let weight = 0
+        let r = 0
+        let g = 0
+        let b = 0
         for (let y = row - 2 * step; y <= row + 2 * step; y += step) {
           for (let x = column - 2 * step; x <= column + 2 * step; x += step) {
             if (x < 0 || y < 0 || x >= columns || y >= rows) continue
             const other = y * columns + x
             if (!valid[first + other]) continue
-            const mean = (own[i]! + own[other]!) / 2
-            const w = mean > 0 ? Math.max(0, 1 - Math.abs(own[i]! - own[other]!) / (EDGE * mean)) : 1
+            const difference = Math.abs(here - own[other]!)
+            const most = (EDGE * (here + own[other]!)) / 2
+            if (difference > 0 && difference >= most) continue
+            const w = difference > 0 ? 1 - difference / most : 1
             const at = (first + other) * 3
             weight += w
             r += w * light[at]!
@@ -259,7 +265,9 @@ function calm({ first, columns, rows }: Charts['charts'][number], light: Float32
             b += w * light[at + 2]!
           }
         }
-        next.set([r / weight, g / weight, b / weight], i * 3)
+        next[i * 3] = r / weight
+        next[i * 3 + 1] = g / weight
+        next[i * 3 + 2] = b / weight
       }
     }
     light.set(next, first * 3)

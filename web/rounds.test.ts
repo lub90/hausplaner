@@ -76,6 +76,16 @@ describe('calculation in parts', () => {
     })
     expect(order).toEqual(['round 0', 'shown', 'between', 'round 1', 'shown'])
   })
+  it('shows nothing more when it is stopped during that', async () => {
+    const c = charts()
+    const jobs: Job[] = []
+    let [shown, over] = [0, false]
+    await calculate(c, light, runner(new Bake(c, outsideOf(light)), jobs), {
+      parts: 1, rounds: [4, 4], onRound: () => shown++, stopped: () => over, afterFirst: async () => void (over = true),
+    })
+    expect(shown).toBe(1)
+    expect(jobs.filter((j) => j.kind === 'gather')).toHaveLength(1)
+  })
   it('passes on a failure', async () => {
     const c = charts()
     await expect(calculate(c, light, async () => { throw new Error('kaputt') }, { parts: 2, rounds: [4], onRound: () => {}, stopped: () => false })).rejects.toThrow('kaputt')
