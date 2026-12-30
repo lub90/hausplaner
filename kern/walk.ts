@@ -1,3 +1,4 @@
+import { furnitureOutline } from './furniture.ts'
 import { houseToWorld, slabs, stairRuns, wallShapes, worldToHouse, type StairRun } from './house.ts'
 import { along, closestOnOutline, closestParameter, contains, distance, distanceToOutline, middle, strip, type Vec2 } from './plane.ts'
 import type { House, Plot } from './schema.ts'
@@ -62,6 +63,9 @@ export function createWorld(plot: Plot, house: House | null): World {
   const terraces = house?.aussen.terrassen ?? []
   const stairs = house ? stairRuns(house).map((run) => ({ run, outline: strip(run.von, run.bis, run.width) })) : []
   const walls = house ? wallShapes(house) : []
+  const furniture = (house?.geschosse ?? []).flatMap((storey) =>
+    storey.moebel.map((f) => ({ outline: furnitureOutline(f), bottom: zero + storey.hoehe_ok + f.unterkante, height: f.hoehe })),
+  )
   const toHouse = (p: Vec2): Vec2 => (house ? worldToHouse(house.lage, p) : p)
   const toWorld = (outline: Vec2[]) => outline.map((p) => houseToWorld(house!.lage, p))
 
@@ -149,7 +153,12 @@ export function createWorld(plot: Plot, house: House | null): World {
       // Unless a stair runs up here.
       if (!stairs.some((s) => contains(s.outline, local))) return true
     }
-    return wallBlocks(local, feet)
+    // Low things one steps over, high ones hang above the head.
+    const furnished = furniture.some(
+      ({ outline, bottom, height }) =>
+        bottom + height > feet + STEP && bottom < feet + BODY && (contains(outline, local) || distanceToOutline(outline, local) < RADIUS),
+    )
+    return furnished || wallBlocks(local, feet)
   }
 
   function step(from: Position, by: Vec2): Position {

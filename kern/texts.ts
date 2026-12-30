@@ -20,6 +20,13 @@ export const texts = {
   storeysNotAscending: (storey: string) =>
     `Geschoss „${storey}“ muss höher liegen als das vorherige, und seine Decke muss dazwischen passen.`,
   unknownFloor: (room: string, floor: string) => `Raum „${room}“: Bodenaufbau „${floor}“ gibt es nicht.`,
+  unknownMaterial: (part: string, material: string) => `„${part}“: Das Material „${material}“ gibt es nicht. Es muss unter materialien stehen.`,
+  colour: 'Erwartet wird eine Farbe wie „#d8c3a5“.',
+  furnitureInWall: (item: string, wall: string) => `Möbel „${item}“ ragt in die Wand „${wall}“.`,
+  furnitureAtDoor: (item: string, door: string, depth: number) => `Möbel „${item}“ steht im Weg der Tür „${door}“ (frei bleiben sollten ${format(depth, 1)} m davor und dahinter).`,
+  furnitureOverStair: (item: string, stair: string) => `Möbel „${item}“ steht über der Deckenöffnung der Treppe „${stair}“.`,
+  furnitureOutside: (item: string) => `Möbel „${item}“ steht nicht ganz im Geschoss.`,
+  furnitureTooHigh: (item: string, height: number) => `Möbel „${item}“ ragt in die Decke oder in das Dach. An der niedrigsten Ecke sind ${format(height)} m frei.`,
   roofNotOnTop: 'Das Dach muss auf dem obersten Geschoss sitzen.',
   roofOutline: 'Das Dach braucht im obersten Geschoss derzeit einen rechteckigen Umriss mit vier Ecken parallel zu x und y.',
   roofSlope: 'Sattel- und Walmdach brauchen eine Neigung größer als 0.',
