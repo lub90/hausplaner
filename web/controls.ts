@@ -79,8 +79,11 @@ export class Controls {
     canvas.addEventListener('click', async (event) => {
       if (moved > 4) return
       const captured = document.pointerLockElement === canvas
-      const { left, top, width, height } = canvas.getBoundingClientRect()
-      if (this.tap?.(...(captured ? [left + width / 2, top + height / 2] as const : [event.clientX, event.clientY] as const)) || captured) return
+      const middle = () => {
+        const { left, top, width, height } = canvas.getBoundingClientRect()
+        return [left + width / 2, top + height / 2] as const
+      }
+      if (this.tap?.(...(captured ? middle() : ([event.clientX, event.clientY] as const))) || captured) return
       try {
         await canvas.requestPointerLock()
       } catch {
