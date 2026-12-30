@@ -91,6 +91,12 @@ describe('scale', () => {
     await expect(stray(wall(-12))).rejects.toThrow(/Erdgeschoss.*außerhalb/)
     await expect(stray((g) => (g.raeume[0].umriss = [[0, 0], [90, 0], [90, 5], [0, 5]]))).rejects.toThrow(/außerhalb/)
     await expect(stray((g) => Object.assign(g.treppen[0], { von: [2, 60], bis: [6, 60] }))).rejects.toThrow(/außerhalb/)
+    // Nothing but an opening is left of this wall.
+    const gap = (g: any) => {
+      g.waende.push({ id: 'fern', von: [0, -60], bis: [2, -60], staerke: 0.3 })
+      g.oeffnungen.push({ id: 'd', wand: 'fern', art: 'durchgang', abstand: 0, breite: 2, hoehe: 2 })
+    }
+    await expect(stray(gap)).rejects.toThrow(/außerhalb/)
     await expect(stray(wall(-0.5))).resolves.toBeDefined()
   })
   it('says so instead of drawing smaller when a storey does not fit', async () => {
@@ -303,6 +309,14 @@ describe('content', () => {
     expect(title.text).toMatch(/…$/)
     // The frame of the title block ends at 410 mm.
     expect(title.x + title.width).toBeLessThan(410)
+  })
+  it('stays quick with very many openings', async () => {
+    const many = Array.from({ length: 2000 }, (_, i) => ({ id: `f${i}`, wand: 'eg-s', art: 'fenster', abstand: i * 0.0045, breite: 0.004, hoehe: 1 }))
+    const start = performance.now()
+    const [page] = (await draw(100, (h) => (h.geschosse[0].oeffnungen = many))).pages as [ReadPage]
+    expect(page.texts.filter((t) => t.endsWith('× 1,00'))).toHaveLength(2000)
+    // Searching a free place for each took more than 45 s.
+    expect(performance.now() - start).toBeLessThan(20_000)
   })
   it('stays quick with names of any length', async () => {
     const endless = 'x'.repeat(100_000)

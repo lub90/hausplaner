@@ -39,6 +39,8 @@ const ROWS = [11, 18] as const
 const AROUND = ROWS[1] + 4
 /** More of a name never fits on the paper, and measuring endless ones would take all memory. */
 const LONGEST = 200
+/** So many texts leave no free places anyway, and looking for them would take minutes. */
+const MOST = 300
 const INK = '#000'
 const WALL = '#8a8a8a'
 const labels = texts.plan
@@ -98,7 +100,7 @@ class Sheet {
     return strip([x - Math.cos(angle) * half, y - Math.sin(angle) * half], [x + Math.cos(angle) * half, y + Math.sin(angle) * half], (size / MM) * 0.95)
   }
   isFree(area: Vec2[]) {
-    return !this.#taken.some((other) => overlap(area, other))
+    return this.#taken.length > MOST || !this.#taken.some((other) => overlap(area, other))
   }
   take(area: Vec2[]) {
     this.#taken.push(area)
@@ -343,7 +345,7 @@ export function floorPlanPdf(house: House, info: PlanInfo, scale: Scale): Promis
     // y points up in the house and down on paper.
     const place: Place = ([x, y]) => [field[0] + ((x - centre[0]) * 1000) / scale, field[1] - ((y - centre[1]) * 1000) / scale]
 
-    const content = [...plan.walls, ...plan.lowWalls, ...plan.stairs.map((s) => s.outline), ...storey.raeume.map((r) => r.umriss)].flat().map(place)
+    const content = [...plan.walls, ...plan.lowWalls, ...plan.stairs.map((s) => s.outline), ...plan.openings.map((o) => strip(...o.ends, o.thickness)), ...storey.raeume.map((r) => r.umriss)].flat().map(place)
     const fits = ([x, y]: Vec2) => x >= MARGIN && x <= width - MARGIN && y >= MARGIN && y <= height - MARGIN - BLOCK
     if (!content.every(fits)) throw new UserError(labels.outside(printable(storey.name)))
 

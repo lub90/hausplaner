@@ -72,6 +72,7 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | A floor plan ends up in this public repository | the server writes no file, `*.pdf` is ignored here, the plan says "Vertraulich" unless the project sets `vertraulich` to false, the page warns |
 | A plan is off scale or shows another state than it says | exact scale or a message; the file asks viewers not to fit the page, the plan carries a scale bar and "100 %"; house read from the commit that is named; no plan while the file is invalid (`server/pdf.test.ts`, `server/http-states.test.ts`) |
 | Very long names in a valid file exhaust the server's memory while a plan is drawn | text is cut to a fixed length before it is measured (`server/pdf.test.ts`) |
+| Very many openings in a valid file block the server while a plan is drawn | the search for free places for texts is limited (`server/pdf.test.ts`) |
 | A plan leaves out parts that lie far outside the storey, without saying so | a message instead of a plan (`server/pdf.test.ts`) |
 | Text from project files forges or erases lines on the console | control characters and line breaks are replaced (`server/print.ts`, `server/rules.test.ts`) |
 | Rules with long lines or large houses freeze the page | limited number of places per side (`kern/rules.test.ts`) |
