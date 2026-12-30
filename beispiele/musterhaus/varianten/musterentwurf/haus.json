@@ -1,0 +1,94 @@
+{
+  "format": 1,
+  "name": "Musterentwurf",
+  "beispiel": true,
+  "lage": { "bezugspunkt": [7, 9], "drehung": 4, "ok_eg_nn": 300.0 },
+  "geschosse": [
+    {
+      "id": "eg",
+      "name": "Erdgeschoss",
+      "hoehe_ok": 0,
+      "deckenstaerke": 0.45,
+      "umriss": [[0, 0], [12, 0], [12, 9], [0, 9]],
+      "waende": [
+        { "id": "eg-sued", "von": [0.2, 0.2], "bis": [11.8, 0.2], "staerke": 0.4, "tragend": "ja" },
+        { "id": "eg-ost", "von": [11.8, 0.2], "bis": [11.8, 8.8], "staerke": 0.4, "tragend": "ja" },
+        { "id": "eg-nord", "von": [11.8, 8.8], "bis": [0.2, 8.8], "staerke": 0.4, "tragend": "ja" },
+        { "id": "eg-west", "von": [0.2, 8.8], "bis": [0.2, 0.2], "staerke": 0.4, "tragend": "ja" },
+        { "id": "eg-mitte", "von": [0.4, 5.0], "bis": [11.6, 5.0], "staerke": 0.175, "tragend": "ja" },
+        { "id": "eg-bad", "von": [3.4, 5.0], "bis": [3.4, 8.6], "staerke": 0.115, "tragend": "nein" },
+        { "id": "eg-buero", "von": [9.0, 5.0], "bis": [9.0, 8.6], "staerke": 0.115, "tragend": "nein" }
+      ],
+      "oeffnungen": [
+        { "id": "haustuer", "wand": "eg-nord", "art": "tuer", "abstand": 6.8, "breite": 1.1, "hoehe": 2.2 },
+        { "id": "tuer-wohnen", "wand": "eg-mitte", "art": "durchgang", "abstand": 3.6, "breite": 1.5, "hoehe": 2.2 },
+        { "id": "tuer-bad", "wand": "eg-bad", "art": "tuer", "abstand": 2.2, "breite": 0.9, "hoehe": 2.05 },
+        { "id": "tuer-buero", "wand": "eg-buero", "art": "tuer", "abstand": 2.2, "breite": 0.9, "hoehe": 2.05 },
+        { "id": "terrassentuer", "wand": "eg-sued", "art": "tuer", "abstand": 6.0, "breite": 2.4, "hoehe": 2.2 },
+        { "id": "fenster-kueche", "wand": "eg-sued", "art": "fenster", "abstand": 1.2, "breite": 2.0, "hoehe": 1.2, "bruestung": 1.0 },
+        { "id": "fenster-ost", "wand": "eg-ost", "art": "fenster", "abstand": 1.5, "breite": 1.8, "hoehe": 1.4, "bruestung": 0.8 },
+        { "id": "fenster-buero", "wand": "eg-ost", "art": "fenster", "abstand": 6.0, "breite": 1.4, "hoehe": 1.4, "bruestung": 0.8 },
+        { "id": "fenster-bad", "wand": "eg-west", "art": "fenster", "abstand": 1.4, "breite": 0.9, "hoehe": 0.8, "bruestung": 1.4 }
+      ],
+      "raeume": [
+        { "id": "wohnen", "name": "Wohnen und Kochen", "umriss": [[0.4, 0.4], [11.6, 0.4], [11.6, 4.9125], [0.4, 4.9125]], "bodenaufbau": "boden-wohnen" },
+        { "id": "bad", "name": "Bad", "umriss": [[0.4, 5.0875], [3.3425, 5.0875], [3.3425, 8.6], [0.4, 8.6]] },
+        { "id": "diele", "name": "Diele", "umriss": [[3.4575, 5.0875], [8.9425, 5.0875], [8.9425, 8.6], [3.4575, 8.6]] },
+        { "id": "buero", "name": "Büro", "umriss": [[9.0575, 5.0875], [11.6, 5.0875], [11.6, 8.6], [9.0575, 8.6]] }
+      ],
+      "treppen": [
+        { "id": "treppe-dg", "von": [4.4, 5.65], "bis": [8.4, 5.65], "breite": 1.0, "steigungen": 16, "nach": "dg" }
+      ]
+    },
+    {
+      "id": "dg",
+      "name": "Dachgeschoss",
+      "hoehe_ok": 2.9,
+      "deckenstaerke": 0.35,
+      "umriss": [[0, 0], [12, 0], [12, 9], [0, 9]],
+      "waende": [
+        { "id": "dg-sued", "von": [0.2, 0.2], "bis": [11.8, 0.2], "staerke": 0.4, "tragend": "ja" },
+        { "id": "dg-ost", "von": [11.8, 0.2], "bis": [11.8, 8.8], "staerke": 0.4, "tragend": "ja" },
+        { "id": "dg-nord", "von": [11.8, 8.8], "bis": [0.2, 8.8], "staerke": 0.4, "tragend": "ja" },
+        { "id": "dg-west", "von": [0.2, 8.8], "bis": [0.2, 0.2], "staerke": 0.4, "tragend": "ja" },
+        { "id": "dg-trennwand", "von": [6.0, 0.4], "bis": [6.0, 4.8], "staerke": 0.115, "tragend": "nein" },
+        { "id": "dg-flurwand", "von": [0.4, 4.8], "bis": [11.6, 4.8], "staerke": 0.115, "tragend": "nein" }
+      ],
+      "oeffnungen": [
+        { "id": "tuer-zimmer-west", "wand": "dg-flurwand", "art": "tuer", "abstand": 1.6, "breite": 0.9, "hoehe": 2.05 },
+        { "id": "tuer-zimmer-ost", "wand": "dg-flurwand", "art": "tuer", "abstand": 9.0, "breite": 0.9, "hoehe": 2.05 },
+        { "id": "fenster-giebel-west", "wand": "dg-west", "art": "fenster", "abstand": 5.0, "breite": 1.4, "hoehe": 1.2, "bruestung": 0.9 },
+        { "id": "fenster-giebel-ost", "wand": "dg-ost", "art": "fenster", "abstand": 2.4, "breite": 1.4, "hoehe": 1.2, "bruestung": 0.9 }
+      ],
+      "raeume": [
+        { "id": "zimmer-west", "name": "Zimmer West", "umriss": [[0.4, 0.4], [5.9425, 0.4], [5.9425, 4.7425], [0.4, 4.7425]] },
+        { "id": "zimmer-ost", "name": "Zimmer Ost", "umriss": [[6.0575, 0.4], [11.6, 0.4], [11.6, 4.7425], [6.0575, 4.7425]] },
+        { "id": "flur-dg", "name": "Flur", "umriss": [[0.4, 4.8575], [11.6, 4.8575], [11.6, 8.6], [0.4, 8.6]] }
+      ]
+    }
+  ],
+  "bodenaufbauten": [
+    {
+      "id": "boden-wohnen",
+      "name": "Parkett auf Heizestrich",
+      "schichten": [
+        { "material": "Parkett", "dicke": 0.015 },
+        { "material": "Heizestrich", "dicke": 0.065 },
+        { "material": "Dämmung", "dicke": 0.12 },
+        { "material": "Bodenplatte", "dicke": 0.25 }
+      ]
+    }
+  ],
+  "dach": {
+    "id": "dach", "form": "satteldach", "geschoss": "dg", "neigung": 35, "firstrichtung": "x",
+    "kniestock": 1.0, "ueberstand": 0.6, "dicke": 0.32, "deckung": "Ziegel, anthrazit"
+  },
+  "aussen": {
+    "terrassen": [
+      { "id": "terrasse", "name": "Terrasse", "umriss": [[4, -3.5], [10, -3.5], [10, 0], [4, 0]], "hoehe_ok": -0.02 }
+    ],
+    "treppen": [
+      { "id": "gartentreppe", "von": [7, -6.7], "bis": [7, -3.5], "breite": 1.4, "steigungen": 12, "hoehe_von": -2.2, "hoehe_bis": -0.02 }
+    ]
+  }
+}

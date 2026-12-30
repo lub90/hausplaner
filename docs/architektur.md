@@ -18,6 +18,14 @@ Start mit einem Projektordner: `npm start -- --projekt ../mein-projekt`
 - `server/`: läuft nur lokal. Liest und prüft Projektdateien, meldet Änderungen an den Browser, liest und schreibt git-Stände, erzeugt PDFs.
 - `web/`: 3D-Ansicht mit three.js, Varianten, Vergleich, Regeln und offene Punkte.
 
+## Umsetzung
+
+- Node führt TypeScript direkt aus. Vite baut nur die Seite nach `dist/`, `npm start` erledigt das mit.
+- Der Server hält je Datei den letzten gültigen Stand. Nach jeder Änderung schickt er dem Browser eine Nachricht (Server-Sent Events), der Browser holt das ganze Modell neu und behält seinen Standort.
+- `kern/walk.ts` entscheidet, wo man stehen und gehen kann. Die Ansicht zeichnet nur.
+- Gelände im Haus und unter Terrassen wird beim Zeichnen genau am Umriss weggelassen, unter dem untersten Geschoss entsteht ein Sockel bis zum Boden.
+- Bedrohungen und Schutzregeln: `docs/threat-model/README.md`.
+
 ## Varianten und Stände
 
 - **Variante:** eine Alternative, ein Ordner unter `varianten/`. Keine git-Branches, weil sonst immer nur eine sichtbar wäre.
@@ -32,4 +40,4 @@ Beim Speichern nimmt das Programm nur die Dateien der betroffenen Variante in de
 
 - Der Server hört nur auf `127.0.0.1` und gibt nur Dateien aus dem Projektordner aus.
 - Es gibt keine Funktion zum Pushen.
-- Fehlt im Projekt die Push-Sperre (`core.hooksPath`), zeigt das Programm eine Warnung.
+- Findet git im vertraulichen Projekt keinen `pre-push`-Hook (Push-Sperre), zeigt das Programm eine Warnung.

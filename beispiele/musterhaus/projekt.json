@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "name": "Musterhaus",
+  "beschreibung": "Frei erfundenes Projekt zum Ausprobieren und Testen",
+  "vertraulich": false,
+  "grundstueck": "grundstueck/grundstueck.json",
+  "varianten": "varianten",
+  "aktive_variante": "musterentwurf"
+}

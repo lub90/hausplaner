@@ -1,0 +1,205 @@
+import * as THREE from 'three'
+import { worldToHouse } from '../kern/house.ts'
+import { bounds, contains } from '../kern/plane.ts'
+import { createWorld, startPose, type Position, type World } from '../kern/walk.ts'
+import type { AppState } from '../server/load.ts'
+import { Controls, stride } from './controls.ts'
+import { buildScene, disposeScene, toView } from './scene.ts'
+import { texts } from './texts.ts'
+
+const EYES = 1.65
+
+const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
+const canvas = byId<HTMLCanvasElement>('view')
+const variantList = byId<HTMLSelectElement>('variant')
+const entrance = byId<HTMLButtonElement>('entrance')
+
+byId('variant-label').textContent = texts.variant
+byId('help').textContent = texts.help
+byId('place').textContent = texts.loading
+entrance.textContent = texts.entrance
+
+let state: AppState | null = null
+let connected = true
+let chosen: string | null = null
+let world: World | null = null
+let shown: THREE.Group | null = null
+let at: Position | null = null
+/** Height of the eyes; follows the feet smoothly on steps. */
+let eyes = 0
+
+const renderer = createRenderer()
+const scene = new THREE.Scene()
+const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 600)
+camera.rotation.order = 'YXZ'
+const sun = new THREE.DirectionalLight(0xfff3df, 2.6)
+const controls = new Controls(canvas)
+
+function createRenderer(): THREE.WebGLRenderer | null {
+  try {
+    return new THREE.WebGLRenderer({ canvas, antialias: true })
+  } catch {
+    byId('place').textContent = texts.noWebgl
+    return null
+  }
+}
+
+function setUp(view: THREE.WebGLRenderer) {
+  view.setPixelRatio(Math.min(devicePixelRatio, 2))
+  view.shadowMap.enabled = true
+  view.toneMapping = THREE.ACESFilmicToneMapping
+  scene.background = new THREE.Color(0xbcd3e6)
+  scene.fog = new THREE.Fog(0xbcd3e6, 80, 300)
+  scene.add(new THREE.HemisphereLight(0xdfeaf5, 0x8d8a7a, 2.2), sun, sun.target)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(4096, 4096)
+  sun.shadow.normalBias = 0.05
+  const resize = () => {
+    view.setSize(innerWidth, innerHeight, false)
+    camera.aspect = innerWidth / innerHeight
+    camera.updateProjectionMatrix()
+  }
+  addEventListener('resize', resize)
+  resize()
+}
+
+function placeSun(w: World) {
+  const box = bounds(w.plot.grundstueck.grenze)
+  const middle: [number, number] = [(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2]
+  const reach = Math.hypot(box.maxX - box.minX, box.maxY - box.minY) / 2 + 10
+  const target = toView([...middle, w.terrain(middle)])
+  sun.target.position.copy(target)
+  // Fixed afternoon sun from the south-west; real sun positions come later.
+  sun.position.copy(target).add(new THREE.Vector3(-0.5, 0.9, 0.6).multiplyScalar(reach * 1.5))
+  Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: reach * 4 })
+  sun.shadow.camera.updateProjectionMatrix()
+}
+
+function goToEntrance() {
+  if (!world) return
+  const pose = startPose(world)
+  at = pose
+  eyes = pose.feet + EYES
+  controls.heading = pose.heading
+  controls.pitch = 0
+}
+
+/** Shows the current state; the viewer stays where they are. */
+function show() {
+  if (!state) return
+  const ids = state.variants.map((v) => v.id)
+  if (chosen === null || !ids.includes(chosen)) chosen = state.activeVariant
+  byId('project').textContent = state.name ?? ''
+  document.title = state.name ? `${state.name} · Hausplaner` : 'Hausplaner'
+  variantList.replaceChildren(
+    ...(ids.length ? ids : ['']).map((id) => new Option(id || texts.noVariant, id, id === chosen, id === chosen)),
+  )
+  variantList.disabled = ids.length < 2
+  showNotes()
+  if (!state.plot) return
+
+  world = createWorld(state.plot, state.variants.find((v) => v.id === chosen)?.house ?? null)
+  const next = buildScene(world)
+  if (shown) {
+    scene.remove(shown)
+    disposeScene(shown)
+  }
+  scene.add((shown = next))
+  placeSun(world)
+  if (at) at = world.settle(at)
+  else goToEntrance()
+}
+
+function note(kind: 'error' | 'warning', title: string, lines: string[] = []) {
+  const box = document.createElement('article')
+  box.className = `note ${kind}`
+  const heading = document.createElement('h2')
+  heading.textContent = title
+  box.append(heading)
+  if (lines.length) {
+    const list = document.createElement('ul')
+    list.append(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })))
+    box.append(list)
+  }
+  return box
+}
+
+function showNotes() {
+  const notes: HTMLElement[] = []
+  if (!connected) notes.push(note('error', texts.disconnected))
+  if (state) {
+    if (!state.plot) notes.push(note('error', texts.nothingToShow))
+    notes.push(...state.problems.map((p) => note('error', texts.problem(p.file, state!.plot !== null && isKept(p.file)), p.messages)))
+    notes.push(...state.warnings.map((w) => note('warning', texts.warning, [w])))
+  }
+  byId('notes').replaceChildren(...notes)
+}
+
+/** A house that was never valid has no last state to show. */
+const isKept = (file: string) => !state!.variants.some((v) => v.house === null && file.endsWith(`/${v.id}/haus.json`))
+
+function placeName(w: World, p: Position): string {
+  if (!w.house) return texts.outside
+  const local = worldToHouse(w.house.lage, [p.x, p.y])
+  const height = p.feet - w.house.lage.ok_eg_nn
+  const storey = w.house.geschosse.findLast((g) => height > g.hoehe_ok - 0.3 && contains(g.umriss, local))
+  if (!storey) return texts.outside
+  const room = storey.raeume.find((r) => contains(r.umriss, local))
+  return room ? `${storey.name}, ${room.name}` : storey.name
+}
+
+let loading: Promise<void> = Promise.resolve()
+function load() {
+  // One after another, so an older answer never replaces a newer one.
+  loading = loading.then(async () => {
+    try {
+      const response = await fetch('/api/stand')
+      if (!response.ok) throw new Error(String(response.status))
+      state = (await response.json()) as AppState
+      connected = true
+      show()
+    } catch (error) {
+      console.error(error)
+      connected = false
+      showNotes()
+    }
+  })
+}
+
+let before = performance.now()
+function frame(now: number) {
+  const seconds = Math.min(0.1, (now - before) / 1000)
+  before = now
+  if (world && at) {
+    const by = stride(controls.pressed, controls.heading, controls.run, seconds)
+    if (by[0] || by[1]) at = world.move(at, by)
+    const goal = at.feet + EYES
+    eyes += (goal - eyes) * Math.min(1, seconds * 12)
+    camera.position.copy(toView([at.x, at.y, eyes]))
+    camera.rotation.set((controls.pitch * Math.PI) / 180, ((controls.heading - 90) * Math.PI) / 180, 0)
+    byId('place').textContent = texts.place(placeName(world, at), at.feet)
+    renderer!.render(scene, camera)
+  }
+}
+
+variantList.addEventListener('change', () => {
+  chosen = variantList.value
+  show()
+  canvas.focus()
+})
+entrance.addEventListener('click', () => {
+  goToEntrance()
+  canvas.focus()
+})
+
+if (renderer) {
+  setUp(renderer)
+  // Sends a message on connecting and after every change.
+  const events = new EventSource('/api/ereignisse')
+  events.onmessage = load
+  events.onerror = () => {
+    connected = false
+    showNotes()
+  }
+  renderer.setAnimationLoop(frame)
+}
