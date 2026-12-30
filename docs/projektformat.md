@@ -23,7 +23,7 @@ Grundstück: örtliche Koordinaten bis 1000 m um den Ursprung, keine Kartenkoord
 
 `format` (1), `name`, `vertraulich` (fehlt es, gilt ja), `grundstueck`, `varianten` (Ordner), `aktive_variante` (Ordnername oder null), `umgebung` (Pfad zu `umgebung.json`, optional), optional `regelsatz` (siehe Regeln) und `terrassen_anteil` (Anteil der Terrassen an der Wohnfläche, 0 bis 0,5, sonst 0,25) und `standort`. Verweise dürfen den Projektordner nicht verlassen.
 
-`standort` braucht die Sonne: `breite` und `laenge` in Grad (Norden und Osten positiv), optional `zeitzone` (sonst `Europe/Berlin`). Eine Nachkommastelle genügt, das sind höchstens einige Kilometer. Fehlt er, nimmt das Programm keinen Ort an, sondern sagt es und zeigt einen bewölkten Himmel mit 10.000 Lux. In `lage.drehung` und in den Koordinaten gilt y = Norden, deshalb müssen sie zur echten Himmelsrichtung passen.
+`standort` braucht die Sonne: `breite` und `laenge` in Grad (Norden und Osten positiv), optional `zeitzone` (sonst `Europe/Berlin`). Eine Nachkommastelle genügt, das sind höchstens einige Kilometer. Genauere Angaben rundet das Programm, bevor die Seite sie bekommt. Fehlt er, nimmt das Programm keinen Ort an, sondern sagt es und zeigt einen bewölkten Himmel mit 10.000 Lux. In `lage.drehung` und in den Koordinaten gilt y = Norden, deshalb müssen sie zur echten Himmelsrichtung passen.
 
 ## grundstueck.json
 
@@ -49,7 +49,9 @@ Fast alles hat ein Aussehen aus `textur` (id aus `texturen`) und `farbe` (`#rrgg
   - `dach`: `form` (satteldach, flachdach), `traufe` (Höhe der Traufe, gemessen wie `hoehe_m`), `first_kante` (der First läuft parallel zu dieser Kante), `ueberstand`, Aussehen. Der First liegt auf `hoehe_m`.
   - Gebäude ohne bekannte Höhe bleiben durchscheinend, auch mit Aussehen.
 - `baeume[]`: `id`, `ort`, `hoehe`, `breite`, `art` (laub, kahl, nadel, busch), `farbe`
-- `himmel` (oder null): Farben `oben` und `unten`, `bilder[]` der Ferne mit `id`, `bild`, `richtung` der Bildmitte (0 Norden, 90 Osten), `breite` in Grad und `horizont` (Lage der Horizontlinie von oben, 0 bis 1)
+- `himmel` (oder null): Farben `oben` und `unten`, `bilder[]` der Ferne mit `id`, `bild`, `richtung` der Bildmitte (0 Norden, 90 Osten), `breite` in Grad und `horizont` (Lage der Horizontlinie von oben, 0 bis 1). Die Farben gelten bei klarem Himmel, die Helligkeit rechnet das Programm aus Datum und Uhrzeit. Bei wenig Licht werden die Bilder dunkler.
+
+Für das zurückgeworfene Licht zählt nur `farbe`, nicht das Bild. Zu einem Bild deshalb immer eine passende Farbe angeben.
 
 Bilder: JPEG, PNG oder WebP, höchstens 10 MB und 8192 Pixel je Seite, alle zusammen höchstens 200 Millionen Pixel (etwa 16 Handyfotos). Alle Zäune zusammen sind höchstens 5000 m lang. Jede `id` gilt für `texturen` und Himmelsbilder zusammen nur einmal. Wandbilder zeigen die Wand von außen, ihre Unterkante liegt auf dem höchsten Gelände an den Ecken. Durchsichtige Stellen (PNG, WebP) bleiben durchsichtig, etwa bei Zäunen.
 

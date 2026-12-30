@@ -5,7 +5,7 @@ variants with git.
 
 ## Assets
 
-- Project data: plot, neighbours, designs, open points, conversations, raw files
+- Project data: plot, neighbours, place (`standort`), designs, open points, conversations, raw files
 - The project's history: saved states must neither get lost nor mix with other changes
 - Files outside the project folder
 - This public repository: must never contain real project data
@@ -87,9 +87,10 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Text from project files runs as code in the page | shown only as text or drawn on a canvas, only numbers reach the shader, CSP `script-src 'self'` (`web/safety.test.ts`, no browser test) |
 | Valid file with extreme sizes freezes the view | limits for coordinates, sizes, number of steps, layers and parts of the surroundings, also in total for fences and images (`kern/validate.test.ts`, `kern/surroundings.test.ts`) |
 | Private data or machine details in older commits of a branch | local git hooks; check the whole branch history before pushing, not only the final diff |
-| The project's place (`standort`) leaves the computer | sun and light are calculated in the page itself; CSP `connect-src 'self'` allows no other server |
-| Valid file with huge or very many surfaces exhausts memory while light is calculated | limited number of measuring points, coarser grid (`web/bake.test.ts`); calculation runs in background workers that end with the next change |
-| A wrong light is taken for the real one | "Vorschau" or a percentage until it is finished, a message when it fails; a missing place or height is named, never assumed (`web/light.test.ts`) |
+| The project's place (`standort`) leaves the computer | sun and light are calculated in the page and its workers; CSP `connect-src 'self'` allows no other server, also for the workers (`server/server.test.ts`) |
+| The exact place of a confidential project reaches the browser | rounded to one decimal before it is sent (`server/server.test.ts`) |
+| Valid file with huge or very many surfaces exhausts memory or freezes the page while light is calculated | coarser grid above 300,000 measuring points, but at least four for each surface, so very many surfaces are limited only by the file size (`web/bake.test.ts`); trees and fences have no points of their own; rays are traced in background workers that end with the next change |
+| A wrong light is taken for the real one | "Vorschau" or a percentage until it is finished, a message when it fails; a missing place or height is named, never assumed; an impossible date is not taken over (`web/light.test.ts`) |
 | More data than needed reaches the browser | unknown fields are refused (house, surroundings) or dropped (project, plot); notes and image paths are removed |
 
 ## Accepted risks

@@ -85,6 +85,20 @@ describe('store', () => {
     expect(store.state.variants).toHaveLength(1)
   })
 
+  it('passes the place on, rounded to some kilometres, and keeps it while the project file is faulty', async () => {
+    expect((await load()).state.place).toBeNull()
+    write('projekt.json', project({ standort: { breite: 47.98765, laenge: -8.04321 } }))
+    const store = await load()
+    const place = { breite: 48, laenge: -8, zeitzone: 'Europe/Berlin' }
+    expect(store.state.place).toEqual(place)
+    write('projekt.json', '{')
+    await store.reload()
+    expect(store.state.place).toEqual(place)
+    write('projekt.json', project({ standort: { breite: 47.951, laenge: 8.04 } }))
+    await store.reload()
+    expect(store.state.place).toMatchObject({ breite: 48, laenge: 8 })
+  })
+
   it('offers all variants, sorted, starting with the active one', async () => {
     addVariant('c')
     addVariant('b')
@@ -321,6 +335,7 @@ async function serve() {
   const page = join(base, 'dist')
   mkdirSync(page)
   writeFileSync(join(page, 'index.html'), '<title>Seite</title>')
+  writeFileSync(join(page, 'worker.js'), '')
   writeFileSync(join(base, 'geheim.txt'), 'geheim')
   const app = createAppServer(store, page, new States(store))
   await new Promise<void>((done) => listen(app.server, 0, done))
@@ -369,12 +384,15 @@ describe('server', () => {
 
   it('keeps other pages from embedding or reading anything', async () => {
     const { port } = await serve()
-    for (const path of ['/', '/api/stand']) {
+    // A worker follows the policy sent with its own file.
+    for (const path of ['/', '/worker.js', '/api/stand']) {
       const { headers } = await get(port, path)
       expect(headers['cross-origin-resource-policy']).toBe('same-origin')
       expect(headers['x-content-type-options']).toBe('nosniff')
       expect(headers['content-security-policy']).toContain("frame-ancestors 'none'")
       expect(headers['content-security-policy']).toContain("script-src 'self';")
+      expect(headers['content-security-policy']).toContain("default-src 'none';")
+      expect(headers['content-security-policy']).toContain("connect-src 'self';")
       expect(headers['access-control-allow-origin']).toBeUndefined()
     }
     for (const path of ['/api/ereignisse', '/api/stand']) {

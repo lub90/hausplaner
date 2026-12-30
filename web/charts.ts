@@ -58,6 +58,8 @@ export interface Soil {
   columns: number
   rows: number
   height(p: [number, number]): number
+  /** Whether there is no ground at this place, because something is dug in. */
+  dug?(p: [number, number], height: number): boolean
   albedo: Vec3
 }
 
@@ -70,6 +72,8 @@ const LONGEST = MAP_WIDTH - 2
 const MOST = 300_000
 /** How far the ground reaches down at its edge. */
 const DEEP = 100
+/** The ground lies this much lower here: exactly level with a point of a wall, rays would hit or miss it by chance. */
+const LOWER = 0.001
 
 const array = (v: THREE.Vector3): Vec3 => [v.x, v.y, v.z]
 
@@ -207,7 +211,7 @@ export function chartsOf(group: THREE.Object3D, size: number, soil?: Soil): Char
         if (soilChart) {
           points.set(ground.point(column, row), at * 3)
           normals.set(ground.normal(column, row), at * 3)
-          covered[at] = 1
+          covered[at] = ground.there(column, row) ? 1 : 0
           continue
         }
         const [a, b] = [spot(column, chart.columns, chart.width), spot(row, chart.rows, chart.height)]
@@ -286,10 +290,10 @@ function cover({ first, columns, rows, width, height }: Chart, flat: number[], c
   }
 }
 
-function groundChart({ minX, minY, step, columns, rows, height, albedo }: Soil) {
+function groundChart({ minX, minY, step, columns, rows, height, dug, albedo }: Soil) {
   const at = (column: number, row: number): Vec3 => {
     const [x, y] = [minX + column * step, minY + row * step]
-    return [x, height([x, y]), -y]
+    return [x, height([x, y]) - LOWER, -y]
   }
   const triangles: number[] = []
   for (let row = 0; row < rows - 1; row++) {
@@ -303,11 +307,16 @@ function groundChart({ minX, minY, step, columns, rows, height, albedo }: Soil) 
     ...Array.from({ length: columns - 1 }, (_, i) => [i, 0]), ...Array.from({ length: rows - 1 }, (_, i) => [columns - 1, i]),
     ...Array.from({ length: columns - 1 }, (_, i) => [columns - 1 - i, rows - 1]), ...Array.from({ length: rows }, (_, i) => [0, rows - 1 - i]),
   ].map(([column, row]) => at(column!, row!))
+  // And a bottom, or steep rays would leave there and find the bright ground far away.
+  const heights = rim.map((p) => p[1])
+  const bottom = Math.min(...heights) - DEEP
+  const [left, right, back, front] = [minX, minX + (columns - 1) * step, -(minY + (rows - 1) * step), -minY]
   for (let i = 1; i < rim.length; i++) {
     const [p, q] = [rim[i - 1]!, rim[i]!]
-    const [low, next]: Vec3[] = [[p[0], p[1] - DEEP, p[2]], [q[0], q[1] - DEEP, q[2]]]
+    const [low, next]: Vec3[] = [[p[0], bottom, p[2]], [q[0], bottom, q[2]]]
     triangles.push(...low!, ...next!, ...q, ...low!, ...q, ...p)
   }
+  triangles.push(left, bottom, back, right, bottom, back, right, bottom, front, left, bottom, back, right, bottom, front, left, bottom, front)
   const clamp = (v: number, n: number) => Math.min(n - 1, Math.max(0, v))
   const normal = (column: number, row: number): Vec3 => {
     const [w, e] = [at(clamp(column - 1, columns), row), at(clamp(column + 1, columns), row)]
@@ -323,7 +332,11 @@ function groundChart({ minX, minY, step, columns, rows, height, albedo }: Soil) 
     const [x, y, z] = at(column, row)
     return [x, y + OFF * 5, z]
   }
-  return { chart, triangles, point, normal }
+  const there = (column: number, row: number) => {
+    const [x, y, z] = at(column, row)
+    return !dug?.([x, -z], y)
+  }
+  return { chart, triangles, point, normal, there }
 }
 
 /** Rows of charts, highest first, each with a rim of one point all around. Returns the height needed. */

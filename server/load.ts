@@ -148,6 +148,10 @@ const withoutPaths = (surroundings: Surroundings): Surroundings => ({
   },
 })
 
+/** The sun needs no exact address: one decimal, some kilometres, is all the page gets to know. */
+const roughly = (place: Place | null): Place | null =>
+  place && { ...place, breite: Math.round(place.breite * 10) / 10, laenge: Math.round(place.laenge * 10) / 10 }
+
 export class ProjectStore {
   readonly root: string
   #project: Project | null = null
@@ -325,7 +329,7 @@ export class ProjectStore {
       points: points.sort(byId),
       talks,
       terraceShare: project?.terrassen_anteil ?? this.#state.terraceShare,
-      place: project ? project.standort : this.#state.place,
+      place: project ? roughly(project.standort) : this.#state.place,
       unreadPoints,
       rules,
       ruleSet,

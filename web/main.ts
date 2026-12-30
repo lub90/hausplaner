@@ -147,12 +147,12 @@ function draw(plot: Plot) {
     disposeScene(shown)
   }
   shown = next
-  drawn = what
   scene.add(next.group)
   if (next.distance) scene.add(next.distance)
   light()
   if (stood) at = world.settle(stood)
   else goToEntrance()
+  drawn = what
 }
 
 function note(kind: 'error' | 'warning', title: string, lines: string[] = []) {

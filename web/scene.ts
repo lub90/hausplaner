@@ -1,6 +1,8 @@
 import * as THREE from 'three'
-import { slabs, stairRuns, wallFace, wallShapes } from '../kern/house.ts'
-import { along, bounds, distance, type Vec2, type Vec3 } from '../kern/plane.ts'
+import { slabs, stairRuns, wallFace, wallShapes, type Slab, type WallShape } from '../kern/house.ts'
+import { facePieces, footprint, lidPieces, type Piece } from '../kern/pieces.ts'
+import { along, bounds, contains, distance, type Vec2, type Vec3 } from '../kern/plane.ts'
+import { splitBy } from '../kern/area.ts'
 import { roofFaces } from '../kern/roof.ts'
 import type { House, Surroundings } from '../kern/schema.ts'
 import type { World } from '../kern/walk.ts'
@@ -56,11 +58,48 @@ const shape = (outline: Vec2[], holes: Vec2[][] = []) => {
 }
 
 /** Upright block over an outline. */
-function block(outline: Vec2[], bottom: number, top: number, material: THREE.Material, holes: Vec2[][] = [], side = material) {
-  const geometry = new THREE.ExtrudeGeometry(shape(outline, holes), { depth: top - bottom, bevelEnabled: false })
-  const result = mesh(geometry.rotateX(-Math.PI / 2), side === material ? material : [material, side])
+function block(outline: Vec2[], bottom: number, top: number, material: THREE.Material) {
+  const geometry = new THREE.ExtrudeGeometry(shape(outline), { depth: top - bottom, bevelEnabled: false })
+  const result = mesh(geometry.rotateX(-Math.PI / 2), material)
   result.position.y = bottom
   return result
+}
+
+/** Only the sides of a block, without the faces at both ends; x and y of the outline stay, z goes up. */
+function sides(outline: Vec2[], holes: Vec2[][], depth: number) {
+  const geometry = new THREE.ExtrudeGeometry(shape(outline, holes), { depth, bevelEnabled: false })
+  const { start, count } = geometry.groups[1]!
+  for (const [name, attribute] of Object.entries(geometry.attributes) as [string, THREE.BufferAttribute][]) {
+    geometry.setAttribute(name, new THREE.BufferAttribute(attribute.array.slice(start * attribute.itemSize, (start + count) * attribute.itemSize), attribute.itemSize))
+  }
+  geometry.clearGroups()
+  return geometry
+}
+
+/** A flat piece; it faces up (+z), or down when turned over. */
+function flat({ outline, holes }: Piece, over = false) {
+  const geometry = new THREE.ShapeGeometry(shape(outline, holes))
+  if (over) turnOver(geometry)
+  return geometry
+}
+function turnOver(geometry: THREE.BufferGeometry) {
+  geometry.setIndex([...geometry.getIndex()!.array].reverse())
+  geometry.computeVertexNormals()
+}
+
+/** The slab of a storey. Floor and ceiling are cut at the walls on and below it, so that every room has its own light. */
+function slabParts(slab: Slab, walls: WallShape[], below: WallShape[]) {
+  const group = new THREE.Group()
+  const { outline, holes, top, bottom } = slab
+  const add = (geometry: THREE.BufferGeometry, height: number, material: THREE.Material) => {
+    const part = mesh(geometry.rotateX(-Math.PI / 2), material)
+    part.position.y = height
+    group.add(part)
+  }
+  add(sides(outline, holes, top - bottom), bottom, materials.slab)
+  for (const piece of lidPieces(outline, holes, walls)) add(flat(piece), top, materials.floor)
+  for (const piece of lidPieces(outline, holes, below)) add(flat(piece, true), bottom, materials.slab)
+  return group
 }
 
 const outlinePoints = (outline: Vec2[]): Vec2[] =>
@@ -81,6 +120,8 @@ function groundBox(world: World) {
 
 const GROUND = 0x7d9a58
 
+const dug = (world: World, p: Vec2, height: number) => world.pits.some((pit) => height > pit.below && contains(pit.outline, p))
+
 /** The ground as the light calculation takes it: coarser than drawn. */
 export function soilOf(world: World, surroundings: Surroundings | null): Soil {
   const { box, width, depth } = groundBox(world)
@@ -88,7 +129,7 @@ export function soilOf(world: World, surroundings: Surroundings | null): Soil {
   const { r, g, b } = new THREE.Color(surroundings?.boden?.farbe ?? GROUND)
   return {
     minX: box.minX - MARGIN, minY: box.minY - MARGIN, step, columns: Math.ceil(width / step) + 1, rows: Math.ceil(depth / step) + 1,
-    height: world.terrain, albedo: [r, g, b],
+    height: world.terrain, dug: (p, height) => dug(world, p, height), albedo: [r, g, b],
   }
 }
 
@@ -133,7 +174,12 @@ function terrainMesh(world: World, { material, size }: Dressed, area?: { umriss:
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
   geometry.setIndex(index)
   geometry.computeVertexNormals()
-  return mesh(geometry, groundMaterial(material, world.pits, area?.umriss), !area)
+  const tests = leaveOut(world.pits, area?.umriss)
+  const result = mesh(geometry, groundMaterial(material, tests, !area), !area)
+  // Seen from below the ground is a back, yet it keeps the sun from cellar windows; the pits stay open.
+  material.shadowSide = THREE.DoubleSide
+  result.customDepthMaterial = discarding(new THREE.MeshDepthMaterial(), tests)
+  return result
 }
 
 /** Two sizes of the same image, mixed in patches, hide that it repeats. */
@@ -148,7 +194,7 @@ const NO_REPEAT = `#ifdef USE_MAP
 #endif`
 
 /** Leaves out the ground inside the pits and outside the area, exactly along their outlines. */
-function groundMaterial(material: THREE.MeshStandardMaterial, pits: World['pits'], area?: Vec2[]) {
+function leaveOut(pits: World['pits'], area?: Vec2[]): string {
   const number = (value: number) => {
     const text = value.toFixed(5)
     return value < 0 ? `(${text})` : text
@@ -162,22 +208,28 @@ function groundMaterial(material: THREE.MeshStandardMaterial, pits: World['pits'
       })
       return `bool inside = false; ${edges.join('\n')}`
   }
-  const tests = [
+  return [
     ...pits.map(({ outline, below }) => `{ ${inside(outline)} if (inside && p.z > ${number(below)}) discard; }`),
     ...(area ? [`{ ${inside(area)} if (!inside) discard; }`] : []),
   ].join('\n')
+}
+
+/** Makes a material leave out what the tests say. `more` changes its shader further. */
+function discarding<T extends THREE.Material>(material: T, tests: string, more: (fragment: string) => string = (f) => f): T {
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGround;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = vec3(position.x, -position.z, position.y);')
-    shader.fragmentShader = shader.fragmentShader
+    shader.fragmentShader = more(shader.fragmentShader)
       .replace('#include <common>', '#include <common>\nvarying vec3 vGround;')
       .replace('void main() {', `void main() {\nvec3 p = vGround;\n${tests}`)
-    if (!area) shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', NO_REPEAT)
   }
-  material.customProgramCacheKey = () => `${area ? 'area' : 'ground'} ${tests}`
+  material.customProgramCacheKey = () => `${material.type} ${more('#include <map_fragment>').length} ${tests}`
   return material
 }
+
+const groundMaterial = (material: THREE.MeshStandardMaterial, tests: string, whole: boolean) =>
+  discarding(material, tests, whole ? (fragment) => fragment.replace('#include <map_fragment>', NO_REPEAT) : undefined)
 
 function boundary(world: World) {
   const group = new THREE.Group()
@@ -253,12 +305,16 @@ function alongLine(from: Vec2, to: Vec2, height: number) {
 
 function walls(house: House) {
   const group = new THREE.Group()
-  for (const part of wallShapes(house)) {
+  const shapes = wallShapes(house)
+  for (const part of shapes) {
     const { wall, storey, openings } = part
     const line = alongLine(wall.von, wall.bis, storey.hoehe_ok)
     const { outline, holes } = wallFace(part)
-    const geometry = new THREE.ExtrudeGeometry(shape(outline, holes), { depth: wall.staerke, bevelEnabled: false })
-    line.add(mesh(geometry.translate(0, 0, -wall.staerke / 2), materials.wall))
+    line.add(mesh(sides(outline, holes, wall.staerke).translate(0, 0, -wall.staerke / 2), materials.wall))
+    const beside = shapes.filter((s) => s.storey === storey)
+    for (const side of [1, -1] as const) {
+      for (const piece of facePieces(part, side, beside)) line.add(mesh(flat(piece, side < 0).translate(0, 0, (side * wall.staerke) / 2), materials.wall))
+    }
 
     for (const o of openings) {
       if (o.art === 'durchgang') continue
@@ -301,16 +357,27 @@ function stairs(house: House) {
   return group
 }
 
+/** Height at any place of the plane that a face lies in. */
+function planeThrough(face: Vec3[]): (p: Vec2) => number {
+  const points = face.map(([x, y, z]) => new THREE.Vector3(x, y, z))
+  // Newell's sum, which does not mind corners in line.
+  const n = new THREE.Vector3()
+  points.forEach((p, i) => n.add(p.clone().cross(points[(i + 1) % points.length]!)))
+  const [a] = points
+  return ([x, y]) => a!.z - (n.x * (x - a!.x) + n.y * (y - a!.y)) / n.z
+}
+
 function roof(house: House) {
   const group = new THREE.Group()
   if (!house.dach) return group
   const thickness = house.dach.dicke / Math.cos((house.dach.form === 'flachdach' ? 0 : house.dach.neigung) * (Math.PI / 180))
+  const walls = wallShapes(house).filter(({ storey }) => storey.id === house.dach!.geschoss).map(footprint)
   for (const face of roofFaces(house)) {
     const lower = face.map(toView)
     const upper = face.map(([x, y, z]) => toView([x, y, z + thickness]))
     const triangles: THREE.Vector3[] = []
     for (let i = 1; i < face.length - 1; i++) {
-      triangles.push(upper[0]!, upper[i]!, upper[i + 1]!, lower[0]!, lower[i + 1]!, lower[i]!)
+      triangles.push(upper[0]!, upper[i]!, upper[i + 1]!)
     }
     lower.forEach((a, i) => {
       const next = (i + 1) % lower.length
@@ -319,6 +386,15 @@ function roof(house: House) {
     const geometry = new THREE.BufferGeometry().setFromPoints(triangles)
     geometry.computeVertexNormals()
     group.add(mesh(geometry, materials.roof))
+    // The underside is cut at the walls below it, like floors and ceilings.
+    const height = planeThrough(face)
+    for (const piece of splitBy(face.map(([x, y]): Vec2 => [x, y]), [], walls)) {
+      const under = flat(piece, true)
+      const position = under.getAttribute('position')
+      for (let i = 0; i < position.count; i++) position.setXYZ(i, position.getX(i), height([position.getX(i), position.getY(i)]), -position.getY(i))
+      under.computeVertexNormals()
+      group.add(mesh(under, materials.roof))
+    }
   }
   return group
 }
@@ -333,9 +409,10 @@ function houseGroup(world: World, house: House) {
   const lowestGround = (outline: Vec2[]) => Math.min(...outlinePoints(outline).map(world.terrain)) - lage.ok_eg_nn - 0.3
 
   const floors = slabs(house)
+  const all = wallShapes(house)
+  const wallsOf = (slab?: Slab) => all.filter((w) => w.storey === slab?.storey)
   floors.forEach((slab, i) => {
-    group.add(block(slab.outline, slab.bottom, slab.top - 0.01, materials.slab, slab.holes))
-    group.add(block(slab.outline, slab.top - 0.01, slab.top, materials.floor, slab.holes, materials.slab))
+    group.add(slabParts(slab, wallsOf(slab), wallsOf(floors[i - 1])))
     if (i > 0) return
     const ground = lowestGround(world.pits[0]!.outline)
     if (ground < slab.bottom) group.add(block(slab.outline, ground, slab.bottom, materials.plinth))

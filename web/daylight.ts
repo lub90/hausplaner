@@ -21,7 +21,7 @@ const OUTSIDE = 6
 /** Even light until the calculated one is there, in klx. */
 const PREVIEW = 0.6
 
-export type Progress = { kind: 'preview' | 'rounds' | 'done' | 'failed'; share: number }
+export type Progress = { kind: 'preview' | 'rounds' | 'done' | 'failed'; share: number; sun?: boolean }
 
 const onLevelGround = (sky: Outside['sky']) => sky.horizontal + (sky.sun ? sky.sun.illuminance * sky.sun.direction[2] : 0)
 
@@ -184,7 +184,7 @@ export class Daylight {
     this.#setSun(world, built.group, this.#outside)
     if (dark) return this.#onProgress({ kind: 'done', share: 1 })
 
-    this.#onProgress({ kind: 'preview', share: 0 })
+    this.#onProgress({ kind: 'preview', share: 0, sun: outside.sky.sun !== null })
     const fail = (error: unknown) => {
       if (this.#team !== own) return
       console.error(error)
