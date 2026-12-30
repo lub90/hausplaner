@@ -2,7 +2,7 @@ import { areaOutside, areaWithout } from './area.ts'
 import { flights, houseToWorld, isPassage, openableWalls, stairAreas, stairRuns, stairwells, wallOutlines } from './house.ts'
 import { livingAreas, type RoomArea } from './living.ts'
 import { along, bounds, contains, corners, crossing, distance, distanceToSegment, edges, isRectangle, signedArea, strip, type Vec2 } from './plane.ts'
-import { dormers, roofParts, roofUnderside } from './roof.ts'
+import { dormers, mainUnderside, roofParts, type RoofPart } from './roof.ts'
 import type { House, Opening, Storey } from './schema.ts'
 import { format, texts } from './texts.ts'
 import type { World } from './walk.ts'
@@ -147,11 +147,19 @@ function stairs(house: House): Advice[] {
     ]
   })
   // Flights of the same kind say the same.
-  return all.filter((a, i) => all.findIndex((b) => b.id === a.id && b.text === a.text) === i)
+  return [...new Map(all.map((a) => [JSON.stringify([a.id, a.text]), a])).values()]
 }
 
 /** Roof windows over a storey. */
 const roofWindows = (house: House, storey: Storey) => (storey.id === house.dach?.geschoss ? roofParts(house).filter((p) => p.kind === 'dachfenster') : [])
+
+/** How much of a roof window lies over a room, from 0 to 1. */
+function shareOver({ outline }: RoofPart, room: Vec2[]): number {
+  if (!near(outline, bounds(room))) return 0
+  const share = 1 - areaWithout([outline], [room]) / Math.abs(signedArea(outline))
+  // Less is a slip of the drawing.
+  return share > 0.01 ? share : 0
+}
 
 function daylight(house: House, storey: Storey, areas: RoomArea[], places: Place[]): Advice[] {
   const topic = 'tageslicht'
@@ -168,14 +176,13 @@ function daylight(house: House, storey: Storey, areas: RoomArea[], places: Place
       )
   type Light = ReturnType<typeof lights>[number]
   const above = roofWindows(house, storey)
-  const under = roofUnderside(house)
+  const under = mainUnderside(house)
   /** Roof windows over this room; their light starts at the upper edge. */
   const fromAbove = (room: Storey['raeume'][number]): Light[] =>
-    above.flatMap(({ outline, width, length }) => {
-      const whole = Math.abs(signedArea(outline))
-      const area = (1 - areaWithout([outline], [room.umriss]) / whole) * width * length
-      const face: [Vec2, Vec2] = [outline[3], outline[2]]
-      return area > SLIP ? [{ face, area, top: under!(along(...face, 0.5)) - storey.hoehe_ok }] : []
+    above.flatMap((part) => {
+      const area = shareOver(part, room.umriss) * part.width * part.length
+      const face: [Vec2, Vec2] = [part.outline[3], part.outline[2]]
+      return area > 0 ? [{ face, area, top: under!(along(...face, 0.5)) - storey.hoehe_ok }] : []
     })
   const sum = (all: Light[]) => all.reduce((s, l) => s + l.area, 0)
 
@@ -218,7 +225,7 @@ function daylight(house: House, storey: Storey, areas: RoomArea[], places: Place
     .filter((p) => p.opening.art === 'fenster' && isOutward(p) && !p.sides.some((s) => s.near.some((r) => lengthInside(...s.line, r.umriss) > EPSILON)))
     .map(({ opening }): Advice => ({ topic, kind: 'fehlt', place: partName(opening), id: opening.id, text: labels.windowWithoutRoom }))
   const lostAbove = above
-    .filter((w) => !storey.raeume.some((r) => Math.abs(signedArea(w.outline)) - areaWithout([w.outline], [r.umriss]) > SLIP))
+    .filter((w) => !storey.raeume.some((r) => shareOver(w, r.umriss) > 0))
     .map((w): Advice => ({ topic, kind: 'fehlt', place: labels.part(texts.compare.rooftops.dachfenster, w.id), id: w.id, text: labels.windowWithoutRoom }))
   return [...rooms, ...lost, ...lostAbove]
 }
