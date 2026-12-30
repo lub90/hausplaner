@@ -29,7 +29,8 @@ it('lets a visitor walk through the example house', async () => {
   // One of each result, so that the example shows what they look like.
   expect(results).toMatchObject({ grz: 'eingehalten', traufhoehe: 'unklar', vollgeschosse: 'unklar', baum: 'hinweis' })
   expect(new Set(Object.values(results))).toEqual(new Set(['eingehalten', 'verletzt', 'warnung', 'unklar', 'hinweis']))
-  expect(points).toHaveLength(3)
+  expect(points).toHaveLength(4)
+  expect(points.at(-1)!.ort).toHaveProperty('stelle')
   expect(store.state.talks).toHaveLength(1)
   for (const { id, ort } of points) expect(ort && visit(world, ort), `place of point ${id}`).not.toBeNull()
   let at = world.settle(startPose(world))

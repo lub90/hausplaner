@@ -1,11 +1,11 @@
 import { houseToWorld, OPEN_WALL_HEIGHT, wallHeight, worldToHouse } from './house.ts'
 import type { Location } from './notes.ts'
 import { storeyAt } from './place.ts'
-import { bounds, contains, crossing, distance, edges, type Vec2 } from './plane.ts'
+import { inside, bounds, contains, crossing, distance, edges, type Vec2 } from './plane.ts'
 import { roofSkin } from './roof.ts'
 import { texts } from './texts.ts'
 import type { Result } from './validate.ts'
-import { inside, visit } from './visit.ts'
+import { visit } from './visit.ts'
 import type { Pose, World } from './walk.ts'
 
 // A place to look from, written as text: the part of the page's address after „#“ (docs/architekt-mit-claude.md).

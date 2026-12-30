@@ -41,8 +41,13 @@ export class Controls {
   pitch = 0
   run = false
   readonly pressed = new Set<Direction>()
-  /** Takes clicks into the view, which then do not catch the mouse. */
-  tap: ((x: number, y: number) => void) | null = null
+  /** Takes a click at a place in the window; true: it does not catch the mouse. While that is caught, the place is the middle. */
+  tap: ((x: number, y: number) => boolean) | null = null
+
+  /** Looks straight ahead unless the pose says otherwise. */
+  face({ heading, pitch = 0 }: { heading: number; pitch?: number }) {
+    Object.assign(this, { heading, pitch })
+  }
 
   constructor(canvas: HTMLCanvasElement) {
     const release = () => {
@@ -78,8 +83,12 @@ export class Controls {
     })
     canvas.addEventListener('click', async (event) => {
       if (moved > 4) return
-      if (this.tap) return this.tap(event.clientX, event.clientY)
-      if (document.pointerLockElement === canvas) return
+      const captured = document.pointerLockElement === canvas
+      const middle = () => {
+        const { left, top, width, height } = canvas.getBoundingClientRect()
+        return [left + width / 2, top + height / 2] as const
+      }
+      if (this.tap?.(...(captured ? middle() : ([event.clientX, event.clientY] as const))) || captured) return
       try {
         await canvas.requestPointerLock()
       } catch {

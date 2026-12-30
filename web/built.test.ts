@@ -249,6 +249,10 @@ describe('lamps', () => {
     expect(wall).toEqual({ parts: 1, charts: without.charts + 6 })
     expect(surfaces(lampen).parts).toBe(3)
   })
+  it('can be pointed at, an assumed one as part of its room', () => {
+    const { built } = build({ house: (h) => Object.assign(h.geschosse[0], { raeume, lampen }) })
+    expect(new Set(meshes(built.group).map((m) => m.userData.part))).toEqual(new Set(['steh', 'wand', 'bad']))
+  })
 })
 
 describe('materials and furniture', () => {
