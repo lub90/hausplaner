@@ -195,6 +195,13 @@ describe('fence', () => {
       close([[0.4, -0.1, 100], [0.4, 0.1, 100], [0.4, 0.1, 101], [0.4, -0.1, 101]]),
     ])
     expect(parts[2]!.uv).toEqual([[0, 0], [0.4, 0], [0.4, 0.2], [0, 0.2]])
+    expect(parts[3]!.uv).toEqual([[0, 0], [0.2, 0], [0.2, 1], [0, 1]])
+  })
+  it('keeps its thickness in a slanted direction', () => {
+    const [left, right] = fenceParts({ verlauf: [[0, 0], [0.3, 0.4]], hoehe: 1, staerke: 0.2 }, () => 100)
+    const foot = (part: typeof left) => part!.corners.slice(0, 2).map((p) => p.map((n) => expect.closeTo(n)))
+    expect([[-0.08, 0.06, 100], [0.22, 0.46, 100]]).toEqual(foot(left))
+    expect([[0.08, -0.06, 100], [0.38, 0.34, 100]]).toEqual(foot(right))
   })
   it('stays finite when a corner comes twice', () => {
     const parts = fenceParts({ ...fence, staerke: 0.2 }, slope)

@@ -29,7 +29,7 @@ it.each([
   ['sideways', THREE.RepeatWrapping, THREE.ClampToEdgeWrapping],
   ['none', THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping],
 ] as const)('repeats an image: %s, and keeps it over redraws', async (repeat, wrapS, wrapT) => {
-  expect(await new TextureStore().get('/a', repeat)).toMatchObject({ wrapS, wrapT, userData: { kept: true } })
+  expect(await new TextureStore().get('/a', repeat)).toMatchObject({ wrapS, wrapT, colorSpace: THREE.SRGBColorSpace, userData: { kept: true } })
 })
 
 it('tries a failed image again', async () => {
