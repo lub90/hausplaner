@@ -5,6 +5,7 @@ import type { Location } from '../kern/notes.ts'
 import { placeHere, visit } from '../kern/visit.ts'
 import type { Plot } from '../kern/schema.ts'
 import type { AppState } from '../server/load.ts'
+import { Address, lightMark } from './address.ts'
 import { advicePanel } from './advice.ts'
 import { comparePanel } from './compare.ts'
 import { Controls, stride } from './controls.ts'
@@ -88,6 +89,8 @@ function light() {
 }
 
 function showProgress(progress: Progress) {
+  // For `npm run bild`.
+  document.body.dataset.licht = lightMark(progress)
   lights.progress(progress)
   const badge = byId('light')
   badge.hidden = progress.kind === 'done'
@@ -104,6 +107,29 @@ function stand(pose: Pose) {
   eyes = world ? eyeHeight(pose.feet, world.ceiling(pose)) : pose.feet
   controls.heading = pose.heading
   controls.pitch = 0
+}
+
+const address = new Address({
+  hash: () => location.hash,
+  variants: () => state?.variants.map((v) => v.id) ?? [],
+  shown: () => (viewed ? null : chosen),
+  choose,
+  world: () => world,
+  stand(view) {
+    stand(view)
+    controls.pitch = view.pitch
+    if (plan.shown) showPlan(false)
+  },
+  marks: document.body.dataset,
+  changed: showNotes,
+})
+
+/** Shows the current state of a variant. */
+function choose(variant: string) {
+  chosen = variant
+  viewed = null
+  show()
+  panels.refresh()
 }
 
 /** Shows the current state; the viewer stays where they are. */
@@ -184,6 +210,7 @@ function note(kind: 'error' | 'warning', title: string, lines: string[] = []) {
 function showNotes() {
   const notes: HTMLElement[] = []
   if (!connected) notes.push(note('error', texts.disconnected))
+  if (address.error) notes.push(note('warning', address.error))
   if (drawingError) notes.push(note('error', texts.drawing, [drawingError]))
   if (viewed) {
     const box = note('warning', viewed.comparing === undefined ? texts.viewing(viewed.label) : texts.comparing(viewed.label))
@@ -266,6 +293,7 @@ function load(): Promise<void> {
     }
     show()
     panels.refresh()
+    address.arrive()
   })
   return loading
 }
@@ -293,10 +321,7 @@ function frame(now: number) {
 }
 
 variantList.addEventListener('change', () => {
-  chosen = variantList.value
-  viewed = null
-  show()
-  panels.refresh()
+  choose(variantList.value)
   canvas.focus()
 })
 heights.addEventListener('change', () => {
@@ -314,6 +339,7 @@ if (renderer) {
   // Sends a message on connecting and after every change.
   const events = new EventSource('/api/ereignisse')
   events.onmessage = () => void load()
+  addEventListener('hashchange', () => address.follow())
   events.onerror = () => {
     connected = false
     showNotes()

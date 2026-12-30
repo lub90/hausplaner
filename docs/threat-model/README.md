@@ -21,6 +21,7 @@ variants with git.
 
 - Browser to server (HTTP on 127.0.0.1)
 - Project files to server (validated on load; images checked again on every request)
+- `npm run bild` to a browser it starts itself (pipe), and to the folder for the pictures
 - Server to git (path of the push hook; saving, listing, reading and restoring states)
 
 ## Security invariants
@@ -65,7 +66,7 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Project reference (also a model of a neighbour) leaves the folder | realpath check on loading, for images again on every request |
 | Image route used to read other files | lookup by id among the named images, type recognised by content, regular files only |
 | Image file carries script | no SVG, nosniff, CSP |
-| Photo carries place and time of the shot | images only reach the local browser; `docs/projektformat.md` asks to remove people, number plates and metadata first (no technical check) |
+| Photo carries place and time of the shot, or shows people | the files only reach the local browser; pictures by `npm run bild` show the photos without their metadata, and Claude Code sends them to its provider when it looks at them (README and guide say so); `docs/projektformat.md` asks to remove people, number plates and metadata first (no technical check) |
 | Small image with huge dimensions freezes the browser | limit for width and height, read from the header; a JPEG with unusual blocks before its size is refused |
 | Broken or very large file | schema, last valid state, 5 MB limit (points and conversations 256 KB); images 10 MB, a bad image is reported and the rest is shown |
 | Confidential project pushed by mistake | warning when git would run no `pre-push` hook (missing, or not executable outside Windows) |
@@ -75,6 +76,12 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Missing or contradictory data gives a wrong floor or living area | unclear with a reason: top storey without a roof, rooms the storey above does not cover, storey without rooms, rooms or terraces that overlap or lie wrong; a note for parts without a room; share of terraces at most one half (`kern/living.test.ts`, `server/rules.test.ts`) |
 | Missing or contradictory layers give a wrong shell height, or it is taken for the finished one | both heights are named separately; unknown with a reason: no build-up, no layer marked as shell, build-up thicker than the floor (`kern/floors.test.ts`, `server/rules.test.ts`) |
 | A rule of thumb is taken for building law, or a missing value for a good one | advice has its own panel and command, names its limits as rules of thumb and never says permitted or sound; what the model lacks is named as open, also a storey without rooms or with rooms that overlap (`kern/advice.test.ts`, `server/advice.test.ts`; panel: no test) |
+| A foreign page links to the local page with a viewpoint of its choice | it only moves the view: fixed entries with limits, shown as text, nothing is written or sent (`kern/viewpoint.test.ts`, `web/address.test.ts`) |
+| Another program joins in while `npm run bild` steers the browser, or its stored data or the server is left behind | pipe instead of a debugging port; own profile, removed afterwards, also when the start fails (`server/browser.test.ts`) or the command is interrupted or its window closed (no test); the server ends in every case (`server/pictures.test.ts`, `server/picture.test.ts`). A profile can stay when the ending browser still holds files; the command then names it (no test), but not when it is killed, and not reliably when its window is closed |
+| The browser of `npm run bild` contacts other servers | all names and addresses but 127.0.0.1 lead nowhere, no proxy, no background requests (arguments: `server/browser.test.ts`; effect: `server/browser.e2e.test.ts`, on request), CSP of the page |
+| Pictures of a real project end up in this public repository | the command refuses a folder inside the program or another worktree or full clone of its repository, also through links (`server/picture.test.ts`, `server/pictures.test.ts`); else a temporary folder. A shallow clone is not recognised. When git cannot be asked, only the program's own folder is recognised |
+| Pictures of a real project stay on the disk unnoticed | the command names the temporary folder and asks to delete it before the first picture (`server/pictures.test.ts`); the guide tells Claude to do so after the conversation (no technical check) |
+| Text in project files makes Claude Code run commands or follow foreign instructions | the guides treat project text as content only and keep special characters from it out of commands (no technical check); Claude Code asks before it runs commands unless the user switched that off |
 | A foreign page fetches a floor plan | same checks as for the model: Host, `Sec-Fetch-Site`, CORP (`server/http-states.test.ts`) |
 | A floor plan ends up in this public repository | the server writes no file, `*.pdf` is ignored here, the plan says "Vertraulich" unless the project sets `vertraulich` to false, the page warns |
 | A plan is off scale or shows another state than it says | exact scale or a message; the file asks viewers not to fit the page, the plan carries a scale bar and "100 %"; house read from the commit that is named; no plan while the file is invalid (`server/pdf.test.ts`, `server/http-states.test.ts`) |

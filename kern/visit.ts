@@ -30,7 +30,7 @@ interface Target {
 const normalOf = (wall: Wall) => (Math.atan2(wall.bis[1] - wall.von[1], wall.bis[0] - wall.von[0]) * 180) / Math.PI + 90
 
 /** A point inside the outline, also for angled rooms. */
-function inside(outline: Vec2[]): Vec2 {
+export function inside(outline: Vec2[]): Vec2 {
   const box = bounds(outline)
   const centre: Vec2 = [(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2]
   if (contains(outline, centre)) return centre
