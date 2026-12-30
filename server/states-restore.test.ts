@@ -124,9 +124,8 @@ describe.concurrent('viewing and restoring', () => {
   it('says that files are mixed when the way back fails too, and names the backup', async ({ kit }) => {
     const { states, first } = await kit.twoStates()
     const current = kit.run('rev-parse', 'HEAD')
-    kit.addHook('pre-commit', 'exit 1')
-    // The way back needs this file of the current state.
-    kit.removeObject('HEAD:varianten/a/neu.md')
+    // The way back needs this file of the current state. It gets lost only now: while saving the backup, git may write it again.
+    kit.addHook('pre-commit', `rm -f "${kit.objectFile('HEAD:varianten/a/neu.md')}"\nexit 1`)
     await expect(states.restore('a', first)).rejects.toThrow(new RegExp(`gemischt.*${current.slice(0, 8)}|${current.slice(0, 8)}.*gemischt`, 's'))
   })
 
