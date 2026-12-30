@@ -37,6 +37,24 @@ describe.concurrent('repositories in an unusual state', () => {
     await expect(states.save('a')).rejects.toThrow(/Zusammenführung/)
   })
 
+  it('leaves conflicts alone that belong to no merge, and other unfinished work', async ({ kit }) => {
+    const { states, first } = await kit.twoStates()
+    kit.write('varianten/a/haus.json', house('drei'))
+    kit.run('stash')
+    kit.write('varianten/a/haus.json', house('vier'))
+    kit.run('commit', '-qam', 'vier')
+    expect(() => kit.run('stash', 'pop')).toThrow()
+    kit.write('varianten/a/haus.json', house('gelöst'))
+    await expect(states.save('a')).rejects.toThrow(/Zusammenführung/)
+    kit.run('add', '.')
+    for (const mark of ['CHERRY_PICK_HEAD', 'REVERT_HEAD']) {
+      kit.write(`.git/${mark}`, `${first}\n`)
+      await expect(states.save('a'), mark).rejects.toThrow(/Zusammenführung/)
+      rmSync(join(kit.root, '.git', mark))
+    }
+    expect((await states.save('a')).created).toBe(true)
+  })
+
   it('does not start the program a project names as its file monitor', async ({ kit }) => {
     const { states } = await kit.twoStates()
     kit.run('config', 'core.fsmonitor', 'touch gestartet #')
