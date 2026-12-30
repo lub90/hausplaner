@@ -73,3 +73,5 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
   writing requests while the server runs. No login, because such programs can usually read and change the files anyway.
 - `server/project-author`: whoever can write project files can disturb the display or the server. The files
   come from the user or from Claude Code on their behalf.
+- `server/project-git-config`: hooks and filters set up in a project's `.git` folder run with the user's rights when
+  states are listed or saved. Only open project folders from people you trust.
