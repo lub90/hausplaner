@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -42,7 +43,7 @@ async function serve(kit: TestProject) {
   const own = { Origin: `http://127.0.0.1:${port}`, 'Content-Type': 'application/json' }
   const post = (path: string, data: unknown, headers: Record<string, string> = {}) =>
     send(path, { method: 'POST', headers: { ...own, ...headers }, body: typeof data === 'string' ? data : JSON.stringify(data) })
-  return { server, states, port, own, send, post }
+  return { server, store, states, port, own, send, post }
 }
 
 const it = base.extend('app', async ({ kit }, { onCleanup }) => {
@@ -194,6 +195,35 @@ describe.concurrent('floor plans over HTTP', () => {
     expect(old).not.toContain('11,00')
     // Nothing is written into the project.
     expect(kit.run('status', '--porcelain')).toBe('M varianten/a/haus.json')
+  })
+  it('draws in the scale asked for, or says why not', async ({ kit, app }) => {
+    expect(await texts(await app.send('/api/plan?variante=a&massstab=50'))).toContain('Maßstab 1:50')
+    const long = house('lang')
+    long.geschosse[0]!.umriss = [[0, 0], [60, 0], [60, 8], [0, 8]]
+    kit.write('varianten/a/haus.json', long)
+    expect(await app.send(PLAN)).toMatchObject({ status: 400, body: { error: expect.stringMatching(/1:100 nicht auf A3/) } })
+  })
+  it('names the state of its own variant and the time it was saved', async ({ kit, app }) => {
+    kit.addVariant('b')
+    await app.store.reload()
+    kit.run('add', 'varianten/a')
+    execFileSync('git', ['-C', kit.root, 'commit', '-q', '-m', 'alt'], { env: { ...process.env, GIT_COMMITTER_DATE: '2020-02-03T12:00:00Z' } })
+    const { commit } = await app.states.save('a', 'Erster')
+    await app.states.save('b', 'Anderer')
+    const label = (await texts(await app.send(PLAN))).find((t) => t.startsWith('Stand:'))
+    expect(label).toMatch(new RegExp(`^Stand: Erster, gespeichert am 0[34]\\.02\\.2020, .*\\(${commit.slice(0, 8)}\\)$`))
+  })
+  it.for([[undefined, true], [true, true], [false, false]] as const)('marks the plan as the project says: vertraulich %s', async ([vertraulich, marked], { kit, app }) => {
+    kit.write('projekt.json', { format: 1, name: 'Test', vertraulich, grundstueck: 'grundstueck.json' })
+    await app.store.reload()
+    expect((await texts(await app.send(PLAN))).includes('Vertraulich')).toBe(marked)
+  })
+  it('draws the file as unsaved when git ignores it', async ({ kit, app }) => {
+    kit.write('.git/info/exclude', '/projekt.json\n/grundstueck.json\nhaus.json\n')
+    kit.write('varianten/a/notiz.md', 'x')
+    kit.run('add', 'varianten/a/notiz.md')
+    kit.run('commit', '-q', '-m', 'Notiz')
+    expect(await texts(await app.send(PLAN))).toEqual(expect.arrayContaining(['Stand: nicht gespeicherter Arbeitsstand', '10,00']))
   })
   it('refuses an invalid house instead of drawing the last valid one', async ({ kit, app }) => {
     kit.write('varianten/a/haus.json', '{')

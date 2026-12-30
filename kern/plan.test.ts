@@ -37,6 +37,54 @@ describe('walls', () => {
     expect(cut).toEqual([true, false, false, true])
     expect(area(only(1, 0.8).walls)).toBeCloseTo(10.44, 6)
   })
+  it('keep the adjoining wall whole beside an opening in the corner', () => {
+    // Both walls 0.4 m thick; the window starts at the corner of the axes and cuts only its own wall.
+    const { walls } = plan(0, (h) => {
+      Object.assign(h.geschosse[0], { waende: [
+        { id: 's', von: [0.2, 0.2], bis: [9.8, 0.2], staerke: 0.4 }, { id: 'w', von: [0.2, 7.8], bis: [0.2, 0.2], staerke: 0.4 },
+      ], oeffnungen: [{ id: 'f', wand: 's', art: 'fenster', abstand: 0, breite: 2, hoehe: 2 }] })
+    })
+    // West wall with the whole corner from y = 0 to 7.8, south wall from x = 2.2 to 9.8.
+    expect(area(walls)).toBeCloseTo((7.8 + 7.6) * 0.4, 6)
+    expect(walls.some((ring) => contains(ring, [0.3, 0.1]))).toBe(true)
+  })
+  it('end exactly at slanted corners', () => {
+    // A corner cut off at 45°; the axes lie 0.2 m inside the outline.
+    const k = 0.2 * Math.tan(Math.PI / 8)
+    const outline: Vec2[] = [[0, 0], [10, 0], [10, 6], [8, 8], [0, 8]]
+    const axis: Vec2[] = [[0.2, 0.2], [9.8, 0.2], [9.8, 6 - k], [8 - k, 7.8], [0.2, 7.8]]
+    const { walls } = plan(0, (h) => Object.assign(h.geschosse[0], {
+      umriss: outline, oeffnungen: [], waende: axis.map((p, i) => ({ id: `w${i}`, von: p, bis: axis[(i + 1) % 5], staerke: 0.4 })),
+    }))
+    const flat = walls.flat()
+    expect(Math.max(...flat.map((p) => p[0]))).toBeCloseTo(10, 5)
+    expect(Math.max(...flat.map((p) => p[1]))).toBeCloseTo(8, 5)
+    // The whole outline is filled at the edge, the room is an inner ring.
+    expect(walls.filter((ring) => signedArea(ring) > 0).map(signedArea)).toEqual([expect.closeTo(78, 5)])
+    const k2 = 0.4 * Math.tan(Math.PI / 8)
+    const inner: Vec2[] = [[0.4, 0.4], [9.6, 0.4], [9.6, 6 - k2], [8 - k2, 7.6], [0.4, 7.6]]
+    expect(area(walls)).toBeCloseTo(78 - signedArea(inner), 5)
+  })
+  it('meet at a slant from both sides, whatever way they are drawn', () => {
+    const angle = (turned: boolean) => plan(0, (h) => {
+      const [a, b, c]: Vec2[] = [[2, 2], [6, 2], [8, 5]]
+      const second = { id: 'b', staerke: 0.2, von: turned ? c : b, bis: turned ? b : c }
+      Object.assign(h.geschosse[0], { oeffnungen: [], waende: [{ id: 'a', von: a, bis: b, staerke: 0.2 }, second] })
+    }).walls
+    // Mitred, the lengths of the axes count: 4 m and the root of 13.
+    for (const turned of [false, true]) expect(area(angle(turned))).toBeCloseTo((4 + Math.sqrt(13)) * 0.2, 6)
+  })
+  it('lower than the cut are kept apart', () => {
+    // 30°, knee wall 0.5 m: 1 m high 0.866 m from the eaves, so the walls along the eaves are lower, the gables partly.
+    const p = plan(1, (h) => (h.dach.kniestock = 0.5))
+    const inset = 0.5 / Math.tan(Math.PI / 6)
+    expect(area(p.walls)).toBeCloseTo(2 * 0.3 * (8 - 2 * inset), 5)
+    expect(area(p.lowWalls)).toBeCloseTo(10.44 - 2 * 0.3 * (8 - 2 * inset), 5)
+    expect(plan(1).lowWalls).toEqual([])
+    expect(plan(0).lowWalls).toEqual([])
+    const flat = plan(1, (h) => Object.assign(h.dach, { form: 'flachdach', neigung: 0, kniestock: 0.5 }))
+    expect([area(flat.walls), area(flat.lowWalls)]).toEqual([0, expect.closeTo(10.44, 6)])
+  })
   it('of other storeys are left out', () => {
     expect(area(plan(1, (h) => (h.geschosse[1].waende.length = 1)).walls)).toBeCloseTo(9.7 * 0.3, 6)
   })
@@ -52,6 +100,27 @@ describe('stairs', () => {
       expect(stair!.treads[0]).toEqual([[2.25, 5.5], [2.25, 6.5]])
       expect(stair!.treads[14]).toEqual([[5.75, 5.5], [5.75, 6.5]])
     }
+  })
+  it('rise from the storey they start on', () => {
+    const [up, below] = plan(1, (h) => {
+      h.geschosse.splice(1, 0, { ...h.geschosse[1], id: 'og', waende: [], hoehe_ok: 2.8, treppen: [{ id: 'oben', von: [6, 2], bis: [2, 2], breite: 1, steigungen: 14, nach: 'dg' }] })
+      h.geschosse[2].hoehe_ok = 5.6
+      h.geschosse[0].treppen[0].nach = 'og'
+    }).stairs
+    expect(up).toMatchObject({ id: 'oben', rise: expect.closeTo(0.2, 9), covered: false })
+    expect(below).toMatchObject({ id: 'treppe', rise: expect.closeTo(0.175, 9), covered: false })
+  })
+  it('from below give way to one that starts above them', () => {
+    const stacked = (von: number[], bis: number[]) => plan(1, (h) => {
+      h.geschosse.splice(1, 0, { ...h.geschosse[1], id: 'og', waende: [], hoehe_ok: 2.8, treppen: [{ id: 'oben', von, bis, breite: 1, steigungen: 14, nach: 'dg' }] })
+      h.geschosse[2].hoehe_ok = 5.6
+      h.geschosse[0].treppen[0].nach = 'og'
+    }).stairs.map((s) => [s.id, s.covered])
+    expect(stacked([6, 6], [2, 6])).toEqual([['oben', false], ['treppe', true]])
+    const both = plan(0, (h) => h.geschosse[0].treppen.push({ ...h.geschosse[0].treppen[0], id: 'zweite' })).stairs
+    expect(both.map((s) => s.covered)).toEqual([false, false])
+    // Side by side they only touch.
+    expect(stacked([6, 5], [2, 5])).toEqual([['oben', false], ['treppe', false]])
   })
   it('appear in every storey they pass, not in others', () => {
     const three = (nach: string) => (h: any) => {
@@ -144,6 +213,21 @@ describe('dimensions', () => {
       h.geschosse[0].oeffnungen = [{ id: 'f', wand: 'innen', art: 'fenster', abstand: 1, breite: 1, hoehe: 2 }]
     })
     expect(chain(u, 'south')).toEqual([0, 10])
+  })
+  it('ignore points on a straight side', () => {
+    const p = plan(0, (h) => {
+      h.geschosse[0].umriss = [[0, 0], [4.6, 0], [10, 0], [10, 8], [0, 8]]
+    })
+    expect(chain(p, 'south')).toEqual([0, 4.15, 5.15, 7.15, 8.65, 10].map((v) => expect.closeTo(v, 6)))
+  })
+  it('leave out openings in slanted walls', () => {
+    const p = plan(0, (h) => Object.assign(h.geschosse[0], {
+      umriss: [[0, 0], [8, 0], [10, 2], [10, 8], [0, 8]],
+      waende: [{ id: 'schraeg', von: [8, 0.2], bis: [9.8, 2], staerke: 0.3 }],
+      oeffnungen: [{ id: 'f', wand: 'schraeg', art: 'fenster', abstand: 1, breite: 1, hoehe: 2 }],
+    }))
+    expect(chain(p, 'south')).toEqual([0, 8, 10])
+    expect(chain(p, 'east')).toEqual([0, 2, 8])
   })
   it('leave out inner walls', () => {
     const p = plan(0, (h) => {

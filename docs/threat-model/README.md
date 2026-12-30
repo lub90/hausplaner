@@ -69,8 +69,10 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Missing or contradictory data gives a wrong floor or living area | unclear with a reason: top storey without a roof, rooms the storey above does not cover, storey without rooms, rooms or terraces that overlap or lie wrong; a note for parts without a room; share of terraces at most one half (`kern/living.test.ts`, `server/rules.test.ts`) |
 | Missing or contradictory layers give a wrong shell height, or it is taken for the finished one | both heights are named separately; unknown with a reason: no build-up, no layer marked as shell, build-up thicker than the floor (`kern/floors.test.ts`, `server/rules.test.ts`) |
 | A foreign page fetches a floor plan | same checks as for the model: Host, `Sec-Fetch-Site`, CORP (`server/http-states.test.ts`) |
-| A floor plan ends up in this public repository | the server writes no file, `*.pdf` is ignored here, the plan says "Vertraulich", the page warns |
-| A plan is off scale or shows another state than it says | exact scale or a message, no fitting when printing; house read from the commit that is named; no plan while the file is invalid (`server/pdf.test.ts`, `server/http-states.test.ts`) |
+| A floor plan ends up in this public repository | the server writes no file, `*.pdf` is ignored here, the plan says "Vertraulich" unless the project sets `vertraulich` to false, the page warns |
+| A plan is off scale or shows another state than it says | exact scale or a message; the file asks viewers not to fit the page, the plan carries a scale bar and "100 %"; house read from the commit that is named; no plan while the file is invalid (`server/pdf.test.ts`, `server/http-states.test.ts`) |
+| Very long names in a valid file exhaust the server's memory while a plan is drawn | text is cut to a fixed length before it is measured (`server/pdf.test.ts`) |
+| A plan leaves out parts that lie far outside the storey, without saying so | a message instead of a plan (`server/pdf.test.ts`) |
 | Text from project files forges or erases lines on the console | control characters and line breaks are replaced (`server/print.ts`, `server/rules.test.ts`) |
 | Rules with long lines or large houses freeze the page | limited number of places per side (`kern/rules.test.ts`) |
 | Valid file with an almost flat roof stops the area calculation, or a failing panel stops live updates | cutting lines stay within fixed limits (`kern/living.test.ts`); errors of a panel are caught (page: no test) |

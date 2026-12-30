@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import PDFDocument from 'pdfkit'
 import { livingAreas } from '../kern/living.ts'
 import { floorPlan, type Dimension, type FloorPlan, type PlanOpening, type PlanRoom, type PlanStair } from '../kern/plan.ts'
-import { along, contains, distance, middle, type Vec2 } from '../kern/plane.ts'
+import { along, contains, distance, edges, middle, strip, type Vec2 } from '../kern/plane.ts'
 import type { House } from '../kern/schema.ts'
 import { exact, format } from '../kern/texts.ts'
 import { UserError } from './git.ts'
@@ -20,6 +20,11 @@ export interface PlanInfo {
   confidential: boolean
 }
 
+const printable = (text: string) => {
+  const letters = [...oneLine(text)]
+  return letters.length > LONGEST ? `${letters.slice(0, LONGEST).join('')}…` : letters.join('')
+}
+
 type Doc = InstanceType<typeof PDFDocument>
 
 const FONTS = join(import.meta.dirname, '..', 'node_modules', 'dejavu-fonts-ttf', 'ttf')
@@ -32,6 +37,8 @@ const BLOCK = 36
 /** Distance of the rows of dimensions from the house. */
 const ROWS = [11, 18] as const
 const AROUND = ROWS[1] + 4
+/** More of a name never fits on the paper, and measuring endless ones would take all memory. */
+const LONGEST = 200
 const INK = '#000'
 const WALL = '#8a8a8a'
 const labels = texts.plan
@@ -41,6 +48,8 @@ class Sheet {
   readonly doc: Doc
   readonly width: number
   readonly height: number
+  /** Places of texts that others must not cover, as rectangles. */
+  readonly #taken: Vec2[][] = []
 
   constructor(doc: Doc, width: number, height: number) {
     this.doc = doc
@@ -63,7 +72,7 @@ class Sheet {
   /** One line of text around a point; smaller, then cut off, when it is wider than `max`. */
   text(content: string, [x, y]: Vec2, size: number, { align = 'center', bold = false, turn = 0, max = Infinity, clear = false }: { align?: 'left' | 'center'; bold?: boolean; turn?: number; max?: number; clear?: boolean } = {}) {
     const { doc } = this
-    let line = oneLine(content)
+    let line = printable(content)
     doc.font(bold ? 'bold' : 'normal')
     const wide = (s: number, text = line) => doc.fontSize(s).widthOfString(text) / MM
     let points = Math.max(Math.min(size, (size * max) / wide(size)), Math.min(size, 5))
@@ -80,7 +89,19 @@ class Sheet {
     doc.restore()
   }
   textWidth(content: string, size: number) {
-    return this.doc.font('normal').fontSize(size).widthOfString(oneLine(content)) / MM
+    return this.doc.font('normal').fontSize(size).widthOfString(printable(content)) / MM
+  }
+  /** The rectangle that a text centred at a point covers. */
+  textArea(content: string, [x, y]: Vec2, size: number, turn = 0): Vec2[] {
+    const angle = (turn * Math.PI) / 180
+    const half = this.textWidth(content, size) / 2 + 0.3
+    return strip([x - Math.cos(angle) * half, y - Math.sin(angle) * half], [x + Math.cos(angle) * half, y + Math.sin(angle) * half], (size / MM) * 0.95)
+  }
+  isFree(area: Vec2[]) {
+    return !this.#taken.some((other) => overlap(area, other))
+  }
+  take(area: Vec2[]) {
+    this.#taken.push(area)
   }
   #trace([first, ...rest]: Vec2[]) {
     this.doc.moveTo(first![0] * MM, first![1] * MM)
@@ -90,6 +111,15 @@ class Sheet {
     this.doc.lineWidth(width * MM).lineJoin('miter')
     return dash ? this.doc.dash(dash[0] * MM, { space: dash[1] * MM }) : this.doc.undash()
   }
+}
+
+/** Whether two rectangles cover each other: there is no side with one of them before it and the other behind. */
+function overlap(a: Vec2[], b: Vec2[]): boolean {
+  return ![...edges(a), ...edges(b)].some(([p, q]) => {
+    const across = (r: Vec2) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    const [one, two] = [a.map(across), b.map(across)]
+    return Math.max(...one) <= Math.min(...two) || Math.max(...two) <= Math.min(...one)
+  })
 }
 
 /** Lying if it fits, else upright; null if neither does. */
@@ -127,18 +157,31 @@ function drawOpening(sheet: Sheet, place: Place, outline: Vec2[], o: PlanOpening
     for (const face of [near, far]) sheet.line(face, 0.13, o.art === 'durchgang' ? [1, 0.8] : undefined)
     if (o.art === 'fenster') sheet.line([a, b])
   }
-  // Outside the house there is more room for the text.
   const paperOutline = outline.map(place)
-  const side = contains(paperOutline, beside(a, b, half + 1)) ? -1 : 1
+  const outside = contains(paperOutline, beside(a, b, half + 1)) ? -1 : 1
   const turn = textTurn(a, b)
-  const lines = [labels.opening(exact(o.width), exact(o.height)), ...(o.art === 'fenster' ? [labels.sill(exact(o.sill))] : [])]
+  const texts = [labels.opening(exact(o.width), exact(o.height)), ...(o.art === 'fenster' ? [labels.sill(exact(o.sill))] : [])]
   // Whichever side it is, the size stands above the sill.
-  const [m, out, angle] = [along(a, b, 0.5), beside(a, b, side), (turn * Math.PI) / 180]
-  if ((out[0] - m[0]) * Math.sin(angle) - (out[1] - m[1]) * Math.cos(angle) > 0) lines.reverse()
-  lines.forEach((line, i) => sheet.text(line, beside(a, b, side * (half + 1.6 + i * 2.2)), 5, { turn }))
+  const [m, angle] = [along(a, b, 0.5), (turn * Math.PI) / 180]
+  const placed = (side: number, shift: number) => {
+    const out = beside(a, b, side)
+    const upwards = (out[0] - m[0]) * Math.sin(angle) - (out[1] - m[1]) * Math.cos(angle) > 0
+    return (upwards ? texts.toReversed() : texts).map((text, i) => {
+      const at = beside(a, b, side * (half + 1.6 + (i + shift) * 2.2))
+      return { text, at, area: sheet.textArea(text, at, 5, turn) }
+    })
+  }
+  // Outside the house there is more room, but the dimensions begin soon; so next to another text it goes inside.
+  const [close, any] = [[0, 1], [0, 1, 2, 3, 4, 5]]
+  const choices = [...close.map((n) => placed(outside, n)), ...any.map((n) => placed(-outside, n)), ...any.map((n) => placed(outside, n))]
+  for (const { text, at, area } of choices.find((c) => c.every((t) => sheet.isFree(t.area))) ?? choices[0]!) {
+    sheet.take(area)
+    sheet.text(text, at, 5, { turn })
+  }
 }
 
 function drawStair(sheet: Sheet, place: Place, s: PlanStair) {
+  if (s.covered) return sheet.line([...s.outline, s.outline[0]!].map(place), 0.13, [1, 0.8])
   sheet.line([...s.outline, s.outline[0]!].map(place))
   for (const tread of s.treads) sheet.line(tread.map(place))
   const [a, b] = s.walk.map(place) as [Vec2, Vec2]
@@ -147,7 +190,9 @@ function drawStair(sheet: Sheet, place: Place, s: PlanStair) {
   const back = along(b, a, Math.min(2.5 / length, 1))
   const across: Vec2 = [((b[1] - a[1]) / length) * 1, ((a[0] - b[0]) / length) * 1]
   sheet.line([[back[0] + across[0], back[1] + across[1]], b, [back[0] - across[0], back[1] - across[1]]], 0.2)
-  sheet.text(labels.stair(s.steps, format(s.rise * 100, 1), format(s.run * 100, 1)), along(a, b, 0.5), 5, { turn: textTurn(a, b), clear: true })
+  const text = labels.stair(s.steps, format(s.rise * 100, 1), format(s.run * 100, 1))
+  sheet.take(sheet.textArea(text, along(a, b, 0.5), 5, textTurn(a, b)))
+  sheet.text(text, along(a, b, 0.5), 5, { turn: textTurn(a, b), clear: true })
 }
 
 function drawRoom(sheet: Sheet, place: Place, room: PlanRoom, scale: Scale) {
@@ -164,8 +209,37 @@ function drawRoom(sheet: Sheet, place: Place, room: PlanRoom, scale: Scale) {
   const [x, y] = place(room.at)
   const step = points * 0.45
   const top = y - (lines.length * step) / 2
-  sheet.text(name, [x, top], points * 1.15, { bold: true, max: Math.max(2 * free, 12) })
-  lines.forEach((line, i) => sheet.text(line, [x, top + (i + 1) * step], points))
+  const max = Math.max(2 * free, 12)
+  sheet.take(strip([x - Math.min(max, sheet.textWidth(name, points * 1.2)) / 2, top], [x + Math.min(max, sheet.textWidth(name, points * 1.2)) / 2, top], step))
+  sheet.text(name, [x, top], points * 1.15, { bold: true, max })
+  lines.forEach((line, i) => {
+    sheet.take(sheet.textArea(line, [x, top + (i + 1) * step], points))
+    sheet.text(line, [x, top + (i + 1) * step], points)
+  })
+}
+
+/** Beside its line, where no wall, stair or other text is. */
+function drawClearHeight(sheet: Sheet, place: Place, plan: FloorPlan, { height, line }: FloorPlan['heights'][number]) {
+  const [a, b] = line.map(place) as [Vec2, Vec2]
+  const turn = textTurn(a, b)
+  const text = labels.clearHeight(height)
+  const walls = [...plan.walls, ...plan.lowWalls].map((ring) => ring.map(place))
+  const stairs = plan.stairs.map((s) => s.outline.map(place))
+  const at = (t: number): Vec2 => {
+    const [x, y] = along(a, b, t)
+    return turn === 0 ? [x, y - 1.3] : [x - 1.3, y]
+  }
+  const free = (area: Vec2[]) => {
+    const [p, q, r, s] = area as [Vec2, Vec2, Vec2, Vec2]
+    const steps = Array.from({ length: 41 }, (_, i) => i / 40)
+    // Holes of a ring of walls are rings as well: inside an even number of rings is no wall.
+    const inWall = (point: Vec2) => walls.filter((ring) => contains(ring, point)).length % 2 === 1
+    return sheet.isFree(area) && !stairs.some((stair) => overlap(area, stair)) && !steps.some((t) => [along(p, q, t), along(s, r, t)].some(inWall))
+  }
+  const places = Array.from({ length: 39 }, (_, i) => 0.12 + i * 0.02)
+  const t = places.find((n) => free(sheet.textArea(text, at(n), 5, turn))) ?? places[0]!
+  sheet.take(sheet.textArea(text, at(t), 5, turn))
+  sheet.text(text, at(t), 5, { turn })
 }
 
 function drawDimension(sheet: Sheet, place: Place, { box }: FloorPlan, { side, row, points }: Dimension) {
@@ -180,15 +254,20 @@ function drawDimension(sheet: Sheet, place: Place, { box }: FloorPlan, { side, r
     sheet.line([[x - 0.8, y + 0.8], [x + 0.8, y - 0.8]], 0.25)
     sheet.line(flat ? [[x, y - 1.5], [x, y + 1.5]] : [[x - 1.5, y], [x + 1.5, y]])
   }
-  let raised = false
+  sheet.take(strip(ends[0]!, ends.at(-1)!, 1.6))
+  const texts: Vec2[][] = []
   for (let i = 1; i < points.length; i++) {
     const [a, b] = [ends[i - 1]!, ends[i]!]
     const text = exact(points[i]! - points[i - 1]!)
-    // Narrow pieces take turns, so that their texts do not run into each other.
-    raised = sheet.textWidth(text, 6) > distance(a, b) - 1.5 && !raised
-    const up = raised ? 3.6 : 1.5
     const m = along(a, b, 0.5)
-    sheet.text(text, flat ? [m[0], m[1] - up] : [m[0] - up, m[1]], 6, { turn: flat ? 0 : -90 })
+    const turn = flat ? 0 : -90
+    const at = (up: number): Vec2 => (flat ? [m[0], m[1] - up] : [m[0] - up, m[1]])
+    // Texts of narrow pieces stand higher, each where the ones before leave room.
+    const heights = sheet.textWidth(text, 6) > distance(a, b) - 1.5 ? [3.6, 5.7, 1.5] : [1.5, 3.6, 5.7]
+    const up = heights.find((n) => !texts.some((other) => overlap(sheet.textArea(text, at(n), 6, turn), other))) ?? heights[0]!
+    texts.push(sheet.textArea(text, at(up), 6, turn))
+    sheet.take(texts.at(-1)!)
+    sheet.text(text, at(up), 6, { turn })
   }
 }
 
@@ -238,7 +317,7 @@ export function floorPlanPdf(house: House, info: PlanInfo, scale: Scale): Promis
   const pages = house.geschosse.map((storey) => {
     const plan = floorPlan(house, storey)
     const size = pageFor(plan, scale)
-    if (!size) throw new UserError(labels.tooLarge(storey.name, scale, scale === 50))
+    if (!size) throw new UserError(labels.tooLarge(printable(storey.name), scale, scale === 50 && pageFor(plan, 100) !== null))
     return { storey, plan, size }
   })
   const areas = livingAreas(house, 0).storeys
@@ -264,18 +343,19 @@ export function floorPlanPdf(house: House, info: PlanInfo, scale: Scale): Promis
     // y points up in the house and down on paper.
     const place: Place = ([x, y]) => [field[0] + ((x - centre[0]) * 1000) / scale, field[1] - ((y - centre[1]) * 1000) / scale]
 
+    const content = [...plan.walls, ...plan.lowWalls, ...plan.stairs.map((s) => s.outline), ...storey.raeume.map((r) => r.umriss)].flat().map(place)
+    const fits = ([x, y]: Vec2) => x >= MARGIN && x <= width - MARGIN && y >= MARGIN && y <= height - MARGIN - BLOCK
+    if (!content.every(fits)) throw new UserError(labels.outside(printable(storey.name)))
+
     sheet.line([...plan.outline, plan.outline[0]!].map(place))
     for (const stair of plan.stairs) drawStair(sheet, place, stair)
-    for (const { height: clear, line } of plan.heights) {
-      const [a, b] = line.map(place) as [Vec2, Vec2]
-      sheet.line([a, b], 0.13, [3, 1])
-      const at = along(a, b, 0.12)
-      sheet.text(labels.clearHeight(clear), textTurn(a, b) === 0 ? [at[0], at[1] - 1.3] : [at[0] - 1.3, at[1]], 5, { turn: textTurn(a, b) })
-    }
+    for (const { line } of plan.heights) sheet.line(line.map(place), 0.13, [3, 1])
+    sheet.area(plan.lowWalls.map((ring) => ring.map(place)), '#fff')
     sheet.area(plan.walls.map((ring) => ring.map(place)), WALL)
-    for (const opening of plan.openings) drawOpening(sheet, place, plan.outline, opening, scale)
     for (const room of plan.rooms) drawRoom(sheet, place, room, scale)
     for (const dimension of plan.dimensions) drawDimension(sheet, place, plan, dimension)
+    for (const clear of plan.heights) drawClearHeight(sheet, place, plan, clear)
+    for (const opening of plan.openings) drawOpening(sheet, place, plan.outline, opening, scale)
     drawBlock(sheet, plan, areas[i]!, info, scale)
   })
   doc.end()

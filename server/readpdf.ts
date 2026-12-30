@@ -12,6 +12,8 @@ const times = (m: Matrix, n: Matrix): Matrix => [
 export interface DrawnPath {
   kind: 'line' | 'area' | 'other'
   dashed: boolean
+  /** Colour of the filling, such as #ffffff. */
+  fill: string
   /** One list of points for each move. */
   rings: [number, number][][]
 }
@@ -36,14 +38,15 @@ export async function readPdf(file: Buffer) {
     const places = items.flatMap((t) => ('str' in t && t.str.trim() ? [{ text: t.str, x: t.transform[4] * MM, y: (height - t.transform[5]) * MM, width: t.width * MM }] : []))
     const { fnArray, argsArray } = await page.getOperatorList()
     const paths: DrawnPath[] = []
-    const saved: { at: Matrix; dashed: boolean }[] = []
-    let now: { at: Matrix; dashed: boolean } = { at: [1, 0, 0, 1, 0, 0], dashed: false }
+    let now: { at: Matrix; dashed: boolean; fill: string } = { at: [1, 0, 0, 1, 0, 0], dashed: false, fill: '#000000' }
+    const saved: (typeof now)[] = []
     fnArray.forEach((name, k) => {
       const args = argsArray[k]
       if (name === OPS.save) saved.push({ ...now })
       else if (name === OPS.restore) now = saved.pop()!
       else if (name === OPS.transform) now.at = times(now.at, args as Matrix)
       else if (name === OPS.setDash) now.dashed = args[0].length > 0
+      else if (name === OPS.setFillRGBColor) now.fill = String(args[0])
       else if (name === OPS.constructPath) {
         const data = Object.values(args[1][0] as Record<string, number>)
         const rings: [number, number][][] = []
@@ -60,7 +63,7 @@ export async function readPdf(file: Buffer) {
             p += 3
           } else throw new Error(`Unknown step ${step}`)
         }
-        paths.push({ kind: args[0] === OPS.stroke ? 'line' : args[0] === OPS.eoFillStroke ? 'area' : 'other', dashed: now.dashed, rings })
+        paths.push({ kind: args[0] === OPS.stroke ? 'line' : args[0] === OPS.eoFillStroke ? 'area' : 'other', dashed: now.dashed, fill: now.fill, rings })
       }
     })
     pages.push({ width: width * MM, height: height * MM, texts: places.map((p) => p.text), places, paths })

@@ -82,6 +82,8 @@ export class States {
   async current(variant: string): Promise<SavedState | null> {
     const path = await this.#open(variant)
     if (!(await this.#hasCommits()) || (await this.#isUnsaved(path))) return null
+    // An ignored haus.json counts as unchanged, but no state holds it.
+    if (!(await this.#git('ls-tree', ['--name-only', 'HEAD', '--', `${path}/haus.json`]))) return null
     return this.#described(variant, path, 'HEAD')
   }
 

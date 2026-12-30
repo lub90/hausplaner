@@ -28,6 +28,10 @@ export function areaWithout(outlines: Vec2[][], cuts: Vec2[][], within?: Vec2[])
   return areaPathsD(within ? intersectD(rest, joined([within]), FillRule.NonZero, PRECISION) : rest)
 }
 
+/** The parts of the outlines that lie inside the zone. */
+export const intersection = (outlines: Vec2[][], zone: Vec2[]): Vec2[][] =>
+  intersectD(joined(outlines), joined([zone]), FillRule.NonZero, PRECISION).map((ring) => ring.map(({ x, y }): Vec2 => [x, y]))
+
 /** What is left of the outlines without the cuts: outer rings counterclockwise, holes clockwise. */
 export const difference = (outlines: Vec2[][], cuts: Vec2[][]): Vec2[][] =>
   differenceD(joined(outlines), joined(cuts), FillRule.NonZero, PRECISION).map((ring) => ring.map(({ x, y }): Vec2 => [x, y]))

@@ -72,7 +72,7 @@ Alle Höhen in `haus.json` meinen den **fertigen** Fußboden. Die Höhe des **Ro
 
 ## Grundrisse
 
-Die Seite erzeugt je Geschoss ein Blatt A3 im Maßstab 1:100 oder 1:50. Wände und Öffnungen sind in 1 m Höhe geschnitten, Fenster mit Brüstung ab 1 m erscheinen gestrichelt. Türen haben keinen Anschlag, weil `haus.json` ihn nicht kennt. Nicht rechteckige Räume haben keine Maßangabe, Öffnungen in schrägen Außenwänden fehlen in der Maßkette. `vertraulich` in `projekt.json` steht als Vermerk auf dem Blatt.
+Die Seite erzeugt je Geschoss ein Blatt A3 im Maßstab 1:100 oder 1:50. Wände und Öffnungen sind in 1 m Höhe geschnitten, Fenster mit Brüstung ab 1 m erscheinen gestrichelt, Wände unter der Schräge, die niedriger als 1 m sind, weiß. Türen haben keinen Anschlag, weil `haus.json` ihn nicht kennt. Nicht rechteckige Räume haben keine Maßangabe, Öffnungen in schrägen Außenwänden fehlen in der Maßkette. Liegt eine Treppe über einer anderen, zeigt das Blatt nur die des eigenen Geschosses ganz, die untere als gestrichelten Umriss. Terrassen und Außentreppen sind nicht gezeichnet. Liegen Wände, Treppen oder Räume so weit außerhalb, dass sie nicht auf das Blatt passen, gibt es eine Meldung statt eines unvollständigen Plans. Bei sehr schmalen Öffnungen und Pfeilern dicht nebeneinander (unter etwa 20 cm) können Maßzahlen übereinanderstehen. `vertraulich` in `projekt.json` steht als Vermerk auf dem Blatt.
 
 ## Regeln
 

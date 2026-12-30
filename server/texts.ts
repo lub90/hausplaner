@@ -108,7 +108,7 @@ export const texts = {
     north: 'N',
     scale: (scale: number) => `Maßstab 1:${scale}`,
     print: 'Maße in Metern. In Originalgröße drucken (100 %).',
-    doors: 'Wände in 1 m Höhe geschnitten. Türen ohne Anschlag, das Modell kennt ihn nicht.',
+    doors: 'Wände in 1 m Höhe geschnitten, niedrigere weiß. Türen ohne Anschlag (nicht im Modell).',
     areas: (floor: string, living: string) => `Raumfläche ${floor}, Wohnfläche ${living} (Terrassen nicht enthalten)`,
     state: (state: string) => `Stand: ${state}`,
     date: (date: string) => `Erstellt am ${date}`,
@@ -116,6 +116,7 @@ export const texts = {
     confidential: 'Vertraulich',
     tooLarge: (storey: string, scale: number, smaller: boolean) =>
       `${storey} passt im Maßstab 1:${scale} nicht auf A3. ${smaller ? 'Bitte 1:100 wählen.' : 'Ein kleinerer Maßstab ist noch nicht vorgesehen.'}`,
+    outside: (storey: string) => `${storey}: Wände, Treppen oder Räume liegen weit außerhalb des Geschossumrisses und passen nicht auf das Blatt. Bitte die Koordinaten in haus.json prüfen.`,
     unsaved: 'nicht gespeicherter Arbeitsstand',
     saved: (names: string[], date: string, commit: string) => `${names.length ? `${names.join(', ')}, ` : ''}gespeichert am ${date} (${commit})`,
     scaleUnknown: 'Diesen Maßstab gibt es nicht. Möglich sind 1:100 und 1:50.',
