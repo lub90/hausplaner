@@ -76,6 +76,13 @@ describe.concurrent('repositories in an unusual state', () => {
     await expect((await kit.open()).save('a')).rejects.toThrow(/Verknüpfung/)
   })
 
+  it('refuses a linked folder inside the variant', async ({ kit }) => {
+    mkdirSync(join(kit.base, 'woanders'))
+    // A junction needs no extra rights on Windows; elsewhere it is a normal link.
+    symlinkSync(join(kit.base, 'woanders'), join(kit.root, 'varianten/a/plaene'), 'junction')
+    await expect((await kit.open()).save('a')).rejects.toThrow(/Verknüpfung/)
+  })
+
   it('refuses while no branch is checked out, because the state would get lost', async ({ kit }) => {
     const { states } = await kit.twoStates()
     kit.run('switch', '-q', '--detach')
