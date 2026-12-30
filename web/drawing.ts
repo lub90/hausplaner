@@ -96,8 +96,10 @@ export const furnitureAt = (storey: Storey, p: Vec2): string | null => inDrawing
 /** Higher things lie on top of lower ones. */
 const inDrawingOrder = ({ moebel }: Storey): Furniture[] => moebel.toSorted((a, b) => a.unterkante + a.hoehe - b.unterkante - b.hoehe)
 
-const short = (name: string) => {
-  const letters = [...name.replace(/\s+/g, ' ')]
+/** A name that fits on the page, however long it is in the file. */
+export const short = (name: string) => {
+  // Cut roughly first: splitting an endless name takes time at every drawing.
+  const letters = [...name.slice(0, 4 * LONGEST).replace(/\s+/g, ' ')]
   return letters.length > LONGEST ? `${letters.slice(0, LONGEST).join('')}…` : letters.join('')
 }
 
@@ -107,12 +109,17 @@ class Drawing {
   readonly #taken: { area: Vec2[]; box: ReturnType<typeof bounds>; upright: boolean }[] = []
   readonly #view: View
   readonly #size: [number, number]
-  /** Dimensions on the page whose number has no room. */
+  /** Numbers on the page that have no room. */
   hidden = 0
 
   constructor(view: View, size: [number, number]) {
     this.#view = view
     this.#size = size
+  }
+  /** Nothing of it can be seen; the rest of the page is drawn often, so it matters. */
+  #outside(points: Vec2[]): boolean {
+    const { minX, maxX, minY, maxY } = bounds(points)
+    return maxX < 0 || maxY < 0 || minX > this.#size[0] || minY > this.#size[1]
   }
   px = (p: Vec2) => toPixel(this.#view, p)
 
@@ -121,7 +128,7 @@ class Drawing {
     this.pixels(look, lines.map((line) => line.map(this.px)), closed)
   }
   pixels(look: Look, lines: Vec2[][], closed = false) {
-    if (lines.length) this.shapes.push({ kind: 'path', look, lines, closed })
+    if (lines.length && !this.#outside(lines.flat())) this.shapes.push({ kind: 'path', look, lines, closed })
   }
   /** Writes lines of text at the first of the places that is free; false when there is none. */
   write(look: Look, content: string[], places: Vec2[], { turn = 0, size = TEXT } = {}): boolean {
@@ -148,10 +155,20 @@ class Drawing {
     }
     return false
   }
+  /** Like `write`, for texts with numbers about the thing at `of`: one without room is counted. */
+  need(look: Look, of: Vec2, content: string[], places: Vec2[], how = {}): boolean {
+    const done = this.write(look, content, places, how)
+    if (!done && !this.#outside([of])) this.hidden++
+    return done
+  }
   /** A dimension in pixels: line, ticks at both ends, number beside it. */
   dimension(look: Look, a: Vec2, b: Vec2, length: number) {
     const long = distance(a, b)
-    if (long < 1) return
+    if (this.#outside([a, b])) return
+    if (long < 1) {
+      this.hidden++
+      return
+    }
     const [dx, dy] = [(b[0] - a[0]) / long, (b[1] - a[1]) / long]
     const tick = ([x, y]: Vec2): Vec2[] => [[x - (dx - dy) * 4, y - (dy + dx) * 4], [x + (dx - dy) * 4, y + (dy + dx) * 4]]
     this.pixels(look, [[a, b], tick(a), tick(b)])
@@ -159,10 +176,7 @@ class Drawing {
     const up: Vec2 = [Math.sin((turn * Math.PI) / 180), -Math.cos((turn * Math.PI) / 180)]
     const beside = (t: number, off: number): Vec2 => [a[0] + dx * long * t + up[0] * off, a[1] + dy * long * t + up[1] * off]
     const places = [9, -9].flatMap((off) => [0.5, 0.35, 0.65, 0.2, 0.8].map((t) => beside(t, off)))
-    if (this.write(look, [format(length)], places, { turn })) return
-    const [width, height] = this.#size
-    const [x, y] = beside(0.5, 0)
-    if (x > 0 && y > 0 && x < width && y < height) this.hidden++
+    if (!this.write(look, [format(length)], places, { turn }) && !this.#outside([beside(0.5, 0)])) this.hidden++
   }
   span(look: Look, { from, to, length }: Span) {
     this.dimension(look, this.px(from), this.px(to), length)
@@ -251,11 +265,11 @@ export function drawPlan({ storey, plan, clear, heights, gaps }: PlanModel, view
   for (const s of clear) d.span('clear', s)
   if (options.heights) for (const s of heights) d.span(lookOf(s.height), s)
   drawOuterDimensions(d, plan)
-  for (const { name, floor, at } of plan.rooms) d.write('room', [short(name), texts.planArea(format(floor))], around(d.px(at), 18))
+  for (const { name, floor, at } of plan.rooms) d.need('room', d.px(at), [short(name), texts.planArea(format(floor))], around(d.px(at), 18))
   for (const f of furniture.toReversed()) {
     const size = `${format(f.breite)} × ${format(f.tiefe)}`
     const places = around(d.px(f.ort), 15)
-    if (!d.write('furniture', [short(f.name), size], places, { size: SMALL })) d.write('furniture', [short(f.name)], places, { size: SMALL })
+    if (!d.need('furniture', d.px(f.ort), [short(f.name), size], places, { size: SMALL })) d.write('furniture', [short(f.name)], places, { size: SMALL })
   }
   if (options.allFurniture) for (const f of furniture) if (f.id !== options.chosen) for (const s of gapsOf(f.id)) d.span('gap', s)
   if (options.heights) {
@@ -266,7 +280,7 @@ export function drawPlan({ storey, plan, clear, heights, gaps }: PlanModel, view
     }
   }
   for (const { outline, covered, steps, rise, run } of plan.stairs) {
-    if (!covered) d.write('stair', [texts.planStair(steps, format(rise * 100, 1), format(run * 100, 1))], around(d.px(middle(outline)), 14), { size: SMALL })
+    if (!covered) d.need('stair', d.px(middle(outline)), [texts.planStair(steps, format(rise * 100, 1), format(run * 100, 1))], around(d.px(middle(outline)), 14), { size: SMALL })
   }
   for (const { ends, width, height, sill, art, thickness } of plan.openings) {
     const [a, b] = [d.px(ends[0]), d.px(ends[1])]
@@ -275,7 +289,7 @@ export function drawPlan({ storey, plan, clear, heights, gaps }: PlanModel, view
     const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)]
     const [x, y] = middle([a, b])
     const text = `${format(width)} × ${format(height)}${art === 'fenster' ? ` ${texts.planSill(format(sill))}` : ''}`
-    d.write('opening', [text], [[x + s * off, y - c * off], [x - s * off, y + c * off]], { turn, size: SMALL })
+    d.need('opening', [x, y], [text], [[x + s * off, y - c * off], [x - s * off, y + c * off]], { turn, size: SMALL })
   }
   return d.finish()
 }

@@ -17,9 +17,16 @@ const build = (change: (raw: Raw) => void = () => {}) => {
   return houseSchema.parse(raw)
 }
 
+/** Listeners of the whole page. */
+const page = new Map<string, () => void>()
+/** What waits for the next picture; null: it comes at once. */
+let later: (() => void)[] | null = null
+
 beforeEach(() => {
+  later = null
   vi.stubGlobal('document', testDocument)
-  vi.stubGlobal('addEventListener', () => {})
+  vi.stubGlobal('addEventListener', (name: string, listener: () => void) => page.set(name, listener))
+  vi.stubGlobal('requestAnimationFrame', (task: () => void) => (later ? later.push(task) : task()))
   return () => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
@@ -58,7 +65,7 @@ it('opens on the storey where the viewer stands, outside on the ground floor', (
   expect(plan.storey()).toEqual(['Dachgeschoss'])
   plan.view.close()
   expect([plan.root.hidden, plan.view.shown]).toEqual([true, false])
-  plan.source.viewer = { storey: null, at: [5, -3], heading: 0 }
+  plan.source.viewer = { storey: null, at: [5, -1], heading: 0 }
   plan.view.open()
   expect(plan.storey()).toEqual(['Erdgeschoss'])
   expect(plan.looks('viewer')).toHaveLength(1)
@@ -85,6 +92,72 @@ it('follows changes of the house and keeps storey, place and chosen furniture', 
   plan.view.update()
   expect(plan.info()).toContain('links 3,20')
   expect(plan.looks('wall')[0]!.attributes.get('d')).toBe(wall)
+})
+
+it('keeps the chosen storey after a change', () => {
+  const plan = start()
+  plan.view.open()
+  plan.root.button('Dachgeschoss').click()
+  plan.source.house = build()
+  plan.view.update()
+  expect(plan.storey()).toEqual(['Dachgeschoss'])
+})
+
+it('takes the ground floor, not a cellar, for someone outside or when the storey is gone', () => {
+  const cellar = (raw: Raw) => { raw.geschosse.unshift({ id: 'ug', name: 'Keller', hoehe_ok: -2.8, deckenstaerke: 0.3, umriss: raw.geschosse[0]!.umriss }) }
+  const plan = start(build(cellar), { storey: null, at: [5, -1], heading: 0 })
+  plan.view.open()
+  expect(plan.storey()).toEqual(['Erdgeschoss'])
+  plan.root.button('Keller').click()
+  expect([plan.storey(), plan.looks('viewer')]).toEqual([['Keller'], []])
+  plan.root.button('Dachgeschoss').click()
+  plan.source.house = build((raw) => { cellar(raw); raw.geschosse[2]!.id = 'neu'; raw.geschosse[1]!.treppen![0]!.nach = 'neu'; raw.dach!.geschoss = 'neu' })
+  plan.view.update()
+  expect(plan.storey()).toEqual(['Erdgeschoss'])
+})
+
+it('keeps the view between storeys and starts afresh when it opens again', () => {
+  const plan = start()
+  const floor = () => plan.looks('floor')[0]!.attributes.get('d')
+  plan.view.open()
+  const whole = floor()
+  plan.click([3, 2])
+  plan.root.button('+').click()
+  const near = floor()
+  expect(near).not.toBe(whole)
+  plan.root.button('Dachgeschoss').click()
+  expect(floor()).toBe(near)
+  plan.root.button('−').click()
+  expect(floor()).toBe(whole)
+  plan.root.button('Erdgeschoss').click()
+  plan.click([3, 2])
+  plan.root.button('+').click()
+  plan.view.close()
+  plan.view.open()
+  expect(floor()).toBe(whole)
+  expect(plan.info()).toContain(texts.planUnits)
+})
+
+it('says how many numbers have no room', () => {
+  const plan = start()
+  const draw = vi.spyOn(drawing, 'drawPlan').mockReturnValue({ shapes: [], hidden: 3 })
+  plan.view.open()
+  expect(plan.info()).toBe(`${texts.planUnits}. ${texts.planHidden(3)}`)
+  draw.mockReturnValue({ shapes: [], hidden: 0 })
+  plan.view.update()
+  expect(plan.info()).toBe(`${texts.planUnits}.`)
+})
+
+it('says so when nothing stands beside furniture, and cuts endless names', () => {
+  const plan = start(build((raw) => {
+    Object.assign(raw.geschosse[0]!, { name: 'g'.repeat(500), waende: [], oeffnungen: [] })
+    raw.geschosse[0]!.moebel![0]!.name = 's'.repeat(500)
+  }))
+  plan.view.open()
+  plan.click([3, 2])
+  expect(plan.info()).toContain('Abstände: vorn frei · rechts frei · hinten frei · links frei')
+  expect(plan.info().length).toBeLessThan(200)
+  expect(plan.storey()[0]!.length).toBeLessThan(70)
 })
 
 it('lets go of furniture and storeys that are gone', () => {
@@ -147,6 +220,50 @@ it('moves with the mouse, which is no click, and zooms at the place under it', (
   expect(plan.info()).toContain('Schrank')
   plan.root.button(texts.planFit).click()
   expect(plan.looks('floor')[0]!.attributes.get('d')).toBe(start0)
+})
+
+it('takes a trembling hand for a click, but no other button and nothing the browser cancelled', () => {
+  const plan = start()
+  plan.view.open()
+  const [clientX, clientY] = plan.pixel([3, 2])
+  const floor = plan.looks('floor')[0]!.attributes.get('d')
+  plan.send('pointerdown', { clientX, clientY, button: 2 })
+  plan.send('pointerup', { clientX, clientY, button: 2 })
+  plan.send('pointerdown', { clientX, clientY })
+  plan.send('pointercancel', {})
+  plan.send('pointerup', { clientX, clientY })
+  expect(plan.words('gap')).toEqual([])
+  plan.send('pointerdown', { clientX, clientY })
+  plan.send('pointermove', { clientX: clientX + 2, clientY: clientY + 1 })
+  plan.send('pointerup', { clientX: clientX + 2, clientY: clientY + 1 })
+  expect(plan.words('gap')).toHaveLength(4)
+  expect(plan.looks('floor')[0]!.attributes.get('d')).toBe(floor)
+})
+
+it('zooms alike for wheels that count lines, never far at once, and does not scroll the page', () => {
+  const zoom = vi.spyOn(drawing, 'zoom')
+  const plan = start()
+  plan.view.open()
+  const preventDefault = vi.fn()
+  for (const wheel of [{ deltaY: 3, deltaMode: 1 }, { deltaY: 90, deltaMode: 0 }, { deltaY: -9999, deltaMode: 0 }]) plan.send('wheel', { clientX: 1, clientY: 1, preventDefault, ...wheel })
+  expect(zoom.mock.calls.map((c) => c[1])).toEqual([Math.exp(-0.18), Math.exp(-0.18), Math.exp(0.6)].map((n) => expect.closeTo(n)))
+  expect(preventDefault).toHaveBeenCalledTimes(3)
+})
+
+it('draws once for many moves of the mouse, and again when the window changes', () => {
+  const plan = start()
+  plan.view.open()
+  const draw = vi.spyOn(drawing, 'drawPlan')
+  later = []
+  plan.send('pointerdown', { clientX: 0, clientY: 0 })
+  for (let i = 1; i < 10; i++) plan.send('pointermove', { clientX: i * 10, clientY: 0 })
+  expect([later.length, draw.mock.calls.length]).toEqual([1, 0])
+  later.pop()!()
+  expect(draw).toHaveBeenCalledTimes(1)
+  plan.send('pointermove', { clientX: 200, clientY: 0 })
+  expect(later).toHaveLength(1)
+  page.get('resize')!()
+  expect(draw).toHaveBeenCalledTimes(2)
 })
 
 it('keeps markup in names as text', () => {

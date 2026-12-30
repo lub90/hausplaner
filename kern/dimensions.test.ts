@@ -80,6 +80,18 @@ describe('clear dimensions', () => {
     const house = build((raw) => { raw.geschosse[0]!.waende = raw.geschosse[0]!.waende!.filter((w) => w.id !== 'eg-n') })
     expect(lengths(clearSpans(house, eg(house)))).toEqual([9.4])
   })
+  it('ends at walls on the other side too', () => {
+    const house = build((raw) => Object.assign(raw.geschosse[0]!, { waende: raw.geschosse[0]!.waende!.filter((w) => w.id !== 'eg-s'), oeffnungen: [] }))
+    expect(lengths(clearSpans(house, eg(house)))).toEqual([9.4])
+  })
+  it('stands clear of the walls beside it and keeps narrow niches', () => {
+    const house = build((raw) => raw.geschosse[0]!.waende!.push(wall('vorsatz', [0.15, 7.4], [9.85, 7.4])))
+    const spans = clearSpans(house, eg(house))
+    // Behind the inner wall 0.20 m are left.
+    expect(lengths(spans)).toEqual([0.2, 7, 9.4, 9.4])
+    const room = spans.find((s) => s.length > 9 && s.from[1] < 7.3)!.from[1]
+    expect(Math.min(room - 0.3, 7.3 - room)).toBeCloseTo(0.35)
+  })
   it('gives nothing without walls to measure from', () => {
     const none = build((raw) => Object.assign(raw.geschosse[0]!, { waende: [], oeffnungen: [] }))
     expect(clearSpans(none, eg(none))).toEqual([])
@@ -115,6 +127,13 @@ describe('distances to the lines of clear height', () => {
   it('measures from a wall that stands further inside', () => {
     const spans = attic((raw) => raw.geschosse[1]!.waende!.push(wall('abseite', [0.15, 1.5], [9.85, 1.5])))
     expect(spans.filter((s) => s.height === 2).map((s) => s.length).sort()).toEqual([expect.closeTo(inset(2) + 0.3 - 1.6), expect.closeTo(inset(2))])
+  })
+  it('measures from a slanted wall at both of its ends', () => {
+    const spans = attic((raw) => raw.geschosse[1]!.waende!.push(wall('schraeg', [0.15, 0.8], [9.85, 1.8])))
+    const face = (x: number) => 0.8 + (x - 0.15) / 9.7 + (0.1 * Math.hypot(9.7, 1)) / 9.7
+    const line = inset(2) + 0.3
+    const found = spans.filter((s) => s.height === 2).map((s) => s.length).sort((a, b) => a - b)
+    expect(found).toEqual([line - face(9.7), line - face(0.3), inset(2)].map((n) => expect.closeTo(n, 3)))
   })
   it('gives each room its own distances', () => {
     const spans = attic((raw) => raw.geschosse[1]!.waende!.push(wall('innen', [4, 0.15], [4, 7.85])))
@@ -174,6 +193,19 @@ describe('distances of furniture', () => {
   it('passes under and over things at another height', () => {
     expect(gaps([table('x', [3, 2]), table('lampe', [5, 2], { unterkante: 1.5, hoehe: 0.3 })]).right).toBe(6.2)
     expect(gaps([table('x', [3, 2]), table('schrank', [5, 2], { unterkante: 0.7, hoehe: 0.3 })]).right).toBe(1)
+  })
+  it('does not see what it stands on, nor what stands on it', () => {
+    const both = [table('x', [3, 2]), table('lampe', [3, 2], { unterkante: 0.75, breite: 0.3, tiefe: 0.3, hoehe: 0.3 })]
+    expect(gaps(both, 'lampe')).toEqual({ front: 1.55, right: 6.55, back: 5.55, left: 2.55 })
+    expect(gaps(both)).toEqual({ front: 1.4, right: 6.2, back: 5.4, left: 2.2 })
+  })
+  it('sees long things whose middle lies behind the side or beyond something nearer', () => {
+    // At 135° its middle lies beside the table; its near face crosses x = 3.5 at 2.7 − 0.1 √2.
+    const slanted = gaps([table('x', [3, 2]), table('brett', [4, 2.2], { breite: 4, tiefe: 0.2, drehung: 135 })])
+    expect(slanted.back).toBeCloseTo(2.7 - 0.1 * Math.SQRT2 - 2.3, 2)
+    expect(slanted.right).toBeCloseTo(3.9 - 0.1 * Math.SQRT2 - 3.5, 2)
+    // The post is met at 3.55, but the board, whose middle lies at 4.5, begins at 3.
+    expect(gaps([table('x', [3, 2]), table('pfosten', [3.4, 3.6], { breite: 0.1, tiefe: 0.1 }), table('brett', [2.7, 4.5], { breite: 3, tiefe: 0.2, drehung: 90 })]).back).toBe(0.7)
   })
   it('measures at right angles to a turned side', () => {
     const { right } = gaps([table('x', [5, 4], { drehung: 30 })])

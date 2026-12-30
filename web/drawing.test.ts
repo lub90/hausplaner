@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import * as dimensions from '../kern/dimensions.ts'
 import { overlap, strip, type Vec2 } from '../kern/plane.ts'
 import { houseSchema } from '../kern/schema.ts'
 import { testHouse } from '../kern/testhouse.ts'
@@ -92,6 +93,11 @@ describe('drawing', () => {
   it('draws no line for furniture that touches a wall', () => {
     const m = model((raw) => { raw.geschosse[0]!.moebel = [furniture('Schrank', [3, 0.6])] })
     expect(paths(draw(m, { chosen: 'Schrank' }).shapes, 'gap')).toHaveLength(3)
+    const near = model((raw) => { raw.geschosse[0]!.moebel = [furniture('Schrank', [3, 0.61])] })
+    const far = draw(near, { chosen: 'Schrank' })
+    expect([textsOf(far.shapes, 'gap').includes('0,01'), far.hidden]).toEqual([false, 1])
+    // Closer up it is longer than a pixel.
+    expect(textsOf(draw(near, { chosen: 'Schrank' }, { scale: 300, x: -200, y: 700 }).shapes, 'gap')).toContain('0,01')
   })
   it('never lets two texts cover each other, says how many dimensions have no room, and shows them closer up', () => {
     const m = model((raw) => { raw.geschosse[0]!.moebel = Array.from({ length: 40 }, (_, i) => furniture(`Teil ${i}`, [1 + (i % 8) * 1.1, 1 + Math.floor(i / 8) * 1.3], { drehung: i * 7 })) })
@@ -114,10 +120,69 @@ describe('drawing', () => {
     const start = performance.now()
     draw(m, { allFurniture: true })
     expect(performance.now() - start).toBeLessThan(3000)
-    // Moving the plan draws it again and again.
-    const again = performance.now()
-    draw(m, { allFurniture: true })
-    expect(performance.now() - again).toBeLessThan(500)
+  })
+  it('measures each piece of furniture once, however often it is drawn', () => {
+    const find = vi.fn(() => ({ front: null, right: null, back: null, left: null }))
+    const spy = vi.spyOn(dimensions, 'furnitureGaps').mockReturnValue(find)
+    const m = model((raw) => { raw.geschosse[0]!.moebel = [furniture('a', [3, 2]), furniture('b', [7, 4])] })
+    spy.mockRestore()
+    for (let i = 0; i < 3; i++) draw(m, { allFurniture: true, chosen: 'a' })
+    expect(find.mock.calls).toEqual([['a'], ['b']])
+  })
+  it('counts every number without room once, and only those on the page', () => {
+    // A strip of the page 20 pixels wide around one x of the house: no text fits.
+    const strip20 = (x: number, change: (raw: Raw) => void = () => {}) => {
+      const m = model((raw) => {
+        Object.assign(raw.geschosse[0]!, { raeume: [], oeffnungen: [], treppen: [] })
+        change(raw)
+      })
+      return drawPlan(m, { scale: 100, x: 10 - x * 100, y: 900 }, { ...options, size: [20, 1000] }).hidden
+    }
+    expect(strip20(2.5)).toBe(0)
+    const [deep] = model().clear.filter((s) => Math.abs(s.from[0] - s.to[0]) < 0.01)
+    expect(strip20(deep!.from[0])).toBe(1)
+    expect(strip20(9.85, (raw) => { raw.geschosse[0]!.oeffnungen = [{ id: 'f', wand: 'eg-o', art: 'fenster', abstand: 3, breite: 1, hoehe: 1.2, bruestung: 0.9 }] })).toBe(1)
+    expect(strip20(2.5, (raw) => { raw.geschosse[0]!.moebel = [furniture('Schrank', [2.5, 4])] })).toBe(1)
+  })
+  it('draws nothing that lies outside the page', () => {
+    const m = model((raw) => { raw.geschosse[0]!.moebel = [furniture('Schrank', [3, 2])] })
+    expect(draw(m, { allFurniture: true }, { scale: 100, x: 5000, y: 5000 }).shapes.filter((s) => s.look !== 'sign')).toEqual([])
+  })
+  it('keeps every text on the page', () => {
+    const m = model()
+    for (const [x, y] of [[0, 0], [700, 1000], [1400, 500]] as Vec2[]) {
+      const { shapes } = draw(m, {}, zoom(fit(m.plan.box, size), 2.3, [x, y]))
+      for (const s of shapes) if (s.kind === 'text') expect(s.at[0] >= 0 && s.at[1] >= 0 && s.at[0] <= 1400 && s.at[1] <= 1000).toBe(true)
+    }
+  })
+  it('writes the sizes of openings and stairs', () => {
+    const { shapes } = draw(model())
+    expect(textsOf(shapes, 'opening').sort()).toEqual(['1,00 × 2,10', '1,50 × 2,20 BRH 0,00'])
+    // 3 m in 16 steps over 4 m.
+    expect(textsOf(shapes, 'stair')).toEqual(['16 Stg. 18,8 / 25,0 cm'])
+  })
+  it('draws the scale bar as long as it says', () => {
+    const m = model()
+    for (const factor of [1, 3, 0.3]) {
+      const view = zoom(fit(m.plan.box, size), factor, [700, 500])
+      const { shapes } = draw(m, {}, view)
+      const bar = paths(shapes, 'sign')[1]!
+      const [a, b] = bar.kind === 'path' ? bar.lines[0]! : []
+      const metres = Number(textsOf(shapes, 'sign')[1]!.replace(' m', '').replace(',', '.'))
+      expect(b![0] - a![0]).toBeCloseTo(metres * view.scale)
+    }
+  })
+  it('puts outer dimensions beside their side of the house, the whole length outside', () => {
+    const m = model((raw) => { raw.geschosse[0]!.oeffnungen!.push({ id: 'o', wand: 'eg-o', art: 'fenster', abstand: 3, breite: 1.2, hoehe: 1.2, bruestung: 0.9 }) })
+    const view = fit(m.plan.box, size)
+    const [left, bottom] = toPixel(view, [0, 0])
+    const [right, top] = toPixel(view, [10, 8])
+    const lines = paths(draw(m).shapes, 'outer').map((s) => (s.kind === 'path' ? s.lines[0]! : []) as [Vec2, Vec2])
+    const [flat, steep] = [lines.filter(([a, b]) => a[1] === b[1]), lines.filter(([a, b]) => a[0] === b[0])]
+    const rows = (found: [Vec2, Vec2][], axis: 0 | 1) => Object.fromEntries([...new Set(found.map(([a]) => a[axis]))].map((at) => [
+      Math.round(at), found.filter(([a]) => a[axis] === at).map(([a, b]) => Number((Math.abs(b[1 - axis]! - a[1 - axis]!) / view.scale).toFixed(2)))]))
+    expect(rows(flat, 1)).toEqual({ [Math.round(bottom + 38)]: [4.15, 1, 2, 1.5, 1.35], [Math.round(bottom + 62)]: [10], [Math.round(top - 38)]: [10] })
+    expect(rows(steep, 0)).toEqual({ [Math.round(right + 38)]: [3.15, 1.2, 3.65], [Math.round(right + 62)]: [8], [Math.round(left - 38)]: [8] })
   })
   it('marks the viewer and where they look', () => {
     const m = model()
@@ -125,6 +190,8 @@ describe('drawing', () => {
     const [mark] = paths(draw(m, { viewer: { at: [5, 4], heading: 90 } }).shapes, 'viewer')
     const [x, y] = toPixel(view, [5, 4])
     expect(mark!.kind === 'path' && mark!.lines[0]![0]).toEqual([expect.closeTo(x), expect.closeTo(y - 16)])
+    const [east] = paths(draw(m, { viewer: { at: [5, 4], heading: 0 } }).shapes, 'viewer')
+    expect(east!.kind === 'path' && east!.lines[0]![0]).toEqual([expect.closeTo(x + 16), expect.closeTo(y)])
     expect(paths(draw(m).shapes, 'viewer')).toEqual([])
   })
   it('turns the north arrow with the house', () => {

@@ -6,7 +6,7 @@ import type { House, Storey } from '../kern/schema.ts'
 import { format } from '../kern/texts.ts'
 import type { Position, World } from '../kern/walk.ts'
 import { button, el } from './dom.ts'
-import { drawPlan, fit, furnitureAt, planModel, toHouse, zoom, type PlanModel, type Shape, type View } from './drawing.ts'
+import { drawPlan, fit, furnitureAt, planModel, short, toHouse, zoom, type PlanModel, type Shape, type View } from './drawing.ts'
 import { texts } from './texts.ts'
 
 export interface Viewer {
@@ -66,6 +66,7 @@ export class PlanView {
   #storey: string | null = null
   #chosen: string | null = null
   #view: View | null = null
+  #waiting = false
   /** The model of the storey on screen; null when it cannot be drawn. */
   #model: PlanModel | null = null
   #calculated: { house: House; storey: string } | null = null
@@ -113,7 +114,7 @@ export class PlanView {
     }
     const storey = house?.geschosse.find((g) => g.id === this.#storey)
     this.#storeys.replaceChildren(...(house?.geschosse ?? []).map((g) => {
-      const choose = button(g.name, () => this.#choose(g.id))
+      const choose = button(short(g.name), () => this.#choose(g.id))
       choose.setAttribute('aria-pressed', String(g === storey))
       return choose
     }))
@@ -171,19 +172,29 @@ export class PlanView {
     }
   }
 
+  /** The mouse moves more often than the page is shown. */
+  #drawSoon() {
+    if (this.#waiting) return
+    this.#waiting = true
+    requestAnimationFrame(() => {
+      this.#waiting = false
+      this.#draw()
+    })
+  }
+
   #furnitureText({ storey, gaps }: PlanModel): string | null {
     const f = storey.moebel.find((m) => m.id === this.#chosen)
     if (!f) return null
     const found = gaps(f.id)
     const sides = FURNITURE_SIDES.map((side) => `${texts.planSides[side]} ${found[side] ? format(found[side].length) : texts.planNothing}`)
-    return `${texts.planFurniture(f.name, format(f.breite), format(f.tiefe), format(f.hoehe), sides.join(' · '))}.`
+    return `${texts.planFurniture(short(f.name), format(f.breite), format(f.tiefe), format(f.hoehe), sides.join(' · '))}.`
   }
 
   #zoomBy(factor: number, at?: Vec2) {
     if (!this.#view) return
     const [width, height] = this.#size()
     this.#view = zoom(this.#view, factor, at ?? [width / 2, height / 2])
-    this.#draw()
+    this.#drawSoon()
   }
 
   #fit() {
@@ -208,7 +219,7 @@ export class PlanView {
       moved += Math.abs(dx) + Math.abs(dy)
       if (moved <= CLICK) return
       this.#view = { ...this.#view, x: this.#view.x + dx, y: this.#view.y + dy }
-      this.#draw()
+      this.#drawSoon()
     })
     page.addEventListener('pointerup', (event) => {
       if (last && moved <= CLICK && this.#view && this.#model) {
