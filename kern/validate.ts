@@ -73,7 +73,7 @@ export function parseModel(text: string): Result<House> {
     terrassen.length +
     [...flightsInside, ...treppen].reduce((sum, flight) => sum + flight.steigungen, 0)
   if (parts > MAX_PARTS) return { ok: false, errors: [texts.modelTooDetailed(MAX_PARTS)] }
-  return { ok: true, value: { ...house, bodenaufbauten: [], materialien: [], geschosse: house.geschosse.map((g) => ({ ...g, raeume: [], moebel: [] })) } }
+  return { ok: true, value: { ...house, bodenaufbauten: [], materialien: [], geschosse: house.geschosse.map((g) => ({ ...g, raeume: [], moebel: [], lampen: [] })) } }
 }
 
 /** What is wrong with an outline. Crossing sides would make areas come out too small. */
@@ -128,7 +128,7 @@ function checkHouse(house: House): string[] {
   const errors: string[] = []
   const storeys = house.geschosse
   const ids = [
-    ...storeys.flatMap((g) => [g, ...g.waende, ...g.oeffnungen, ...g.raeume, ...g.treppen, ...g.moebel]),
+    ...storeys.flatMap((g) => [g, ...g.waende, ...g.oeffnungen, ...g.raeume, ...g.treppen, ...g.moebel, ...g.lampen]),
     ...house.bodenaufbauten,
     ...house.materialien,
     ...house.aussen.terrassen,

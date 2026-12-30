@@ -1,4 +1,5 @@
 import { houseToWorld, isPassage, openableWalls, platforms, worldToHouse } from './house.ts'
+import { placeLamp } from './lamps.ts'
 import type { Location } from './notes.ts'
 import { storeyAt } from './place.ts'
 import { goalOf, spotOf } from './pins.ts'
@@ -58,6 +59,8 @@ function find(house: House, id: string): Target | 'house' | null {
     const item = storey.moebel.find((m) => m.id === id)
     // From the front, which is opposite its back.
     if (item) return { ...at, point: item.ort, solid: true, normal: item.drehung - 90 }
+    const lamp = storey.lampen.find((l) => l.id === id)
+    if (lamp) return { ...at, point: placeLamp(house, storey, lamp).at, solid: true, ...(lamp.art === 'wand' && { normal: lamp.drehung - 90 }) }
     const stair = storey.treppen.find((t) => t.id === id)
     if (stair) return { ...at, point: along(stair.von, stair.bis, 0.5), solid: true }
   }

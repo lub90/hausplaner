@@ -171,6 +171,26 @@ const furniture = z.strictObject({
   material: id.optional(),
 })
 
+export const LAMPS = ['decke', 'pendel', 'spot', 'wand', 'stehlampe', 'tischlampe'] as const
+
+const lampSize = z.number().min(0.01).max(20)
+
+const lamp = z.strictObject({
+  id,
+  name: z.string(),
+  art: z.enum(LAMPS),
+  /** Middle seen from above; of a wall lamp the point on the wall. */
+  ort: point2,
+  lumen: z.number().positive().max(100_000),
+  kelvin: z.number().min(1000).max(10_000).default(3000),
+  /** Counterclockwise; at 0 the back faces +y. */
+  drehung: z.number().min(-360).max(360).default(0),
+  /** Lowest point; left out, it hangs at the ceiling or has the usual height of its kind. */
+  unterkante: level.min(0).optional(),
+  breite: lampSize.optional(),
+  hoehe: lampSize.optional(),
+})
+
 export const PATTERNS = ['glatt', 'dielen', 'fliesen', 'ziegel'] as const
 
 const material = z.strictObject({
@@ -200,6 +220,7 @@ const storey = z.strictObject({
   raeume: z.array(room).max(200).default([]),
   treppen: z.array(storeyStair).default([]),
   moebel: z.array(furniture).max(500).default([]),
+  lampen: z.array(lamp).max(200).default([]),
 })
 
 const overhang = z.number().min(0).max(10)
@@ -384,4 +405,5 @@ export type Outbuilding = House['aussen']['nebengebaeude'][number]
 /** Anything with walls on one floor. */
 export type Level = Storey | Outbuilding
 export type Furniture = Storey['moebel'][number]
+export type Lamp = Storey['lampen'][number]
 export type Material = House['materialien'][number]

@@ -13,6 +13,10 @@ function world(change: (house: any) => void = () => {}): World {
   raw.lage = { bezugspunkt: [3, -2], drehung: 30, ok_eg_nn: 100 }
   raw.geschosse[0].raeume = [{ id: 'kueche', name: 'Küche', umriss: [[0.3, 0.3], [5, 0.3], [5, 4], [0.3, 4]] }]
   raw.geschosse[0].moebel = [{ id: 'sofa', name: 'Sofa', art: 'sofa', ort: [2, 2], breite: 2, tiefe: 1, hoehe: 0.8, drehung: 90 }]
+  raw.geschosse[0].lampen = [
+    { id: 'lampe', name: 'Deckenlampe', art: 'decke', ort: [7, 4], lumen: 1000 },
+    { id: 'wandlampe', name: 'Wandlampe', art: 'wand', ort: [9.7, 4], lumen: 400, drehung: -90 },
+  ]
   raw.dach.gauben = [{ id: 'gaube', seite: 'klein', abstand: 3, breite: 2, zurueck: 0.5, hoehe: 2.3 }]
   raw.dach.aufbauten = [{ id: 'solar', art: 'solar', seite: 'gross', abstand: 2, breite: 3, zurueck: 1, laenge: 2 }]
   raw.aussen = {
@@ -28,7 +32,7 @@ function world(change: (house: any) => void = () => {}): World {
 /** A place in the house as one in the world. */
 const at = (w: World, [x, y, z]: Vec3): Vec3 => [...houseToWorld(w.house!.lage, [x, y]), w.house!.lage.ok_eg_nn + z]
 const near = (p: Vec3) => p.map((v) => expect.closeTo(v, 2))
-const PARTS = ['eg-s', 'fenster', 'tuer', 'treppe', 'sofa', 'kueche', 'eg', 'dg', 'dach', 'gaube', 'solar', 'terrasse', 'stufen', 'carport', 'pfosten']
+const PARTS = ['eg-s', 'fenster', 'tuer', 'treppe', 'sofa', 'lampe', 'wandlampe', 'kueche', 'eg', 'dg', 'dach', 'gaube', 'solar', 'terrasse', 'stufen', 'carport', 'pfosten']
 
 describe('a spot on an element', () => {
   it.each(PARTS.filter((p) => p !== 'eg-s'))('comes back where it was pinned: %s', (part) => {
@@ -46,6 +50,8 @@ describe('a spot on an element', () => {
       ['fenster', [7.65, 0.15, 1], [0.5, 0, 1]],
       // Turned by 90°: its width runs along y, its back faces -x.
       ['sofa', [1.5, 2.4, 0.8], [0.4, 0.5, 0.8]],
+      // Its back faces +x, at the wall.
+      ['wandlampe', [9.6, 4.05, 1.8], [-0.05, -0.1, 1.8]],
       ['kueche', [1, 1, 0], [0.7, 0.7, 0]],
       ['treppe', [3, 6.5, 0.8], [1, 0.5, 0.8]],
       ['stufen', [4.5, -1, 0], [0.5, 0, 0.3]],
@@ -67,6 +73,7 @@ describe('a spot on an element', () => {
   const moved: [string, string, Vec3, (h: any) => void, Vec3][] = [
     ['a wall that is moved', 'eg-s', [2.15, 0.3, 1.4], (h) => h.geschosse[0].waende[0].von[1] = h.geschosse[0].waende[0].bis[1] = 1.15, [2.15, 1.3, 1.4]],
     ['a window that is moved and raised', 'fenster', [7.65, 0.15, 1], (h) => Object.assign(h.geschosse[0].oeffnungen[1], { abstand: 6, bruestung: 0.3 }), [6.65, 0.15, 1.3]],
+    ['a lamp that is moved and turned', 'wandlampe', [9.6, 4, 1.8], (h) => Object.assign(h.geschosse[0].lampen[1], { ort: [7, 7.7], drehung: 0 }), [7, 7.6, 1.8]],
     ['furniture that is turned', 'sofa', [1.5, 2, 0.8], (h) => h.geschosse[0].moebel[0].drehung = 0, [2, 2.5, 0.8]],
     ['a terrace that is moved and raised', 'terrasse', [1, -2, 1], (h) => Object.assign(h.aussen.terrassen[0], { umriss: [[1, -3], [5, -3], [5, 0], [1, 0]], hoehe_ok: 0 }), [2, -2, 1.1]],
     ['a carport that is moved and lowered', 'carport', [12, 1, 1], (h) => Object.assign(h.aussen.nebengebaeude[0], { umriss: [[12, 0], [16, 0], [16, 5], [12, 5]], hoehe_ok: -0.3 }), [13, 1, 0.9]],
@@ -128,12 +135,19 @@ describe('points without an exact spot', () => {
     [{ bauteil: 'eg-n' }, [5, 7.7, 1.5]],
     [{ bauteil: 'kueche' }, [2.65, 2.15, 1.5]],
     [{ bauteil: 'sofa' }, [2, 2, 0.9]],
+    // Below a lamp at the ceiling of 2.7 m, above others.
+    [{ bauteil: 'lampe' }, [7, 4, 2.5]],
+    [{ bauteil: 'wandlampe' }, [9.64, 4, 2.05]],
     // 1.5 m above its floor, which lies at -0.2 m.
     [{ bauteil: 'carport' }, [13, 2.5, 1.3]],
     // On the roof of the dormer: 3 + 2.3 m, a roof of 0.3 m, and 0.2 m above it.
     [{ bauteil: 'gaube' }, [4, 0.5, 5.8]],
     [{ geschoss: 'eg', punkt: [6, 3] }, [6, 3, 1.5]],
   ]
+  it('hang no lower than the floor below a low lamp', () => {
+    const w = world((h) => Object.assign(h.geschosse[0].lampen[0], { art: 'pendel', unterkante: 0.05 }))
+    expect(spotOf(w, { bauteil: 'lampe' })).toEqual(near(at(w, [7, 4, 0])))
+  })
   it.each(usual)('hang where they can be seen: %j', (ort, place) => {
     const w = world()
     expect(spotOf(w, ort)).toEqual(near(at(w, place)))
@@ -173,7 +187,7 @@ describe('what an element is', () => {
     const kinds = Object.fromEntries(PARTS.map((id) => [id, partOf(house!, id)]))
     expect(kinds).toEqual({
       'eg-s': { kind: 'wall', name: null }, fenster: { kind: 'window', name: null }, tuer: { kind: 'door', name: null }, treppe: { kind: 'stair', name: null },
-      sofa: { kind: 'furniture', name: 'Sofa' }, kueche: { kind: 'room', name: 'Küche' }, eg: { kind: 'storey', name: 'Erdgeschoss' }, dg: { kind: 'storey', name: 'Dachgeschoss' },
+      sofa: { kind: 'furniture', name: 'Sofa' }, lampe: { kind: 'lamp', name: 'Deckenlampe' }, wandlampe: { kind: 'lamp', name: 'Wandlampe' }, kueche: { kind: 'room', name: 'Küche' }, eg: { kind: 'storey', name: 'Erdgeschoss' }, dg: { kind: 'storey', name: 'Dachgeschoss' },
       dach: { kind: 'roof', name: null }, gaube: { kind: 'dormer', name: null }, solar: { kind: 'rooftop', name: null }, terrasse: { kind: 'terrace', name: 'Terrasse' },
       stufen: { kind: 'stair', name: null }, carport: { kind: 'outbuilding', name: 'Carport' }, pfosten: { kind: 'post', name: null },
     })

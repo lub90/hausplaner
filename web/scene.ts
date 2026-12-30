@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { furnitureBoxes } from '../kern/furniture.ts'
+import { lampsOf } from '../kern/lamps.ts'
 import { floorHeightLines } from '../kern/heights.ts'
 import { houseToWorld, landings, platforms, railings, slabs, stairRuns, wallFace, wallShapes, type Slab, type WallShape } from '../kern/house.ts'
 import { facePieces, floorPieces, footprint, lidPieces, type Piece } from '../kern/pieces.ts'
@@ -42,6 +43,8 @@ const materials = {
   stair: plain(0xa57c52),
   neighbour: plain(0xcfcac2),
   furniture: plain(0xa08a6c),
+  lamp: plain(0x4a4f55),
+  shade: plain(0xf6f1e4),
   solar: plain(0x18202e, { roughness: 0.25, metalness: 0.3 }),
   pane: plain(0x2b343b, { roughness: 0.15, metalness: 0.2 }),
   // Marks and things of unknown size: no light falls on them, and they cast no shadow.
@@ -762,6 +765,27 @@ function furniture(house: House, finish: FinishOf) {
   return group
 }
 
+/** Lamps of the project and those assumed for rooms without one. */
+function lamps(house: House) {
+  const group = new THREE.Group()
+  for (const { lamp, storey, at, parts, room } of lampsOf(house)) {
+    for (const shines of [true, false]) {
+      const shapes = parts.filter((p) => p.shines === shines).map(({ width, depth, bottom, top, round }) => {
+        const shape = round ? new THREE.CylinderGeometry(0.5, 0.5, 1, 12) : new THREE.BoxGeometry(1, 1, 1)
+        return shape.scale(width, top - bottom, depth).translate(0, (bottom + top) / 2, 0)
+      })
+      if (!shapes.length) continue
+      // An assumed one has the id of its room.
+      const piece = ofPart(lamp.id, mesh(mergeGeometries(shapes)!, shines ? materials.shade : materials.lamp))
+      piece.position.copy(toView([...at, storey.hoehe_ok]))
+      piece.rotation.y = (lamp.drehung * Math.PI) / 180
+      piece.userData.lamp = { id: lamp.id, shines, assumed: room !== undefined }
+      group.add(piece)
+    }
+  }
+  return group
+}
+
 /** A house in the plot; neighbours have a style of their own and are only seen from outside. */
 function houseGroup(world: World, house: House, looks: Looks, style = ownStyle) {
   const group = new THREE.Group()
@@ -796,7 +820,7 @@ function houseGroup(world: World, house: House, looks: Looks, style = ownStyle) 
     group.add(ofPart(id, block(umriss, bottom, hoehe_ok, materials.terrace)), ofPart(id, curb(world, house, umriss, hoehe_ok)))
   }
   group.add(walls(house, finish, style), stairs(house), roof(house, finish, style), outbuildings(house))
-  if (own) group.add(guards(house), furniture(house, finish))
+  if (own) group.add(guards(house), furniture(house, finish), lamps(house))
   return group
 }
 

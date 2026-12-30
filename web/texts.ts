@@ -25,7 +25,7 @@ export const texts = {
   pinAir: 'Frei in der Luft',
   pinOutside: 'Außerhalb des Hauses',
   partKinds: {
-    wall: 'Wand', window: 'Fenster', door: 'Tür', passage: 'Durchgang', stair: 'Treppe', furniture: 'Möbel', room: 'Raum', storey: 'Geschoss', roof: 'Dach',
+    wall: 'Wand', window: 'Fenster', door: 'Tür', passage: 'Durchgang', stair: 'Treppe', furniture: 'Möbel', lamp: 'Lampe', room: 'Raum', storey: 'Geschoss', roof: 'Dach',
     dormer: 'Gaube', rooftop: 'Dachaufbau', terrace: 'Terrasse', outbuilding: 'Nebengebäude', post: 'Stütze',
   } satisfies Record<PartKind, string>,
   newNote: 'Neuer Zettel',

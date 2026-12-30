@@ -1,9 +1,8 @@
-import polylabel from 'polylabel'
-import { areaInside, difference, intersection } from './area.ts'
+import { areaInside, difference, intersection, widestPlace } from './area.ts'
 import { heightLines } from './heights.ts'
 import { flights, openableWalls, stairsFromBelow, storeyAbove, wallOutlines, wallShapes } from './house.ts'
 import { livingAreas } from './living.ts'
-import { along, bounds, contains, corners, distance, edges, isRectangle, middle, signedArea, strip, type Vec2 } from './plane.ts'
+import { along, bounds, corners, distance, edges, isRectangle, signedArea, strip, type Vec2 } from './plane.ts'
 import { mainZone, roofZone } from './roof.ts'
 import type { House, Opening, Storey } from './schema.ts'
 
@@ -120,23 +119,13 @@ function stairsOf(house: House, storey: Storey): PlanStair[] {
   })
 }
 
-/** The place in the room farthest from walls and stairs. */
-function textPlace(room: Vec2[], taken: Vec2[][]): { at: Vec2; radius: number } {
-  const free = difference([room], taken)
-  const outer = free.filter((ring) => signedArea(ring) > 0).sort((a, b) => signedArea(b) - signedArea(a))[0]
-  if (!outer) return { at: middle(room), radius: 0 }
-  const holes = free.filter((ring) => signedArea(ring) < 0 && contains(outer, ring[0]!))
-  const [x, y, radius] = ((p) => [p[0]!, p[1]!, p.distance])(polylabel([outer, ...holes], 0.01))
-  return radius > 0 ? { at: [x, y], radius } : { at: middle(outer), radius: 0 }
-}
-
 function roomsOf(house: House, storey: Storey, taken: Vec2[][]): PlanRoom[] {
   // Terraces are not part of a storey, so their share does not matter.
   const areas = livingAreas(house, 0).storeys.find((s) => s.id === storey.id)!.rooms
   return storey.raeume.map(({ name, umriss }, i) => {
     const { minX, maxX, minY, maxY } = bounds(umriss)
     const { floor, living } = areas[i]!
-    return { name, floor, living, size: isRectangle(umriss) ? [maxX - minX, maxY - minY] : null, ...textPlace(umriss, taken) }
+    return { name, floor, living, size: isRectangle(umriss) ? [maxX - minX, maxY - minY] : null, ...widestPlace(umriss, taken) }
   })
 }
 

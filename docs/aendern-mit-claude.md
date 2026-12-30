@@ -68,7 +68,8 @@ Von außen ist es umgekehrt. `abstand` wächst in Richtung `von` → `bis`.
 | Fußboden ändern | `schichten` von oben nach unten, Decke oder Bodenplatte mit `rohbau: true`. `hoehe_ok` bleibt die fertige Höhe. Wird der Aufbau dicker, entweder die Rohdecke tiefer planen (`deckenstaerke` größer, der Raum darunter wird niedriger) oder nachfragen. Gilt für alle Räume mit diesem Aufbau |
 | Material ändern | Farbe oder Muster in `materialien` ändern, dann gilt es überall. Nur an einer Stelle: neues Material anlegen und dort eintragen. Welche Seite einer Wand gemeint ist: `material_links` und `material_rechts` von `von` nach `bis` gesehen |
 | Möbel stellen | Eintrag in `moebel` des Geschosses. `ort` ist die Mitte: an einer Wand also Wandoberfläche plus halbe `tiefe`. Echte Maße nehmen, sonst übliche annehmen und nennen. Vor Türen 0,6 m frei lassen |
-| Raum oder Innenwand verschieben | Auch die Möbel darin prüfen und mitnehmen |
+| Lampe setzen | Eintrag in `lampen` des Geschosses. `unterkante` bei Decken-, Pendel- und Einbauleuchten nur angeben, wenn die Höhe feststehen soll, etwa 1,5 m über dem Boden am Esstisch. Wandlampe: `ort` auf der Wandoberfläche, `drehung` nach der Seite, an der die Wand steht. Watt in Lumen umrechnen (alte 60-W-Glühlampe etwa 800 lm). Bekommt ein Raum seine erste Lampe, entfällt die angenommene: Reicht eine allein nicht, das sagen |
+| Raum oder Innenwand verschieben | Auch Möbel und Lampen darin prüfen und mitnehmen |
 | Neue Variante | Ordner der alten kopieren, `name` und `notiz.md` anpassen |
 
 Außenwände liegen mit ihrer Achse eine halbe Wandstärke innerhalb des Umrisses.

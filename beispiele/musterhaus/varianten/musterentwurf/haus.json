@@ -66,6 +66,20 @@
         { "id": "regal", "name": "Regal", "art": "regal", "ort": [11.4, 4.25], "breite": 1.2, "tiefe": 0.35, "hoehe": 2.0, "drehung": -90, "material": "holz-hell" },
         { "id": "schreibtisch", "name": "Schreibtisch", "art": "tisch", "ort": [11.2, 6.9], "breite": 1.4, "tiefe": 0.7, "hoehe": 0.75, "drehung": -90, "material": "holz-hell" },
         { "id": "buerostuhl", "name": "Bürostuhl", "art": "stuhl", "ort": [10.65, 6.9], "breite": 0.5, "tiefe": 0.5, "hoehe": 0.95, "drehung": 90, "material": "stoff" }
+      ],
+      "lampen": [
+        { "id": "pendel-esstisch", "name": "Pendelleuchte am Esstisch", "art": "pendel", "ort": [1.8, 3.3], "lumen": 1200, "kelvin": 3000, "unterkante": 1.5, "breite": 0.5 },
+        { "id": "spot-kueche-1", "name": "Strahler Küche", "art": "spot", "ort": [1.2, 1.1], "lumen": 500, "kelvin": 3000 },
+        { "id": "spot-kueche-2", "name": "Strahler Küche", "art": "spot", "ort": [2.7, 1.1], "lumen": 500, "kelvin": 3000 },
+        { "id": "licht-wohnen", "name": "Deckenlampe Wohnen", "art": "decke", "ort": [5.0, 2.6], "lumen": 2500, "kelvin": 3000 },
+        { "id": "licht-sofa", "name": "Deckenlampe am Sofa", "art": "decke", "ort": [8.2, 2.2], "lumen": 2500, "kelvin": 3000 },
+        { "id": "stehlampe-sofa", "name": "Stehlampe am Sofa", "art": "stehlampe", "ort": [9.8, 4.5], "lumen": 800, "kelvin": 3000 },
+        { "id": "licht-bad", "name": "Deckenlampe Bad", "art": "decke", "ort": [1.9, 6.8], "lumen": 1500, "kelvin": 4000 },
+        { "id": "wandlampe-bad", "name": "Wandlampe Bad", "art": "wand", "ort": [1.2, 5.0875], "lumen": 400, "kelvin": 4000, "drehung": 180 },
+        { "id": "licht-diele", "name": "Deckenlampe Diele", "art": "decke", "ort": [4.0, 6.8], "lumen": 1500, "kelvin": 3000 },
+        { "id": "licht-garderobe", "name": "Deckenlampe Garderobe", "art": "decke", "ort": [8.3, 6.8], "lumen": 1000, "kelvin": 3000 },
+        { "id": "licht-buero", "name": "Deckenlampe Büro", "art": "decke", "ort": [10.3, 6.8], "lumen": 1800, "kelvin": 4000 },
+        { "id": "schreibtischlampe", "name": "Schreibtischlampe", "art": "tischlampe", "ort": [11.3, 6.4], "lumen": 500, "kelvin": 4000 }
       ]
     },
     {
@@ -98,6 +112,12 @@
       "moebel": [
         { "id": "bett", "name": "Bett", "art": "bett", "ort": [3.2, 1.48], "breite": 1.8, "tiefe": 2.1, "hoehe": 0.9, "drehung": 180, "material": "stoff" },
         { "id": "tisch-ost", "name": "Tisch", "art": "tisch", "ort": [9.0, 0.8], "breite": 1.4, "tiefe": 0.7, "hoehe": 0.75, "drehung": 180, "material": "holz-hell" }
+      ],
+      "lampen": [
+        { "id": "licht-west", "name": "Deckenlampe Zimmer West", "art": "decke", "ort": [3.2, 3.6], "lumen": 2500, "kelvin": 3000 },
+        { "id": "licht-ost", "name": "Pendelleuchte Zimmer Ost", "art": "pendel", "ort": [8.8, 3.6], "lumen": 2500, "kelvin": 3000 },
+        { "id": "licht-flur-west", "name": "Wandlampe Flur", "art": "wand", "ort": [3.4, 4.8575], "lumen": 600, "kelvin": 3000, "drehung": 180 },
+        { "id": "licht-flur-ost", "name": "Deckenlampe Flur", "art": "decke", "ort": [9.5, 5.6], "lumen": 1500, "kelvin": 3000 }
       ]
     }
   ],

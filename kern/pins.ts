@@ -1,4 +1,5 @@
 import { houseToWorld, stairHeight, stairRuns, wallHeight, wallShapes, worldToHouse, type WallShape } from './house.ts'
+import { hangs, placeLamp } from './lamps.ts'
 import type { Location, Point } from './notes.ts'
 import { along, contains, distance, inside, middle, type Vec2, type Vec3 } from './plane.ts'
 import { dormers, mainUnderside, ridgeHeight, roofParts } from './roof.ts'
@@ -8,7 +9,7 @@ import type { World } from './walk.ts'
 // Notes hang at a spot that is measured from an element, so that they move and turn with it (docs/projektformat.md).
 
 export type PartKind =
-  | 'wall' | 'window' | 'door' | 'passage' | 'stair' | 'furniture' | 'room' | 'storey' | 'roof' | 'dormer' | 'rooftop' | 'terrace' | 'outbuilding' | 'post'
+  | 'wall' | 'window' | 'door' | 'passage' | 'stair' | 'furniture' | 'lamp' | 'room' | 'storey' | 'roof' | 'dormer' | 'rooftop' | 'terrace' | 'outbuilding' | 'post'
 
 interface Part {
   kind: PartKind
@@ -88,6 +89,11 @@ function collect(house: House): Map<string, Part> {
     for (const { id, von, bis } of storey.treppen) parts.set(id, { kind: 'stair', name: null, origin: [...von, storey.hoehe_ok], turn: direction(von, bis), usual: onStair(id) })
     for (const { id, name, ort, drehung, unterkante, hoehe } of storey.moebel) {
       parts.set(id, { kind: 'furniture', name, origin: [...ort, storey.hoehe_ok], turn: drehung, usual: () => [...ort, storey.hoehe_ok + unterkante + hoehe + 0.1] })
+    }
+    for (const lamp of storey.lampen) {
+      const { at, bottom, top } = placeLamp(house, storey, lamp)
+      const height = hangs(lamp) ? Math.max(0, bottom - 0.1) : top + 0.1
+      parts.set(lamp.id, { kind: 'lamp', name: lamp.name, origin: [...lamp.ort, storey.hoehe_ok], turn: lamp.drehung, usual: () => [...at, storey.hoehe_ok + height] })
     }
   }
   for (const { id, von, bis, hoehe_von } of aussen.treppen) parts.set(id, { kind: 'stair', name: null, origin: [...von, hoehe_von], turn: direction(von, bis), usual: onStair(id) })

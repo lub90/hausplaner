@@ -277,3 +277,15 @@ it('the check command prints the areas with the share of the project, and why th
     expect(run()).toMatch(/terrassen_anteil/)
   }
 })
+
+it('the check command names rooms without a lamp, also without a plot', () => {
+  const house: any = testHouse()
+  house.geschosse[0].raeume = [{ id: 'bad', name: 'Bad', umriss: [[1, 1], [3, 1], [3, 3], [1, 3]] }]
+  write('varianten/a/haus.json', house)
+  write('g.json', {})
+  const run = () => spawnSync(process.execPath, [join(import.meta.dirname, 'check.ts'), '--projekt', root], { encoding: 'utf8' }).stdout
+  expect(run()).toMatch(/^Hinweis +Ohne Lampe im Projekt: Bad\. Angenommen .*150 Lumen je m²/m)
+  house.geschosse[0].lampen = [{ id: 'l', name: 'L', art: 'decke', ort: [2, 2], lumen: 800 }]
+  write('varianten/a/haus.json', house)
+  expect(run()).not.toContain('Ohne Lampe')
+})
