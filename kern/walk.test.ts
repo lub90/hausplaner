@@ -173,6 +173,7 @@ describe('neighbours', () => {
     })
     const [n] = w.neighbours
     expect(n!.base).toBeCloseTo(104)
+    expect(n!.ground).toBeCloseTo(104.5)
     expect(n!.top).toBeCloseTo(104.5 + 6)
     expect(n!.certainty).toBe('estimated')
   })

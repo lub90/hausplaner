@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { MeshBVH, SAH } from 'three-mesh-bvh'
 import { contains, type Vec2, type Vec3 } from '../kern/plane.ts'
 import type { Sky } from '../kern/sky.ts'
-import { GLASS, type Charts } from './charts.ts'
+import { GLASS, OPEN, type Charts } from './charts.ts'
 
 // Daylight on every measuring point, in klx. Light starts only in the sky and the sun; surfaces pass it on.
 
@@ -22,6 +22,12 @@ export interface Outside {
   ground: number
   /** Places without ground, in model coordinates (y north, z up). */
   pits: { outline: Vec2[]; below: number }[]
+}
+
+/** Light on an upright surface in the open, without direct sun: half the sky and half the lit ground. */
+export const openLight = ({ sky, skyColour, sunColour, ground }: Outside): Vec3 => {
+  const sun = sky.sun ? sky.sun.illuminance * Math.max(0, sky.sun.direction[2]) : 0
+  return skyColour.map((c, i) => (sky.horizontal * c + ground * (sky.horizontal * c + sun * sunColour[i]!)) / 2) as Vec3
 }
 
 export interface LightMap {
@@ -49,6 +55,7 @@ export class Bake {
   readonly #side = new THREE.Vector3()
   readonly #up = new THREE.Vector3()
   readonly #beyond: Vec3
+  readonly #open: Vec3
   /** Of the last ray: the light it brings, and whether it hit a back. */
   readonly #found: Vec3 = [0, 0, 0]
   #back = false
@@ -60,6 +67,7 @@ export class Bake {
     geometry.setAttribute('position', new THREE.BufferAttribute(charts.triangles, 3))
     this.#bvh = charts.owner.length ? new MeshBVH(geometry, { indirect: true, strategy: SAH }) : null
     const { sky, skyColour, sunColour, ground } = outside
+    this.#open = openLight(outside)
     const sun = sky.sun ? sky.sun.illuminance * Math.max(0, sky.sun.direction[2]) : 0
     this.#beyond = skyColour.map((c, i) => (ground / Math.PI) * (sky.horizontal * c + sun * sunColour[i]!)) as Vec3
   }
@@ -97,13 +105,19 @@ export class Bake {
       for (let i = 0; i < 3; i++) found[i] = hit.through * (y > 0 ? light * skyColour[i]! : this.#beyond[i]!)
       return
     }
+    const owner = this.#charts.owner[hit.face]!
+    if (owner <= OPEN) {
+      const albedo = this.#charts.open[OPEN - owner]!
+      for (let i = 0; i < 3; i++) found[i] = (hit.through * albedo[i]! * this.#open[i]!) / Math.PI
+      return
+    }
     if (hit.back) {
       // Under the ground is not inside a solid: a cellar has walls of its own.
-      this.#back = !this.#isGround(this.#charts.owner[hit.face]!)
+      this.#back = !this.#isGround(owner)
       found.fill(0)
       return
     }
-    const chart = this.#charts.charts[this.#charts.owner[hit.face]!]!
+    const chart = this.#charts.charts[owner]!
     const { origin, u, v, columns, rows, width, height, albedo } = chart
     const [dx, dy, dz] = [hit.point.x - origin[0], hit.point.y - origin[1], hit.point.z - origin[2]]
     const place = (a: Vec3, size: number, count: number) => Math.min(count - 1, Math.max(0, Math.round(((dx * a[0] + dy * a[1] + dz * a[2]) / size) * (count - 1))))

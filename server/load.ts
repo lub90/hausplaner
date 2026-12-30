@@ -1,16 +1,20 @@
 import { isUtf8 } from 'node:buffer'
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
 import { access, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { createHash } from 'node:crypto'
 import { byId, MAX_NOTE, noteHints, parsePoint, parseTalk, type Point, type Talk } from '../kern/notes.ts'
 import { parseRules, parseRuleSet, reference, references, ruleHints, type LoadedRule, type Rule, type RuleSet } from '../kern/rules.ts'
-import type { House, Place, Plot, Project } from '../kern/schema.ts'
-import { parseHouse, parsePlot, parseProject, type Result } from '../kern/validate.ts'
+import type { House, Place, Plot, Project, Surroundings } from '../kern/schema.ts'
+import { misfits } from '../kern/surroundings.ts'
+import { parseHouse, parsePlot, parseProject, parseSurroundings, type Result } from '../kern/validate.ts'
+import { readImage, type ImageFile } from './images.ts'
 import { texts } from './texts.ts'
 
 export const MAX_BYTES = 5 * 1024 * 1024
+/** All images are in the memory of the browser at once, with four bytes for each pixel; one shown in two ways even twice. */
+const MAX_PIXELS_TOGETHER = 200_000_000
 const MAX_FILES = 1000
 export const POINTS_FOLDER = 'punkte'
 const TALKS_FOLDER = 'gespraeche'
@@ -51,6 +55,10 @@ export interface AppState {
   version: number
   name: string | null
   plot: Plot | null
+  /** Without the paths of the images. */
+  surroundings: Surroundings | null
+  /** Address of every image that can be shown, by its id. */
+  images: Record<string, string>
   /** `current` is false while an earlier valid house stands in for a file that is invalid now. */
   variants: { id: string; house: House | null; current: boolean }[]
   activeVariant: string | null
@@ -123,10 +131,28 @@ function hasPushLock(root: string): Promise<boolean> {
   })
 }
 
+function readableError(error: unknown): string {
+  const code = errorCode(error)
+  if (code === 'ENOENT') return texts.missingFile
+  return code ? texts.unreadable(code) : (error as Error).message
+}
+
+const imagesOf = (surroundings: Surroundings) => [...surroundings.texturen, ...(surroundings.himmel?.bilder ?? [])]
+
+const withoutPaths = (surroundings: Surroundings): Surroundings => ({
+  ...surroundings,
+  texturen: surroundings.texturen.map((t) => ({ ...t, bild: '' })),
+  himmel: surroundings.himmel && {
+    ...surroundings.himmel,
+    bilder: surroundings.himmel.bilder.map((b) => ({ ...b, bild: '' })),
+  },
+})
+
 export class ProjectStore {
   readonly root: string
   #project: Project | null = null
   #plot: Plot | null = null
+  #surroundings: Surroundings | null = null
   #houses = new Map<string, House | null>()
   /** The plot file with everything in it: rules name drawings there. */
   #rawPlot: unknown = null
@@ -138,6 +164,8 @@ export class ProjectStore {
     version: 0,
     name: null,
     plot: null,
+    surroundings: null,
+    images: {},
     variants: [],
     activeVariant: null,
     points: [],
@@ -169,6 +197,17 @@ export class ProjectStore {
     try {
       const folder = await resolveInside(this.root, `${this.#project.varianten}/${variant}`)
       return relative(await realpath(this.root), folder).split(sep).join('/')
+    } catch {
+      return null
+    }
+  }
+
+  /** An image the valid description names; checked again, because the file may have changed since. */
+  async image(id: string): Promise<ImageFile | null> {
+    const image = this.#surroundings && imagesOf(this.#surroundings).find((i) => i.id === id)
+    if (!image) return null
+    try {
+      return await readImage(await resolveInside(this.root, image.bild), 'all')
     } catch {
       return null
     }
@@ -221,6 +260,8 @@ export class ProjectStore {
         },
         this.#plot,
       )
+      this.#surroundings =
+        project.umgebung === null ? null : await read(project.umgebung, parseSurroundings, this.#surroundings)
       const { names, problem } = await this.#variantNames(project.varianten)
       readable = !problem
       if (problem) problems.push(problem)
@@ -250,6 +291,26 @@ export class ProjectStore {
     const talks = [...this.#talks].map(([file, { value, ...kept }]) => ({ ...value, ...kept, file })).sort((a, b) => b.datum.localeCompare(a.datum))
     const { rules, ruleSet, knownRuleSets } = await this.#allRules(project, problems)
 
+    const images: [string, string][] = []
+    const surroundings = this.#surroundings
+    if (surroundings) {
+      const messages = this.#plot ? misfits(surroundings, this.#plot) : []
+      let pixels = 0
+      for (const { id, bild } of imagesOf(surroundings)) {
+        try {
+          const { size, changed, ...found } = await readImage(await resolveInside(this.root, bild), 'head')
+          if (pixels + found.pixels > MAX_PIXELS_TOGETHER) throw new Error(texts.tooManyPixelsTogether)
+          pixels += found.pixels
+          // Changes with the file, so the view loads exactly the changed images again.
+          const version = createHash('sha256').update(JSON.stringify([bild, size, changed])).digest('hex').slice(0, 16)
+          images.push([id, `/api/bild?${new URLSearchParams({ id, v: version })}`])
+        } catch (error) {
+          messages.push(texts.image(id, readableError(error)))
+        }
+      }
+      if (messages.length) problems.push({ file: this.#project?.umgebung ?? 'umgebung', messages, kept: false })
+    }
+
     const warnings = project?.vertraulich !== false && !(await hasPushLock(this.root)) ? [texts.noPushLock] : []
     const variants = [...this.#houses].map(([id, house]) => ({ id, house, current: house !== null && !outdated.has(id) && readable })).sort((a, b) => a.id.localeCompare(b.id))
     const wanted = project?.aktive_variante
@@ -257,6 +318,8 @@ export class ProjectStore {
       version: this.#state.version + 1,
       name: project?.name ?? null,
       plot: this.#plot,
+      surroundings: surroundings && withoutPaths(surroundings),
+      images: Object.fromEntries(images),
       variants,
       activeVariant: variants.some((v) => v.id === wanted) ? wanted! : (variants[0]?.id ?? null),
       points: points.sort(byId),

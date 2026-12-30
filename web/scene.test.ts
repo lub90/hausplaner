@@ -5,7 +5,10 @@ import { createWorld } from '../kern/walk.ts'
 import { Bake } from './bake.ts'
 import { chartsOf } from './charts.ts'
 import { outsideOf } from './rounds.ts'
+import { Looks, TextureStore } from './looks.ts'
 import { buildScene, soilOf } from './scene.ts'
+
+const looks = () => new Looks(null, {}, new TextureStore())
 
 /** Light from the sky alone inside the rooms of the test house, 10 × 8 m, ground floor at 100 m, attic at 103 m. */
 function inside(change: (h: any) => void) {
@@ -16,9 +19,9 @@ function inside(change: (h: any) => void) {
   const [p, h] = [parsePlot(JSON.stringify(plot)), parseHouse(JSON.stringify(house))]
   if (!p.ok || !h.ok) throw new Error('test data')
   const world = createWorld(p.value, h.value)
-  const { group } = buildScene(world)
+  const { group } = buildScene(world, null, looks())
   group.updateMatrixWorld(true)
-  const charts = chartsOf(group, 0.5, soilOf(world))
+  const charts = chartsOf(group, 0.5, soilOf(world, null))
   const bake = new Bake(charts, outsideOf({ kind: 'bewoelkt', position: null, ground: 0.2, pits: world.pits }))
   const solid = bake.solid(0, charts.texels)
   const light = bake.gather(new Float32Array(charts.texels * 3), solid, 0, charts.texels, 32, 0)
@@ -56,7 +59,7 @@ it('keeps neighbours of unknown height and marks out of the light, but not known
     plot.nachbargebaeude[0].hoehe_m = height
     const p = parsePlot(JSON.stringify(plot))
     if (!p.ok) throw new Error('test data')
-    const { group } = buildScene(createWorld(p.value, null))
+    const { group } = buildScene(createWorld(p.value, null), null, looks())
     group.updateMatrixWorld(true)
     return chartsOf(group, 0.5).charts.length
   }

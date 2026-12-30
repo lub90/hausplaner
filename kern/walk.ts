@@ -29,6 +29,8 @@ export interface Neighbour {
   /** Place on the outline closest to the middle of the plot. */
   front: Vec2
   base: number
+  /** Highest ground at the corners; heights of the building count from here. */
+  ground: number
   top: number
   certainty: 'known' | 'estimated' | 'unknown'
 }
@@ -73,12 +75,14 @@ export function createWorld(plot: Plot, house: House | null): World {
 
   const neighbours = plot.nachbargebaeude.map((b): Neighbour => {
     const ground = b.grundriss.map(terrain)
+    const highest = Math.max(...ground)
     return {
       name: b.name,
       outline: b.grundriss,
       front: closestOnOutline(b.grundriss, middle(plot.grundstueck.grenze)),
       base: Math.min(...ground),
-      top: Math.max(...ground) + (b.hoehe_m ?? UNKNOWN_HEIGHT),
+      ground: highest,
+      top: highest + (b.hoehe_m ?? UNKNOWN_HEIGHT),
       certainty: b.hoehe_m === null ? 'unknown' : b.hoehe_geschaetzt ? 'estimated' : 'known',
     }
   })

@@ -32,6 +32,10 @@ export interface Charts {
   triangles: Float32Array
   /** Chart of each triangle, or one of the values below. */
   owner: Int32Array
+  /** Share of light reflected by the things in the open, for the owners OPEN, OPEN - 1 and so on. */
+  open: Vec3[]
+  /** Corner of their common place in the light map, 2 × 2 points without the rim. */
+  openAt: { x: number; y: number }
   /** Whether the last chart is the ground. */
   soil: boolean
   points: Float32Array
@@ -43,6 +47,8 @@ export interface Charts {
   height: number
 }
 export const GLASS = -1
+/** This and below: things in the open without points of their own, see `open`. */
+export const OPEN = -2
 
 /** Ground as heights on a grid, in model coordinates (y north). */
 export interface Soil {
@@ -70,6 +76,11 @@ const array = (v: THREE.Vector3): Vec3 => [v.x, v.y, v.z]
 /** Whether a mesh takes part: things of unknown size and marks do not. */
 const counts = (mesh: THREE.Mesh) => mesh.userData.unlit !== true
 
+const reflected = (material: THREE.MeshStandardMaterial): Vec3 => {
+  const { r, g, b } = (material.userData.reflects as THREE.Color | undefined) ?? material.color
+  return [r, g, b]
+}
+
 /** `size`: distance of the points; a mesh may ask for another one with `userData.texel`. */
 export function chartsOf(group: THREE.Object3D, size: number, soil?: Soil): Charts {
   const charts: Chart[] = []
@@ -80,8 +91,26 @@ export function chartsOf(group: THREE.Object3D, size: number, soil?: Soil): Char
   const texels: number[] = []
   const uvs: { mesh: THREE.Mesh; chart: Int32Array; spots: Float32Array }[] = []
 
+  const open: Vec3[] = []
+  const inTheOpen: THREE.Mesh[] = []
+
   group.traverse((part) => {
     if (!(part instanceof THREE.Mesh) || !counts(part)) return
+    if (part.userData.open === true) {
+      inTheOpen.push(part)
+      const blocks = part.userData.blocks as THREE.BufferGeometry | false
+      if (!blocks) return
+      const colour = reflected(part.material as THREE.MeshStandardMaterial)
+      const known = open.findIndex((c) => c.every((v, i) => v === colour[i]))
+      const kind = known < 0 ? open.push(colour) - 1 : known
+      const position = blocks.getAttribute('position')
+      const index = blocks.getIndex()
+      const count = index?.count ?? position.count
+      const corner = new THREE.Vector3()
+      for (let i = 0; i < count; i++) triangles.push(...corner.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(part.matrixWorld))
+      for (let i = 0; i < count / 3; i++) owner.push(OPEN - kind)
+      return
+    }
     const geometry: THREE.BufferGeometry = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry
     const materials: THREE.MeshStandardMaterial[] = [part.material].flat()
     const position = geometry.getAttribute('position')
@@ -121,10 +150,9 @@ export function chartsOf(group: THREE.Object3D, size: number, soil?: Soil): Char
       const [minA, minB] = [Math.min(...flat.map((p) => p.a)), Math.min(...flat.map((p) => p.b))]
       const [width, height] = [Math.max(...flat.map((p) => p.a)) - minA, Math.max(...flat.map((p) => p.b)) - minB]
       const texel = (part.userData.texel as number | undefined) ?? size
-      const { r, g, b } = material.color
       const index = charts.push({
         origin: array(first.clone().addScaledVector(u, minA).addScaledVector(v, minB)), u: array(u), v: array(v), normal: array(normal), width, height,
-        columns: 0, rows: 0, first: 0, x: 0, y: 0, albedo: [r, g, b],
+        columns: 0, rows: 0, first: 0, x: 0, y: 0, albedo: reflected(material),
       }) - 1
       texels.push(texel)
       members.push(flat.flatMap((p) => [p.a - minA, p.b - minB]))
@@ -168,7 +196,8 @@ export function chartsOf(group: THREE.Object3D, size: number, soil?: Soil): Char
     chart.first = total
     total += chart.columns * chart.rows
   }
-  const height = pack(charts)
+  const openAt = { columns: 2, rows: 2, x: 0, y: 0 }
+  const height = pack([...charts, openAt])
   const [points, normals, covered] = [new Float32Array(total * 3), new Float32Array(total * 3), new Uint8Array(total)]
   charts.forEach((chart, index) => {
     const soilChart = ground !== null && index === charts.length - 1
@@ -198,7 +227,11 @@ export function chartsOf(group: THREE.Object3D, size: number, soil?: Soil): Char
     })
     mesh.geometry.setAttribute('uv1', new THREE.BufferAttribute(uv, 2))
   }
-  return { charts, texels: total, triangles: new Float32Array(triangles), owner: new Int32Array(owner), soil: ground !== null, points, normals, covered, width: MAP_WIDTH, height }
+  for (const { geometry } of inTheOpen) {
+    const place = [(openAt.x + 1) / MAP_WIDTH, (openAt.y + 1) / height]
+    geometry.setAttribute('uv1', new THREE.BufferAttribute(new Float32Array(geometry.getAttribute('position').count * 2).map((_, i) => place[i % 2]!), 2))
+  }
+  return { charts, open, openAt: { x: openAt.x, y: openAt.y }, texels: total, triangles: new Float32Array(triangles), owner: new Int32Array(owner), soil: ground !== null, points, normals, covered, width: MAP_WIDTH, height }
 }
 
 /** Places of a ground mesh in the light map, by position; the ground is the last chart. */
@@ -294,7 +327,7 @@ function groundChart({ minX, minY, step, columns, rows, height, albedo }: Soil) 
 }
 
 /** Rows of charts, highest first, each with a rim of one point all around. Returns the height needed. */
-function pack(charts: Chart[]): number {
+function pack(charts: Pick<Chart, 'columns' | 'rows' | 'x' | 'y'>[]): number {
   let [x, y, line] = [0, 0, 0]
   for (const chart of [...charts].sort((a, b) => b.rows - a.rows)) {
     if (x + chart.columns + 2 > MAP_WIDTH) [x, y, line] = [0, y + line, 0]

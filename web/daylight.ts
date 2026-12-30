@@ -1,9 +1,10 @@
 import * as THREE from 'three'
-import { bounds } from '../kern/plane.ts'
+import { bounds, type Vec3 } from '../kern/plane.ts'
+import type { Surroundings } from '../kern/schema.ts'
 import type { SkyKind } from '../kern/sky.ts'
 import type { SunPosition } from '../kern/sun.ts'
 import type { World } from '../kern/walk.ts'
-import { PANE, type LightMap, type Outside } from './bake.ts'
+import { openLight, PANE, type LightMap, type Outside } from './bake.ts'
 import type { FromWorker, ToWorker } from './bakeworker.ts'
 import { chartsOf, groundUv, type Charts } from './charts.ts'
 import { calculate, outsideOf, ROUNDS, type Job, type Light } from './rounds.ts'
@@ -22,17 +23,49 @@ const PREVIEW = 0.6
 
 export type Progress = { kind: 'preview' | 'rounds' | 'done' | 'failed'; share: number }
 
+const onLevelGround = (sky: Outside['sky']) => sky.horizontal + (sky.sun ? sky.sun.illuminance * sky.sun.direction[2] : 0)
+
 /** Exposure for the light that falls on level ground outside. */
 export const exposureFor = ({ sky }: Pick<Outside, 'sky'>, outside: boolean): number => {
-  const light = sky.horizontal + (sky.sun ? sky.sun.illuminance * sky.sun.direction[2] : 0)
+  const light = onLevelGround(sky)
   return outside && light > 0 ? Math.min(INSIDE, OUTSIDE / light) : INSIDE
 }
 
 /** Moves exposure towards its goal like an eye does: by the same factor in the same time. */
 export const adapt = (now: number, goal: number, seconds: number) => now * (goal / now) ** (1 - Math.exp(-seconds * 3))
 
+type SkyColours = Pick<NonNullable<Surroundings['himmel']>, 'oben' | 'unten'>
+const even = (name: string): Vec3 => {
+  const { r, g, b } = new THREE.Color(name)
+  const brightness = Math.max(1e-3, 0.2126 * r + 0.7152 * g + 0.0722 * b)
+  return [r / brightness, g / brightness, b / brightness]
+}
+
+/** Colour of the sky at a height (sine), with a brightness of 1. The project may name its colours for a clear sky;
+ *  how bright it is always comes from the calculation. */
+export function skyTint({ sky, skyColour }: Outside, colours: SkyColours | null | undefined): (up: number) => Vec3 {
+  if (!colours || sky.kind !== 'sonnig') return () => skyColour
+  const [high, low] = [even(colours.oben), even(colours.unten)]
+  return (up) => low.map((c, i) => c + (high[i]! - c) * Math.min(1, Math.max(0, up) * 1.6)) as Vec3
+}
+
+/** Average colour and brightness just above the horizon: distant ground fades into it. */
+export function hazeOf(outside: Outside, colours?: SkyColours | null): Vec3 {
+  const up = Math.sin((3 * Math.PI) / 180)
+  const flat = Math.sqrt(1 - up * up)
+  const ways = Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8)
+  const light = ways.reduce((sum, a) => sum + outside.sky.luminance([Math.sin(a) * flat, Math.cos(a) * flat, up]), 0) / ways.length
+  return skyTint(outside, colours)(up).map((c) => c * light) as Vec3
+}
+
+/** Photos of the distance are shown as they are by day and get darker below this much light on level ground, in klx. */
+const PHOTO = 10
+export const photoBrightness = ({ sky }: Pick<Outside, 'sky'>) => Math.min(1, onLevelGround(sky) / PHOTO)
+
 /** The sky all around as a picture; below the horizon the ground far away. */
-export function skyPicture({ sky, skyColour, sunColour, ground }: Outside, width = 256): { data: Uint16Array<ArrayBuffer>; width: number; height: number } {
+export function skyPicture(outside: Outside, width = 256, colours?: SkyColours | null): { data: Uint16Array<ArrayBuffer>; width: number; height: number } {
+  const { sky, skyColour, sunColour, ground } = outside
+  const tint = skyTint(outside, colours)
   const height = width / 2
   const data = new Uint16Array(width * height * 4)
   const sun = sky.sun ? sky.sun.illuminance * sky.sun.direction[2] : 0
@@ -40,10 +73,11 @@ export function skyPicture({ sky, skyColour, sunColour, ground }: Outside, width
   for (let row = 0; row < height; row++) {
     // As three.js reads it: from below upwards, and around from the west over the north.
     const up = ((row + 0.5) / height - 0.5) * Math.PI
+    const above = up > 0 ? tint(Math.sin(up)) : null
     for (let column = 0; column < width; column++) {
       const around = ((column + 0.5) / width - 0.5) * 2 * Math.PI
       const light = up > 0 ? sky.luminance([Math.cos(up) * Math.cos(around), -Math.cos(up) * Math.sin(around), Math.sin(up)]) : 0
-      const colour = skyColour.map((c, i) => (up > 0 ? light * c : (ground / Math.PI) * (sky.horizontal * c + sun * sunColour[i]!)))
+      const colour = skyColour.map((c, i) => (above ? light * above[i]! : (ground / Math.PI) * (sky.horizontal * c + sun * sunColour[i]!)))
       data.set([...colour.map(half), half(1)], (row * width + column) * 4)
     }
   }
@@ -60,7 +94,7 @@ const picture = (data: Uint16Array<ArrayBuffer>, width: number, height: number) 
 const clamp = (i: number, count: number) => Math.min(count - 1, Math.max(0, i))
 
 /** The light map as a picture: every surface has its own rectangle. The rim repeats its edge, so that no light of a neighbour mixes in. */
-export function mapPicture({ charts, width, height }: Charts, light: Float32Array): Uint16Array<ArrayBuffer> {
+export function mapPicture({ charts, openAt, width, height }: Charts, light: Float32Array, open: Vec3 = [0, 0, 0]): Uint16Array<ArrayBuffer> {
   const data = new Uint16Array(width * height * 4)
   for (const { first, columns, rows, x, y } of charts) {
     for (let row = -1; row <= rows; row++) {
@@ -71,6 +105,9 @@ export function mapPicture({ charts, width, height }: Charts, light: Float32Arra
         data[to + 3] = THREE.DataUtils.toHalfFloat(1)
       }
     }
+  }
+  for (let row = -1; row < 3; row++) {
+    for (let column = -1; column < 3; column++) data.set([...open, 1].map((v) => THREE.DataUtils.toHalfFloat(v)), ((openAt.y + row) * width + openAt.x + column) * 4)
   }
   return data
 }
@@ -130,17 +167,20 @@ export class Daylight {
     this.#team?.stop()
     this.#team = null
     this.#built = built
-    const soil = soilOf(world)
+    const soil = soilOf(world, built.surroundings)
     const [r, g, b] = soil.albedo
     const light: Light = { kind, position, ground: 0.2126 * r + 0.7152 * g + 0.0722 * b, pits: world.pits }
     this.#outside = outsideOf(light)
     built.group.updateMatrixWorld(true)
     const charts = chartsOf(built.group, TEXEL, soil)
-    groundUv(charts, built.ground.geometry)
+    for (const ground of built.grounds) groundUv(charts, ground.geometry)
+    const colours = built.surroundings?.himmel
 
+    const outside = this.#outside
     const dark = this.#outside.sky.horizontal === 0
     this.#setMap(picture(new Uint16Array([PREVIEW, PREVIEW, PREVIEW, 1].map((v, i) => THREE.DataUtils.toHalfFloat(dark && i < 3 ? 0 : v))), 1, 1))
-    this.#setSky(this.#outside)
+    this.#setSky(this.#outside, colours)
+    built.distance?.userData.brightness.setScalar(photoBrightness(this.#outside))
     this.#setSun(world, built.group, this.#outside)
     if (dark) return this.#onProgress({ kind: 'done', share: 1 })
 
@@ -155,7 +195,7 @@ export class Daylight {
     const own = team(charts, light, fail)
     this.#team = own
     const onRound = ({ diffuse }: LightMap, share: number) => {
-      this.#setMap(picture(mapPicture(charts, diffuse), charts.width, charts.height))
+      this.#setMap(picture(mapPicture(charts, diffuse, openLight(outside)), charts.width, charts.height))
       this.#onProgress({ kind: share < 1 ? 'rounds' : 'done', share })
     }
     calculate(charts, light, own.run, { parts: own.size * 4, rounds: ROUNDS, onRound, stopped: () => this.#team !== own })
@@ -198,12 +238,14 @@ export class Daylight {
     this.#map = map
   }
 
-  #setSky(outside: Outside) {
-    const { data, width, height } = skyPicture(outside)
+  #setSky(outside: Outside, colours: SkyColours | null | undefined) {
+    const { data, width, height } = skyPicture(outside, 256, colours)
     const sky = picture(data, width, height)
     sky.mapping = THREE.EquirectangularReflectionMapping
     if (this.#scene.background instanceof THREE.Texture) this.#scene.background.dispose()
     this.#scene.background = sky
+    // Distant ground fades into the sky.
+    this.#scene.fog = new THREE.Fog(new THREE.Color(...hazeOf(outside, colours)), 80, 300)
   }
 
   #setSun(world: World, group: THREE.Group, { sky, sunColour }: Outside) {
