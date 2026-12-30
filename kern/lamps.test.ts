@@ -171,6 +171,8 @@ describe('hints', () => {
   it('name a lamp in a wall or outside', () => {
     expect(about(ground(lamp({ ort: [9.8, 3] })))).toEqual([expect.stringMatching(/„l“.*Wand „eg-o“/)])
     expect(about(ground(lamp({ ort: [12, 3] })))).toEqual([expect.stringMatching(/„l“.*Geschoss/)])
+    // Partly outside.
+    expect(about(ground(lamp({ ort: [9.95, 3] })))).toEqual([expect.stringMatching(/Wand/), expect.stringMatching(/Geschoss/)])
   })
   it('name a lamp in the ceiling or the roof', () => {
     expect(about(ground(lamp({ unterkante: 2.65 })))).toEqual([expect.stringMatching(/„l“.*2,70 m/)])

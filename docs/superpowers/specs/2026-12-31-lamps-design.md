@@ -11,7 +11,7 @@ at least one, so that #20 can light it.
 
 - **Format.** `lampen[]` of a storey, at most 200: `id`, `name`, `art`, `ort`, `lumen`, `kelvin` (3000 if left out), optional
   `drehung`, `unterkante`, `breite`, `hoehe`.
-- **Kinds.** `decke`, `pendel`, `spot`, `wand`, `stehlampe`, `tischlampe`, each with usual sizes. `breite` and `hoehe` are
+- **Kinds.** `decke`, `pendel`, `spot`, `wand`, `stehlampe`, `tischlampe`, each with usual sizes. `breite` and `hoehe` (1 cm to 20 m) are
   exact, without cord or rod; the shape inside them is simple.
 - **Place.** `ort` is the middle seen from above; for `wand` it is the point on the wall, and at `drehung` 0 the back faces +y, as
   for furniture.
@@ -22,7 +22,7 @@ at least one, so that #20 can light it.
   "Licht" name these rooms. Nothing is written into the project. A storey without rooms gets none.
 - **A lamp belongs to a room** when its middle lies in the outline of the room.
 - **Hints** when a lamp is not wholly in its storey, reaches into a wall, or through ceiling or roof, or hangs below a stair opening
-  without a ceiling above.
+  without a ceiling above. Up to 2 cm are allowed, because lamps are placed by eye.
 - **Comparison** names added, removed, moved and changed lamps. Assumed lamps are not compared.
 - **Lamps block no way.** They cast shadows and count for daylight like furniture.
 - The example project has lamps in every room.
