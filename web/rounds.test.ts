@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { skyLight } from '../kern/sky.ts'
 import { chartsOf } from './charts.ts'
 import { answer, calculate, outsideOf, type Job, type Light } from './rounds.ts'
-import { Bake } from './bake.ts'
+import { Bake, finish } from './bake.ts'
 
 const position = { altitude: 40, azimuth: 180 }
 const light: Light = { kind: 'sonnig', position, ground: 0.2, pits: [] }
@@ -32,6 +32,18 @@ describe('calculation in parts', () => {
     }))
     expect(maps[0]!.some((v) => v > 1)).toBe(true)
     expect(maps[1]).toEqual(maps[0])
+  })
+  it('passes on the light of the sun and leaves out points inside solids, round by round', async () => {
+    const c = charts()
+    const outside = outsideOf(light)
+    const bake = new Bake(c, outside)
+    const [sun, solid] = [bake.sun(0, c.texels), bake.solid(0, c.texels)]
+    expect(solid.some((s) => s === 1)).toBe(true)
+    let expected = finish(c, new Float32Array(c.texels * 3), sun, outside, solid)
+    for (const [round, rays] of [8, 16].entries()) expected = finish(c, bake.gather(expected.source, solid, 0, c.texels, rays, round), sun, outside, solid)
+    let last: Float32Array | null = null
+    await calculate(c, light, runner(bake), { parts: 3, rounds: [8, 16], onRound: (map) => (last = map.diffuse), stopped: () => false })
+    expect(last).toEqual(expected.diffuse)
   })
   it('covers every point once in each round, and tells after each round how far it is', async () => {
     const c = charts()

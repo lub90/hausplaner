@@ -103,7 +103,7 @@ describe('light', () => {
   })
   it('passes glass at 80 %', () => {
     const open = bake(chartsOf(group(...room()), 0.5), outside(), [512]).at([2, 0, 2], UP)
-    const pane = new THREE.Mesh(new THREE.PlaneGeometry(2, 1), glass)
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(2, 1, 0.02), glass)
     pane.position.set(2, 1.5, 4.1)
     const closed = bake(chartsOf(group(...room(), pane), 0.5), outside(), [512]).at([2, 0, 2], UP)
     expect(closed / open).toBeCloseTo(0.8, 5)
@@ -132,7 +132,52 @@ describe('sun', () => {
   })
 })
 
+describe('colour', () => {
+  it('of sky, sun and surface each count for themselves', () => {
+    const red = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.8, 0.4, 0.1) })
+    const charts = chartsOf(group(box([0, -1, 0], [4, 0, 4], red), box([-0.2, 0, 0], [0, 3, 4], red)), 0.5)
+    const light = outside({ skyColour: [0.5, 1, 2], sunColour: [2, 1, 0.5] }, { luminance: () => 0, horizontal: 0, sun: { direction: [0, 0, 1], illuminance: 10 } })
+    // Only the sun shines, on the floor; the wall gets what the floor passes on.
+    const task = new Bake(charts, light)
+    const sun = task.sun(0, charts.texels)
+    const none = new Uint8Array(charts.texels)
+    const { source } = finish(charts, new Float32Array(charts.texels * 3), sun, light, none)
+    const floor = charts.charts.find((c) => c.normal[1] > 0.9 && Math.abs(c.origin[1]) < 1e-6)!
+    const open = floor.first + 4 * floor.columns + 4
+    expect([...source.slice(open * 3, open * 3 + 3)]).toEqual([20, 10, 5].map((v) => expect.closeTo(v, 3)))
+    const wall = charts.charts.find((c) => c.normal[0] > 0.9 && Math.abs(c.origin[0]) < 1e-6)!
+    const found = [...task.gather(source, none, wall.first + 4, wall.first + 5, 512, 0)]
+    expect(found[1]).toBeGreaterThan(0.1)
+    expect([found[0]! / found[1]!, found[2]! / found[1]!]).toEqual([(2 * 0.8) / 0.4, (0.5 * 0.1) / 0.4].map((v) => expect.closeTo(v, 3)))
+    const sky = new Bake(charts, outside({ skyColour: [0.5, 1, 2] })).gather(new Float32Array(charts.texels * 3), none, open, open + 1, 64, 0)
+    expect([sky[0]! / sky[1]!, sky[2]! / sky[1]!]).toEqual([0.5, 2].map((v) => expect.closeTo(v, 5)))
+  })
+})
+
+describe('sun through glass', () => {
+  it('is as strong as the pane lets through', () => {
+    const light = outside({}, { luminance: () => 0, horizontal: 0, sun: { direction: [0, -Math.SQRT1_2, Math.SQRT1_2], illuminance: 80 } })
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(2, 1, 0.02), glass)
+    pane.position.set(2, 1.5, 4.1)
+    const { at } = bake(chartsOf(group(...room(), pane), 0.25), light, [16])
+    expect(at([2, 0, 2.75], UP, 'source')).toBeCloseTo(0.8 * 80 * Math.SQRT1_2, 3)
+  })
+})
+
 describe('ground', () => {
+  it('on a slope faces its own way', () => {
+    // Rises to the north by 45°; the sun stands in the south at 45°, straight above the slope.
+    const soil = { columns: 9, rows: 9, height: ([, y]: [number, number]) => y, minX: 0, minY: 0, step: 1, albedo: [0, 0, 0] as [number, number, number] }
+    const charts = chartsOf(group(), 0.5, soil)
+    const sun = new Bake(charts, outside({}, { sun: { direction: [0, -Math.SQRT1_2, Math.SQRT1_2], illuminance: 80 } })).sun(0, charts.texels)
+    expect(sun[4 * 9 + 4]).toBeCloseTo(80, 3)
+  })
+  it('stays closed above a pit that does not reach down so far', () => {
+    const soil = { columns: 21, rows: 21, height: () => 0, minX: -10, minY: -10, step: 1, albedo: [0, 0, 0] as [number, number, number] }
+    const outline: [number, number][] = [[0, -4], [4, -4], [4, 0], [0, 0]]
+    // The ground lies at 0 and is there only below 1.
+    expect(bake(chartsOf(group(box([0, -3.2, 0], [4, -3, 4])), 0.5, soil), outside({ pits: [{ outline, below: 1 }] })).at([2, -3, 2], UP)).toBe(0)
+  })
   it('lets light into a pit and none through elsewhere', () => {
     const soil = { columns: 21, rows: 21, height: () => 0, minX: -10, minY: -10, step: 1, albedo: [0, 0, 0] as [number, number, number] }
     const floor = () => group(box([0, -3.2, 0], [4, -3, 4]))
@@ -145,6 +190,16 @@ describe('ground', () => {
 })
 
 describe('light map', () => {
+  it('spreads a single bright point over the points around it, but only in its surface', () => {
+    const charts = chartsOf(group(box([0, 0, 0], [4, 1, 4])), 1)
+    const c = charts.charts.find((c) => c.normal[1] > 0.9)!
+    const light = new Float32Array(charts.texels * 3)
+    const at = c.first + 2 * c.columns + 2
+    light[at * 3] = 16
+    const { diffuse } = finish(charts, light, new Float32Array(charts.texels), outside(), new Uint8Array(charts.texels))
+    expect([0, 1, c.columns, c.columns + 1, 2].map((step) => diffuse[(at + step) * 3])).toEqual([4, 2, 2, 1, 0])
+    expect(diffuse.reduce((a, b) => a + b, 0)).toBeCloseTo(16, 5)
+  })
   it('takes points inside another solid from their neighbours', () => {
     // A wall stands on the middle of a floor: nothing dark may show beside it.
     const charts = chartsOf(group(box([0, -1, 0], [4, 0, 4]), box([1.8, 0, 0], [2.3, 0.01, 4])), 0.25)

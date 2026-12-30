@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { testHouse, testPlot } from '../kern/testhouse.ts'
 import { parseHouse, parsePlot } from '../kern/validate.ts'
 import { createWorld } from '../kern/walk.ts'
-import { firstChoice, lightNotes, positionFor } from './light.ts'
+import { firstChoice, isChoice, lightNotes, positionFor } from './light.ts'
+import { texts } from './texts.ts'
 
 const place = { breite: 48, laenge: 9, zeitzone: 'Europe/Berlin' }
 const noon = { date: '2026-06-21', time: '13:30', sky: 'sonnig' } as const
@@ -16,6 +17,19 @@ const world = (height: number | null) => {
 
 it('starts with noon today', () => {
   expect(firstChoice(new Date(2026, 0, 5, 23, 59))).toEqual({ date: '2026-01-05', time: '12:00', sky: 'sonnig' })
+})
+
+it('takes only a whole date with a usual year', () => {
+  expect(isChoice(noon)).toBe(true)
+  for (const date of ['20266-01-01', '0002-01-01', '', '2026-1-1']) expect(isChoice({ date, time: '12:00' })).toBe(false)
+  expect(isChoice({ date: '2026-01-01', time: '' })).toBe(false)
+})
+
+it('says in words where the sun stands, and does not promise a sun that is not there', () => {
+  const names = [0, 44, 90, 135, 180, 225, 270, 315, 350].map((azimuth) => /im (\S+),/.exec(texts.sunAt(30, azimuth))![1])
+  expect(names).toEqual(['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten', 'Norden'])
+  expect(texts.progress('preview', 0, true)).toContain('Sonne')
+  expect(texts.progress('preview', 0, false)).not.toContain('Sonne')
 })
 
 describe('notes', () => {

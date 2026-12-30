@@ -26,9 +26,21 @@ One can judge how bright a room really gets: light comes from sun and sky only, 
 - The result is a light map. The page adds direct sun with shadows from the graphics card, so its edges are sharp.
 - Glass lets 80 % through, for sun and sky alike. Doors have no leaf in the model, so they stand open for light as well.
 - Terrain, neighbours and the house cast shadows. Neighbours of unknown height cast none, and the page names them.
-- Points inside other solids get their value from the points beside them.
-- At most 300,000 points besides the ground; larger models get a coarser grid.
-- The ground reaches 100 m down at its edge, so no light enters a cellar from below. Pits are open.
+- Points inside other solids and below the ground get their value from the points beside them.
+- Floors, ceilings, wall faces and the underside of the roof end where a wall stands on or against them. So every surface
+  belongs to one room, and light never spreads under a thin wall into the next one.
+- More than 300,000 points besides the ground lead to a coarser grid; at least four points stay for each surface.
+- The ground is closed at its sides and 100 m below, so no light enters a cellar from there. Pits are open.
+- The place reaches the page rounded to one decimal.
+
+## Surroundings (#16)
+
+- Neighbours with a look of their own take part like the others. Fences and trees keep light from others, trees as a simple
+  round or pointed shape; bare trees and thin fences with an image let it pass. Direct sun casts the shadow of their real shape.
+- Fences and trees have too many small faces for measuring points: all get the light of an upright surface in the open.
+- Images do not count for reflected light, only the plain colour (`farbe`). Areas on the ground reflect like the ground.
+- The project's sky colours give a clear sky its colour; its brightness always comes from the calculation. A cloudy sky stays grey.
+- Photos of the distance keep their brightness by day and get darker below 10 klx on level ground.
 - No other light exists in the finished picture.
 
 ## Preview

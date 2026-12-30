@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { chartsOf } from './charts.ts'
-import { adapt, exposureFor, mapPicture, skyPicture } from './daylight.ts'
+import type { Vec3 } from '../kern/plane.ts'
+import { chartsOf, groundUv } from './charts.ts'
+import { adapt, exposureFor, hazeOf, mapPicture, photoBrightness, skyPicture, skyTint } from './daylight.ts'
 import { outsideOf, type Light } from './rounds.ts'
 
 const light = (change: Partial<Light> = {}) => outsideOf({ kind: 'sonnig', position: { altitude: 30, azimuth: 90 }, ground: 0.2, pits: [], ...change })
@@ -29,7 +30,61 @@ describe('sky picture', () => {
   })
 })
 
+describe('sky colours of the project', () => {
+  const colours = { oben: '#4060ff', unten: '#ffe0c0' }
+  const brightness = ([r, g, b]: Vec3) => 0.2126 * r + 0.7152 * g + 0.0722 * b
+  it('change the colour of a clear sky, never how bright it is', () => {
+    const tint = skyTint(light(), colours)
+    for (const up of [0, 0.3, 1]) expect(brightness(tint(up))).toBeCloseTo(1, 6)
+    expect(tint(0)[0]).toBeGreaterThan(tint(0)[2])
+    expect(tint(1)[2]).toBeGreaterThan(tint(1)[0])
+    expect(skyTint(light(), { oben: '#000000', unten: '#000000' })(1).every(Number.isFinite)).toBe(true)
+    // In the picture as well; the upper rows are the last ones.
+    const { data, width, height } = skyPicture(light(), 64, colours)
+    const at = (width * (height - 1) + 3) * 4
+    expect(value(data, at + 2) / value(data, at)).toBeCloseTo(tint(1)[2] / tint(1)[0], 1)
+  })
+  it('do not count for a cloudy sky or without colours', () => {
+    const cloudy = light({ kind: 'bewoelkt' })
+    expect(skyTint(cloudy, colours)(0.5)).toEqual(cloudy.skyColour)
+    expect(skyTint(light(), null)(0.5)).toEqual(light().skyColour)
+  })
+  it('give the haze, which gets dark at night, and so do photos', () => {
+    const night = light({ position: { altitude: -10, azimuth: 0 } })
+    expect(hazeOf(night, colours)).toEqual([0, 0, 0])
+    expect(brightness(hazeOf(light(), colours))).toBeGreaterThan(1)
+    expect([photoBrightness(night), photoBrightness(light()), photoBrightness(light({ position: null }))]).toEqual([0, 1, 1])
+  })
+})
+
 describe('light map picture', () => {
+  it('finds for every corner of a surface, and for the ground, the points around it', () => {
+    const group = new THREE.Group()
+    const box = new THREE.Mesh(new THREE.BoxGeometry(3, 1, 2), new THREE.MeshStandardMaterial())
+    group.add(box).updateMatrixWorld(true)
+    const soil = { columns: 8, rows: 5, height: ([x, y]: [number, number]) => x + 2 * y, minX: -3, minY: 10, step: 1, albedo: [0, 0, 0] as Vec3 }
+    const charts = chartsOf(group, 0.5, soil)
+    const ground = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-3, 0, -10, 4, 0, -10, 0, 0, -13, 4, 0, -14], 3))
+    groundUv(charts, ground)
+    const spot = (geometry: THREE.BufferGeometry, i: number) => {
+      const uv = geometry.getAttribute('uv1')
+      const [x, y] = [uv.getX(i) * charts.width - 0.5, uv.getY(i) * charts.height - 0.5].map(Math.round) as [number, number]
+      const c = charts.charts.find((c) => x >= c.x && y >= c.y && x < c.x + c.columns && y < c.y + c.rows)!
+      const at = c.first + (y - c.y) * c.columns + x - c.x
+      return [...charts.points.slice(at * 3, at * 3 + 3)]
+    }
+    const position = box.geometry.getAttribute('position')
+    for (let i = 0; i < position.count; i++) expect(Math.hypot(...spot(box.geometry, i).map((v, k) => v - position.getComponent(i, k)))).toBeLessThan(0.02)
+    for (const [i, x, z] of [[0, -3, -10], [1, 4, -10], [2, 0, -13], [3, 4, -14]] as const) expect(spot(ground, i)).toEqual([x, expect.closeTo(x - 2 * z, 1), z])
+  })
+  it('keeps a place for things in the open', () => {
+    const charts = chartsOf(new THREE.Group(), 0.5)
+    const data = mapPicture(charts, new Float32Array(0), [1, 2, 3])
+    for (const [x, y] of [[-1, -1], [2, 2], [0, 1]] as const) {
+      const at = ((charts.openAt.y + y) * charts.width + charts.openAt.x + x) * 4
+      expect([0, 1, 2].map((i) => value(data, at + i))).toEqual([1, 2, 3])
+    }
+  })
   it('has each point at its place, and the edge once more around it', () => {
     const group = new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()))
     group.updateMatrixWorld(true)
@@ -54,6 +109,12 @@ describe('exposure', () => {
     expect(exposureFor(light(), true)).toBeLessThan(exposureFor(light({ kind: 'bewoelkt' }), true))
     for (const altitude of [-5, 0.01, 1]) expect(exposureFor(light({ position: { altitude, azimuth: 90 } }), true)).toBeLessThanOrEqual(exposureFor(light(), false))
     expect(exposureFor(light({ position: { altitude: -5, azimuth: 90 } }), true)).toBe(exposureFor(light(), false))
+  })
+  it('shows level ground outside equally bright whenever it is brighter there than in rooms', () => {
+    for (const o of [light(), light({ position: null }), light({ position: { altitude: 60, azimuth: 180 } })]) {
+      const onGround = o.sky.horizontal + (o.sky.sun ? o.sky.sun.illuminance * o.sky.sun.direction[2] : 0)
+      expect(exposureFor(o, true) * onGround).toBeCloseTo(6, 6)
+    }
   })
   it('changes smoothly, no matter how many pictures a second there are', () => {
     let many = 3

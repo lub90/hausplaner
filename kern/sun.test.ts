@@ -12,6 +12,9 @@ describe('time', () => {
     // Just before and after the clocks change on 29 March 2026.
     expect(instant('2026-03-29', '01:30', 'Europe/Berlin').toISOString()).toBe('2026-03-29T00:30:00.000Z')
     expect(instant('2026-03-29', '03:30', 'Europe/Berlin').toISOString()).toBe('2026-03-29T01:30:00.000Z')
+    // 02:30 does not exist that day, and exists twice on 25 October: within the hour around it.
+    expect(['2026-03-29T00:30:00.000Z', '2026-03-29T01:30:00.000Z']).toContain(instant('2026-03-29', '02:30', 'Europe/Berlin').toISOString())
+    expect(['2026-10-25T00:30:00.000Z', '2026-10-25T01:30:00.000Z']).toContain(instant('2026-10-25', '02:30', 'Europe/Berlin').toISOString())
   })
 })
 
@@ -36,6 +39,7 @@ describe('sun', () => {
   it('stands north at noon in the south, and stays below the horizon in the polar night', () => {
     expect(Math.cos((sunPosition(at(-34, 18.4, 'Africa/Johannesburg'), '2026-12-21', '12:45').azimuth * Math.PI) / 180)).toBeGreaterThan(0.9)
     expect(sunPosition(at(78, 15, 'Europe/Oslo'), '2026-12-21', '12:00').altitude).toBeLessThan(0)
+    expect(sunPosition(at(78, 15, 'Europe/Oslo'), '2026-06-21', '00:00').altitude).toBeGreaterThan(10)
   })
   it('gives directions with x east, y north, z up', () => {
     const rounded = (azimuth: number, altitude: number) => directionOf({ azimuth, altitude }).map((v) => Math.round(v * 1000) / 1000 + 0)

@@ -17,6 +17,10 @@ export interface LightChoice {
 }
 export const firstChoice = (now = new Date()): LightChoice => ({ date: today(now), time: '12:00', sky: 'sonnig' })
 
+/** Date inputs accept years with more than four digits, and hand over half-typed ones as empty or as year 2. */
+export const isChoice = ({ date, time }: Pick<LightChoice, 'date' | 'time'>) =>
+  /^(1[89]|2\d)\d\d-\d\d-\d\d$/.test(date) && /^\d\d:\d\d$/.test(time)
+
 export const positionFor = (place: Place | null, { date, time }: LightChoice): SunPosition | null => (place ? sunPosition(place, date, time) : null)
 
 /** What limits the light shown, in words. */
@@ -31,15 +35,16 @@ export function lightNotes(place: Place | null, choice: LightChoice, world: Worl
 }
 
 export function lightPanel(source: { place(): Place | null; world(): World | null }, choice: LightChoice, onChange: () => void): Panel & { progress(p: Progress): void } {
-  const date = el('input', { type: 'date', value: choice.date, required: true })
+  const date = el('input', { type: 'date', value: choice.date, min: '1800-01-01', max: '2999-12-31', required: true })
   const time = el('input', { type: 'time', value: choice.time, required: true })
   const sky = el('select', {}, ...SKIES.map((kind) => new Option(texts.skies[kind], kind)))
   sky.value = choice.sky
   const change = () => {
-    // A half-typed date is no date.
-    if (!date.value || !time.value) return
-    if (date.value === choice.date && time.value === choice.time && sky.value === choice.sky) return
-    Object.assign(choice, { date: date.value, time: time.value.slice(0, 5), sky: sky.value })
+    const next = { date: date.value, time: time.value.slice(0, 5), sky: sky.value }
+    // The last possible choice stays.
+    if (!isChoice(next)) return
+    if (next.date === choice.date && next.time === choice.time && next.sky === choice.sky) return
+    Object.assign(choice, next)
     refresh()
     onChange()
   }
@@ -62,7 +67,7 @@ export function lightPanel(source: { place(): Place | null; world(): World | nul
     body: el('div', {}, field(texts.dateLabel, date), field(texts.clock, time), field(texts.skyKind, sky), sun, status, notes, el('p', { className: 'message', textContent: texts.lightWhat })),
     refresh,
     progress(p) {
-      status.textContent = texts.progress(p.kind, p.share)
+      status.textContent = texts.progress(p.kind, p.share, p.sun)
       status.classList.toggle('error', p.kind === 'failed')
     },
   }

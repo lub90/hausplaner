@@ -24,6 +24,7 @@ Start mit einem Projektordner: `npm start -- --projekt ../mein-projekt`
 - Der Server hält je Datei den letzten gültigen Stand. Nach jeder Änderung schickt er dem Browser eine Nachricht (Server-Sent Events), der Browser holt das ganze Modell neu und behält seinen Standort.
 - `kern/walk.ts` entscheidet, wo man stehen und gehen kann. Die Ansicht zeichnet nur.
 - Gelände im Haus und unter Terrassen wird beim Zeichnen genau am Umriss weggelassen, unter dem untersten Geschoss entsteht ein Sockel bis zum Boden.
+- Das Programm kann Bilder zeigen, die Bilder selbst gehören zum Projekt. Der Browser fordert sie über ihre `id` an, nie über einen Pfad. Ein geändertes Bild bekommt eine neue Adresse, alle anderen bleiben geladen.
 - Bedrohungen und Schutzregeln: `docs/threat-model/README.md`.
 
 ## Varianten und Stände
@@ -65,13 +66,13 @@ Formeln stehen fest im Programm (`kern/measures.ts`), Grenzwerte nur in Dateien:
 ## Tageslicht
 
 - `kern/sun.ts` bestimmt den Sonnenstand aus Ort, Datum und Uhrzeit (Paket `suncalc`), `kern/sky.ts` die Helligkeit von Sonne und Himmel in Kilolux nach Formeln der IES und den Himmelsmodellen der CIE.
-- `web/charts.ts` legt auf jede Fläche ein Raster aus Messpunkten. `web/bake.ts` verfolgt von dort Strahlen (Paket `three-mesh-bvh`), bis sie im Himmel enden oder an einer Fläche, die ihr Licht weitergibt. Andere Lichtquellen gibt es nicht. Die Tests vergleichen mit bekannten Werten, etwa dem Formfaktor eines Fensters.
+- `web/charts.ts` legt auf jede Fläche ein Raster aus Messpunkten. `web/bake.ts` verfolgt von dort Strahlen (Paket `three-mesh-bvh`), bis sie im Himmel enden oder an einer Fläche, die ihr Licht weitergibt. Andere Lichtquellen gibt es nicht. Die Tests vergleichen mit bekannten Werten, etwa dem Formfaktor eines Fensters. `kern/pieces.ts` schneidet Böden, Decken und Wandflächen an den Wänden, damit jede Lichtfläche zu genau einem Raum gehört.
 - `web/rounds.ts` verteilt die Rechnung auf mehrere Hintergrundprozesse und auf Runden mit immer mehr Strahlen. Jede Runde bringt eine weitere Reflexion.
 - `web/daylight.ts` zeigt das Ergebnis und ergänzt die direkte Sonne mit Schatten aus der Grafikkarte.
 - Grenzen: keine Spiegelungen, Einzelheiten unter etwa 20 cm verschwimmen, Dämmerung und Lampen fehlen. Sehr große Modelle bekommen ein gröberes Raster.
 
 ## Schutz der Projektdaten
 
-- Der Server hört nur auf `127.0.0.1`. Er gibt nur die Oberfläche und das geprüfte Modell aus, nie Rohdateien. Schreiben kann nur die eigene Seite, fremde Webseiten werden abgewiesen.
+- Der Server hört nur auf `127.0.0.1`. Er gibt nur die Oberfläche, das geprüfte Modell und die Bilder aus, die `umgebung.json` nennt, nie andere Dateien des Projekts. Schreiben kann nur die eigene Seite, fremde Webseiten werden abgewiesen.
 - Es gibt keine Funktion zum Pushen.
 - Findet git im vertraulichen Projekt keinen `pre-push`-Hook (Push-Sperre), zeigt das Programm eine Warnung.

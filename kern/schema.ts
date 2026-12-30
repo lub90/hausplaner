@@ -27,6 +27,7 @@ export const projectSchema = z.object({
   // Missing counts as confidential.
   vertraulich: z.boolean().default(true),
   grundstueck: z.string(),
+  umgebung: z.string().nullable().default(null),
   varianten: z.string().default('varianten'),
   aktive_variante: z.string().nullable().default(null),
   /** Share of terraces that counts as living area; the ordinance allows at most one half. */
@@ -205,9 +206,93 @@ export const houseSchema = z.strictObject({
     .default({ terrassen: [], treppen: [] }),
 })
 
+const colour = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Farbe als #rrggbb angeben')
+const look = { textur: id.optional(), farbe: colour.optional() }
+const image = { id, bild: z.string().min(1) }
+const edge = z.int().min(1).max(500)
+/** Notes are for people only and never reach the browser. */
+const noted = <T extends z.ZodRawShape>(shape: T) =>
+  z.strictObject({ ...shape, hinweis: z.string().optional().transform(() => undefined) })
+
+export const surroundingsSchema = noted({
+  format: z.literal(1),
+  /** One image covers breite × hoehe metres. */
+  texturen: z.array(noted({ ...image, breite: size, hoehe: size })).max(60).default([]),
+  boden: noted(look).prefault({}),
+  flaechen: z
+    .array(noted({ id, umriss: z.array(point2).min(3).max(100), drehung: z.number().default(0), ...look }))
+    .max(40)
+    .default([]),
+  zaeune: z
+    .array(
+      noted({
+        id,
+        verlauf: z.array(point2).min(2).max(100),
+        hoehe: z.number().positive().max(20),
+        staerke: z.number().min(0).max(5).default(0),
+        ...look,
+      }),
+    )
+    .max(100)
+    .default([]),
+  gebaeude: z
+    .array(
+      noted({
+        /** Name of the neighbour in grundstueck.json. */
+        name: z.string(),
+        ...look,
+        /** Edge 1 runs from the first to the second corner. */
+        seiten: z.array(noted({ kante: edge, ...look })).max(100).default([]),
+        dach: noted({
+          form: z.enum(['satteldach', 'flachdach']),
+          /** Height of the eaves, measured like hoehe_m. */
+          traufe: size.optional(),
+          first_kante: edge.default(1),
+          ueberstand: z.number().min(0).max(3).default(0.4),
+          ...look,
+        }).optional(),
+      }),
+    )
+    .max(200)
+    .default([]),
+  baeume: z
+    .array(
+      noted({
+        id,
+        ort: point2,
+        hoehe: z.number().positive().max(60),
+        breite: z.number().positive().max(40),
+        art: z.enum(['laub', 'kahl', 'nadel', 'busch']),
+        farbe: colour.optional(),
+      }),
+    )
+    .max(300)
+    .default([]),
+  himmel: noted({
+    oben: colour,
+    unten: colour,
+    bilder: z
+      .array(
+        noted({
+          ...image,
+          /** Compass direction of the middle: 0 north, 90 east. */
+          richtung: z.number().min(-360).max(360),
+          breite: z.number().positive().max(360),
+          /** Line of the horizon as part of the image height, from the top. */
+          horizont: z.number().min(0).max(1),
+        }),
+      )
+      .max(12)
+      .default([]),
+  })
+    .nullable()
+    .default(null),
+})
+
 export type Project = z.infer<typeof projectSchema>
 export type Place = NonNullable<Project['standort']>
 export type Plot = z.infer<typeof plotSchema>
+export type Surroundings = z.infer<typeof surroundingsSchema>
 export type House = z.infer<typeof houseSchema>
 export type Storey = House['geschosse'][number]
 export type Wall = Storey['waende'][number]

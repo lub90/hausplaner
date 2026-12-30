@@ -154,6 +154,8 @@ it('treats a project as confidential unless it says otherwise', () => {
 it('takes the place for the sun as given, and assumes none', () => {
   const place = (standort?: object) => parseProject(JSON.stringify({ format: 1, name: 'P', grundstueck: 'g.json', standort }))
   expect(place()).toMatchObject({ value: { standort: null } })
+  for (const edge of [{ breite: -90, laenge: -180 }, { breite: 90, laenge: 180 }]) expect(place(edge)).toMatchObject({ ok: true })
+  for (const beyond of [{ breite: -91, laenge: 0 }, { breite: 0, laenge: -181 }]) expect(place(beyond)).toMatchObject({ ok: false })
   expect(place({ breite: 48, laenge: 9 })).toMatchObject({ value: { standort: { breite: 48, laenge: 9, zeitzone: 'Europe/Berlin' } } })
   for (const wrong of [{ breite: 91, laenge: 9 }, { breite: 48, laenge: 181 }, { breite: 48 }, { breite: 48, laenge: 9, hoehe: 3 }]) expect(place(wrong)).toMatchObject({ ok: false })
   expect(place({ breite: 48, laenge: 9, zeitzone: 'Europa/Berlin' })).toMatchObject({ ok: false, errors: [expect.stringMatching(/standort.zeitzone: .*Europe\/Berlin/)] })

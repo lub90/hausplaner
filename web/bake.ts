@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { MeshBVH, SAH } from 'three-mesh-bvh'
 import { contains, type Vec2, type Vec3 } from '../kern/plane.ts'
 import type { Sky } from '../kern/sky.ts'
-import { GLASS, type Charts } from './charts.ts'
+import { GLASS, OPEN, type Charts } from './charts.ts'
 
 // Daylight on every measuring point, in klx. Light starts only in the sky and the sun; surfaces pass it on.
 
@@ -10,6 +10,8 @@ import { GLASS, type Charts } from './charts.ts'
 export const PANE = 0.8
 /** Points of which more rays than this hit the back of a surface lie inside a solid. */
 const INSIDE = 0.25
+/** The same for the ground; more, because a cellar window may look into it. */
+const BURIED = 0.75
 const STEP = 1e-4
 const PASSES = 16
 
@@ -22,6 +24,12 @@ export interface Outside {
   ground: number
   /** Places without ground, in model coordinates (y north, z up). */
   pits: { outline: Vec2[]; below: number }[]
+}
+
+/** Light on an upright surface in the open, without direct sun: half the sky and half the lit ground. */
+export const openLight = ({ sky, skyColour, sunColour, ground }: Outside): Vec3 => {
+  const sun = sky.sun ? sky.sun.illuminance * Math.max(0, sky.sun.direction[2]) : 0
+  return skyColour.map((c, i) => (sky.horizontal * c + ground * (sky.horizontal * c + sun * sunColour[i]!)) / 2) as Vec3
 }
 
 export interface LightMap {
@@ -49,9 +57,10 @@ export class Bake {
   readonly #side = new THREE.Vector3()
   readonly #up = new THREE.Vector3()
   readonly #beyond: Vec3
+  readonly #open: Vec3
   /** Of the last ray: the light it brings, and whether it hit a back. */
   readonly #found: Vec3 = [0, 0, 0]
-  #back = false
+  #back: 'solid' | 'ground' | null = null
 
   constructor(charts: Charts, outside: Outside) {
     this.#charts = charts
@@ -60,6 +69,7 @@ export class Bake {
     geometry.setAttribute('position', new THREE.BufferAttribute(charts.triangles, 3))
     this.#bvh = charts.owner.length ? new MeshBVH(geometry, { indirect: true, strategy: SAH }) : null
     const { sky, skyColour, sunColour, ground } = outside
+    this.#open = openLight(outside)
     const sun = sky.sun ? sky.sun.illuminance * Math.max(0, sky.sun.direction[2]) : 0
     this.#beyond = skyColour.map((c, i) => (ground / Math.PI) * (sky.horizontal * c + sun * sunColour[i]!)) as Vec3
   }
@@ -73,7 +83,8 @@ export class Bake {
       const face = hit.faceIndex!
       const owner = this.#charts.owner[face]!
       const { x, y, z } = hit.point
-      if (owner === GLASS) through *= PANE
+      // A pane has two faces and counts once, where the light goes in.
+      if (owner === GLASS) through *= hit.face!.normal.dot(this.#ray.direction) < 0 ? PANE : 1
       else if (!this.#dugOut(owner, x, -z, y)) return { point: hit.point, face, back: hit.face!.normal.dot(this.#ray.direction) > 0, through }
       this.#ray.origin.copy(hit.point).addScaledVector(this.#ray.direction, STEP)
     }
@@ -88,7 +99,7 @@ export class Bake {
 
   #trace(source: Float32Array) {
     const found = this.#found
-    this.#back = false
+    this.#back = null
     const hit = this.#hit()
     const { x, y, z } = this.#ray.direction
     if (!hit.point) {
@@ -97,13 +108,18 @@ export class Bake {
       for (let i = 0; i < 3; i++) found[i] = hit.through * (y > 0 ? light * skyColour[i]! : this.#beyond[i]!)
       return
     }
+    const owner = this.#charts.owner[hit.face]!
+    if (owner <= OPEN) {
+      const albedo = this.#charts.open[OPEN - owner]!
+      for (let i = 0; i < 3; i++) found[i] = (hit.through * albedo[i]! * this.#open[i]!) / Math.PI
+      return
+    }
     if (hit.back) {
-      // Under the ground is not inside a solid: a cellar has walls of its own.
-      this.#back = !this.#isGround(this.#charts.owner[hit.face]!)
+      this.#back = this.#isGround(owner) ? 'ground' : 'solid'
       found.fill(0)
       return
     }
-    const chart = this.#charts.charts[this.#charts.owner[hit.face]!]!
+    const chart = this.#charts.charts[owner]!
     const { origin, u, v, columns, rows, width, height, albedo } = chart
     const [dx, dy, dz] = [hit.point.x - origin[0], hit.point.y - origin[1], hit.point.z - origin[2]]
     const place = (a: Vec3, size: number, count: number) => Math.min(count - 1, Math.max(0, Math.round(((dx * a[0] + dy * a[1] + dz * a[2]) / size) * (count - 1))))
@@ -126,20 +142,20 @@ export class Bake {
     return light
   }
 
-  /** Points from `from` to `to` that lie inside a solid or beside their surface: 1. */
+  /** Points from `from` to `to` that lie inside a solid, below the ground or beside their surface: 1. */
   solid(from: number, to: number): Uint8Array {
     const result = new Uint8Array(to - from)
     const none = new Float32Array(this.#charts.texels * 3)
     const rays = 12
     for (let at = from; at < to; at++) {
-      let backs = 0
+      const backs = { solid: 0, ground: 0 }
       if (this.#charts.covered[at]) {
         this.#around(at, rays, 0, () => {
           this.#trace(none)
-          if (this.#back) backs++
+          if (this.#back) backs[this.#back]++
         })
       }
-      result[at - from] = !this.#charts.covered[at] || backs > rays * INSIDE ? 1 : 0
+      result[at - from] = !this.#charts.covered[at] || backs.solid > rays * INSIDE || backs.ground > rays * BURIED ? 1 : 0
     }
     return result
   }
@@ -180,6 +196,9 @@ export class Bake {
         for (const [i, k] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
           const origin = this.#ray.origin.fromArray(points, at * 3)
           for (const [c, axis] of (['x', 'y', 'z'] as const).entries()) origin[axis] += chart.u[c]! * stepU * i + chart.v[c]! * stepV * k
+          // The ground is laid out level; on a slope the places around follow the slope.
+          this.#side.set(...chart.u).multiplyScalar(stepU * i).addScaledVector(this.#up.set(...chart.v), stepV * k)
+          origin.addScaledVector(n, -n.dot(this.#side))
           this.#ray.direction.copy(direction)
           const hit = this.#hit()
           if (!hit.point) sum += hit.through
@@ -191,7 +210,7 @@ export class Bake {
   }
 }
 
-/** Smooths the noise within each surface and fills points that lie inside solids from those beside them. */
+/** Smooths the noise within each surface and fills points without light of their own from those beside them. */
 export function finish(charts: Charts, light: Float32Array, sun: Float32Array, { sunColour }: Outside, solid: Uint8Array): LightMap {
   const diffuse = new Float32Array(light.length)
   const valid = new Uint8Array(charts.texels)

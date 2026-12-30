@@ -9,6 +9,7 @@ import { comparePanel } from './compare.ts'
 import { Controls, stride } from './controls.ts'
 import { Daylight, type Progress } from './daylight.ts'
 import { button, byId } from './dom.ts'
+import { Looks, TextureStore } from './looks.ts'
 import { Panels } from './panels.ts'
 import { pointsPanel, talksPanel } from './points.ts'
 import { areasPanel } from './areas.ts'
@@ -39,6 +40,7 @@ let chosen: string | null = null
 let viewed: ViewedState | null = null
 let world: World | null = null
 let shown: Built | null = null
+const textures = new TextureStore()
 let at: Position | null = null
 /** Where the viewer last went on their own. Another house may lack that floor for a while. */
 let stood: Position | null = null
@@ -132,21 +134,25 @@ const currentHouse = () => viewed?.house ?? state?.variants.find((v) => v.id ===
 let drawn = ''
 
 function draw(plot: Plot) {
-  const what = JSON.stringify([plot, currentHouse(), state?.place])
+  const what = JSON.stringify([plot, currentHouse(), state?.place, state?.surroundings, state?.images])
   if (world && what === drawn) return
   const nextWorld = createWorld(plot, currentHouse())
-  const next = buildScene(nextWorld)
+  const { surroundings, images } = state!
+  const next = buildScene(nextWorld, surroundings, new Looks(surroundings, images, textures))
+  textures.keepOnly(Object.values(images))
   world = nextWorld
   if (shown) {
     scene.remove(shown.group)
-    disposeScene(shown.group)
+    if (shown.distance) scene.remove(shown.distance)
+    disposeScene(shown)
   }
   shown = next
-  drawn = what
   scene.add(next.group)
+  if (next.distance) scene.add(next.distance)
   light()
   if (stood) at = world.settle(stood)
   else goToEntrance()
+  drawn = what
 }
 
 function note(kind: 'error' | 'warning', title: string, lines: string[] = []) {
@@ -243,6 +249,7 @@ function frame(now: number) {
     const place = placeName(world, at)
     byId('place').textContent = texts.place(place ?? texts.outside, at.feet)
     daylight!.look(place === null, seconds)
+    shown?.distance?.position.copy(camera.position)
     daylight!.shadows(camera)
     renderer!.render(scene, camera)
   }
