@@ -217,7 +217,19 @@ export class States {
   }
 
   async #isUnsaved(path: string) {
-    return (await this.#git('status', ['--porcelain', '--untracked-files=all', '--', path])) !== ''
+    const [status, overlooked] = await Promise.all([
+      this.#git('status', ['--porcelain', '--untracked-files=all', '--', path]),
+      this.#overlooked(path),
+    ])
+    // Nobody can tell whether an overlooked file has changed.
+    return status !== '' || overlooked !== null
+  }
+
+  /** A file git was told to overlook: neither `status` nor `add` sees its changes, but `restore` overwrites it. */
+  async #overlooked(path: string): Promise<{ file: string; option: string } | null> {
+    // A small letter means assume-unchanged, S skip-worktree.
+    const found = entries(await this.#git('ls-files', ['-v', '-z', '--', path])).find((entry) => /^[a-zS] /.test(entry))
+    return found ? { file: found.slice(2), option: /^s/i.test(found) ? '--no-skip-worktree' : '--no-assume-unchanged' } : null
   }
 
   async #head() {
@@ -274,11 +286,12 @@ export class States {
     const merges = ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD']
     const user = git(root, 'var', ['GIT_COMMITTER_IDENT']).catch(() => null)
     const branch = git(root, 'rev-parse', ['--symbolic-full-name', 'HEAD']).catch(() => '')
-    const [index, ignored, places, inside] = await Promise.all([
+    const [index, ignored, places, inside, overlooked] = await Promise.all([
       this.#git('ls-files', ['-s', '-z']),
       this.#git('ls-files', ['-o', '-i', '--exclude-standard', '-z', '--', path]),
       this.#git('rev-parse', merges.flatMap((name) => ['--git-path', name])),
       readdir(resolve(root, path), { recursive: true, withFileTypes: true }),
+      this.#overlooked(path),
     ])
     if ((await user) === null) throw new UserError(texts.noGitUser)
     if ((await branch).trim() === 'HEAD') throw new UserError(texts.noBranch)
@@ -291,6 +304,7 @@ export class States {
     }
     if (inside.some((entry) => entry.name.toLowerCase() === '.git')) throw new UserError(texts.nestedRepository)
     if (inside.some((entry) => entry.isSymbolicLink())) throw new UserError(texts.linkInside)
+    if (overlooked) throw new UserError(texts.overlooked(overlooked.file, overlooked.option))
     const house = `${path}/haus.json`
     if (entries(ignored).includes(house)) throw new UserError(texts.houseIgnored)
     // Windows and macOS see one folder where git sees two.
