@@ -101,19 +101,26 @@ export function wallFace({ length, before, after, top, openings }: WallShape): {
 export interface Slab {
   storey: Storey
   outline: Vec2[]
-  /** Stairwells coming up from the storey below. */
+  /** Stairwells coming up from below. */
   holes: Vec2[][]
   top: number
   bottom: number
+}
+
+/** Openings above stairs that end on this storey or pass it. */
+export function stairwells(house: House, storey: Storey): Vec2[][] {
+  const level = house.geschosse.indexOf(storey)
+  return house.geschosse
+    .slice(0, level)
+    .flatMap((below) => below.treppen.filter((t) => house.geschosse.findIndex((g) => g.id === t.nach) >= level))
+    .map((t) => strip(t.von, t.bis, t.breite))
 }
 
 export function slabs(house: House): Slab[] {
   return house.geschosse.map((storey) => ({
     storey,
     outline: storey.umriss,
-    holes: house.geschosse.flatMap((below) =>
-      below.treppen.filter((t) => t.nach === storey.id).map((t) => strip(t.von, t.bis, t.breite)),
-    ),
+    holes: stairwells(house, storey),
     top: storey.hoehe_ok,
     bottom: storey.hoehe_ok - storey.deckenstaerke,
   }))

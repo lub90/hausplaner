@@ -127,8 +127,10 @@ function show() {
   }
 }
 
+const currentHouse = () => viewed?.house ?? state?.variants.find((v) => v.id === chosen)?.house ?? null
+
 function draw(plot: Plot) {
-  const nextWorld = createWorld(plot, viewed?.house ?? state!.variants.find((v) => v.id === chosen)?.house ?? null)
+  const nextWorld = createWorld(plot, currentHouse())
   const next = buildScene(nextWorld)
   world = nextWorld
   if (shown) {
@@ -192,7 +194,7 @@ const places = {
   reload: load,
 }
 panels.add(comparePanel({ state: () => state, variant: () => chosen, view, viewed: () => viewed }))
-panels.add(areasPanel({ state: () => state, world: () => world }))
+panels.add(areasPanel({ state: () => state, house: currentHouse }))
 panels.add(rulesPanel({ state: () => state, world: () => world }))
 panels.add(pointsPanel(places))
 panels.add(talksPanel(places))

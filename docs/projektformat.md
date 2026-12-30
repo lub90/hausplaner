@@ -53,13 +53,13 @@ Jedes Bauteil hat eine feste, im Haus eindeutige `id`. Daran erkennt der Verglei
 
 Das Programm rechnet nach der Wohnflächenverordnung (`kern/living.ts`) und nennt drei Flächen getrennt:
 
-- **Raumfläche** (§ 3): Umriss des Raums ohne Wände darin, ohne Treppen mit mehr als drei Steigungen und ohne Treppenlöcher.
+- **Raumfläche** (§ 3): Umriss des Raums ohne Wände darin, ohne Treppen mit mehr als drei Steigungen und ohne Treppenlöcher. Eine Treppe über mehrere Geschosse hat in jedem davon ein Loch.
 - **Wohnfläche** (§ 4): davon ab 2 m lichter Höhe alles, von 1 m bis unter 2 m die Hälfte, darunter nichts. Terrassen zählen mit `terrassen_anteil`.
 - **Grundfläche des Hauses**: alle Geschosse von oben gesehen.
 
-`wohnflaeche` eines Raums: `halb` für unbeheizte Wintergärten, `keine` zum Beispiel für Keller, Heizraum, Abstellraum außerhalb der Wohnung oder Garage. Die lichte Höhe reicht bis zur Decke oder zur Unterkante der Sparren. Eine Verkleidung, Schornsteine, Pfeiler und Fensternischen kennt das Modell nicht.
+`wohnflaeche` eines Raums: `halb` für nicht beheizbare Wintergärten, Schwimmbäder und ähnliche geschlossene Räume; unter einer Schräge wird von dem, was dort zählt, noch einmal die Hälfte genommen (so gelesen, die Verordnung sagt es nicht ausdrücklich). `keine` zum Beispiel für Keller, Heizraum, Abstellraum außerhalb der Wohnung oder Garage. Die lichte Höhe reicht bis zur Decke oder zur Unterkante der Sparren. Balkone, Loggien und Dachgärten gehören in `terrassen`, nicht in `raeume`. Eine Verkleidung, Schornsteine, Pfeiler und Fensternischen kennt das Modell nicht.
 
-Unklar ist die Wohnfläche, wenn das oberste Geschoss kein Dach hat, ein Geschoss keine Räume hat, Räume sich überdecken oder über den Umriss ragen. Gehört mehr als 0,5 m² eines Geschosses zu keinem Raum, gibt es einen Hinweis.
+Unklar ist die Wohnfläche, wenn das oberste Geschoss kein Dach hat, das Geschoss darüber einen Raum nicht ganz abdeckt, oder Terrassen sich überdecken oder im Haus liegen. Hat ein Geschoss keine Räume, überdecken sie sich oder ragen sie über den Umriss, ist auch die Raumfläche unklar. Überdeckungen bis 0,05 m² gelten als Zeichenungenauigkeit. Eine kurze Wand als Pfeiler wird immer abgezogen, auch wenn sie unter 0,1 m² bleibt. Gehört mehr als 0,5 m² eines Geschosses zu keinem Raum, gibt es einen Hinweis.
 
 ## Regeln
 

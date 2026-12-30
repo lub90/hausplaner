@@ -1,5 +1,5 @@
 import { areaText, livingAreas, type HouseAreas } from '../kern/living.ts'
-import type { World } from '../kern/walk.ts'
+import type { House } from '../kern/schema.ts'
 import type { AppState } from '../server/load.ts'
 import { el } from './dom.ts'
 import type { Panel } from './panels.ts'
@@ -28,14 +28,14 @@ function table(areas: HouseAreas) {
   )
 }
 
-/** Areas of the house on screen, also of an old state. */
-export function areasPanel(app: { state(): AppState | null; world(): World | null }): Panel {
+/** Areas of the chosen house, also of an old state. They need no plot. */
+export function areasPanel(app: { state(): AppState | null; house(): House | null }): Panel {
   const body = el('div')
   return {
     title: texts.areas,
     body,
     refresh() {
-      const [state, house] = [app.state(), app.world()?.house]
+      const [state, house] = [app.state(), app.house()]
       if (!state) return
       if (!house) return body.replaceChildren(el('p', { className: 'message', textContent: texts.noAreas }))
       const areas = livingAreas(house, state.terraceShare)

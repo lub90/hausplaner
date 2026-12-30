@@ -65,8 +65,9 @@ export function roofZone(house: House, height: number): 'all' | 'none' | Vec2[] 
   const far = 1e4
   const hip = house.dach!.form === 'walmdach'
   const [x, y] = [hip || !s.ridgeAlongX, hip || s.ridgeAlongX]
-  const [x0, x1] = x ? [box.minX + inset, box.maxX - inset] : [-far, far]
-  const [y0, y1] = y ? [box.minY + inset, box.maxY - inset] : [-far, far]
+  const span = (cut: boolean, min: number, max: number) => (cut ? [Math.max(min + inset, -far), Math.min(max - inset, far)] as const : [-far, far] as const)
+  const [x0, x1] = span(x, box.minX, box.maxX)
+  const [y0, y1] = span(y, box.minY, box.maxY)
   return x0 >= x1 || y0 >= y1 ? 'none' : [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
 }
 

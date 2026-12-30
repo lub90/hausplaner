@@ -1,8 +1,8 @@
 import { areaInside, areaOutside, areaWithout, unionArea } from './area.ts'
-import { storeyAbove, wallShapes } from './house.ts'
-import { along, signedArea, strip, type Vec2 } from './plane.ts'
+import { stairwells, storeyAbove, wallShapes } from './house.ts'
+import { along, bounds, signedArea, strip, type Vec2 } from './plane.ts'
 import { roofZone } from './roof.ts'
-import type { House, Storey } from './schema.ts'
+import type { House, Storey, Terrace } from './schema.ts'
 import { format, texts } from './texts.ts'
 
 // Floor and living area as in the Wohnflächenverordnung (docs/projektformat.md).
@@ -10,6 +10,8 @@ import { format, texts } from './texts.ts'
 const labels = texts.areas
 /** Rounding and slips up to a page of paper. */
 const SLIP = 0.05
+/** Clear height from which a floor counts fully, and by half. */
+const [HIGH, HALF] = [2, 1]
 /** Parts of a storey without a room that are worth a note. */
 const LEFT_OVER = 0.5
 const SHARES = { voll: 1, halb: 0.5, keine: 0 } as const
@@ -38,7 +40,7 @@ export interface StoreyAreas {
 
 export interface HouseAreas {
   storeys: StoreyAreas[]
-  terraces: { id: string; name: string; area: number; living: number }[]
+  terraces: { id: string; name: string; area: number; living: number | null; reason: string | null }[]
   /** Seen from above, all storeys united. */
   footprint: number
   floor: number | null
@@ -55,30 +57,41 @@ function zone(house: House, storey: Storey, height: number): 'all' | 'none' | Ve
   return roofZone(house, storey.hoehe_ok + height)
 }
 
+/** Only the outlines whose surrounding rectangle meets that of the room; the others cannot cut it. */
+function near(room: Vec2[], outlines: Vec2[][]): Vec2[][] {
+  const a = bounds(room)
+  return outlines.filter((outline) => {
+    const b = bounds(outline)
+    return a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY
+  })
+}
+
 function storeyAreas(house: House, storey: Storey): StoreyAreas {
   const walls = wallShapes(house)
     .filter((w) => w.storey === storey)
     .map(({ wall, length, before, after }) => strip(along(wall.von, wall.bis, -before / length), along(wall.von, wall.bis, 1 + after / length), wall.staerke))
-  const stairs = [...storey.treppen, ...house.geschosse.flatMap((g) => g.treppen.filter((t) => t.nach === storey.id))]
-    .filter((t) => t.steigungen > 3)
-    .map((t) => strip(t.von, t.bis, t.breite))
-  const cuts = [...walls, ...stairs]
-  const [high, half] = [zone(house, storey, 2), zone(house, storey, 1)]
+  const stairs = storey.treppen.filter((t) => t.steigungen > 3).map((t) => strip(t.von, t.bis, t.breite))
+  const cuts = [...walls, ...stairs, ...stairwells(house, storey)]
+  const [high, half] = [zone(house, storey, HIGH), zone(house, storey, HALF)]
+  const ceiling = storeyAbove(house, storey)?.umriss
 
   const rooms = storey.raeume.map((room): RoomArea => {
-    const within = (where: 'all' | 'none' | Vec2[]) => (where === 'none' ? 0 : areaWithout(room.umriss, cuts, where === 'all' ? undefined : where))
+    const own = near(room.umriss, cuts)
+    const within = (where: 'all' | 'none' | Vec2[]) => (where === 'none' ? 0 : areaWithout([room.umriss], own, where === 'all' ? undefined : where))
     const share = SHARES[room.wohnflaeche]
     const base = { id: room.id, name: room.name, floor: within('all'), share }
     if (share === 0) return { ...base, living: 0, reason: null }
     if (high === null || half === null) return { ...base, living: null, reason: labels.noRoof(room.name) }
+    // What reaches out of its own storey is reported there.
+    if (ceiling && areaOutside([room.umriss], ceiling) - areaOutside([room.umriss], storey.umriss) > SLIP) return { ...base, living: null, reason: labels.noCeiling(room.name) }
     return { ...base, living: share * ((within(high) + within(half)) / 2), reason: null }
   })
 
   const outlines = storey.raeume.map((r) => r.umriss)
-  const drawn = outlines.reduce((all, o) => all + Math.abs(signedArea(o)), 0)
+  const twice = rooms.reduce((all, r) => all + r.floor, 0) - (outlines.length ? areaWithout(outlines, cuts) : 0)
   const wrong = [
     ...(rooms.length ? [] : [labels.noRooms(storey.name)]),
-    ...(drawn - unionArea(outlines) > SLIP ? [labels.overlap(storey.name)] : []),
+    ...(twice > SLIP ? [labels.overlap(storey.name)] : []),
     ...(outlines.length && areaOutside(outlines, storey.umriss) > SLIP ? [labels.outside(storey.name)] : []),
   ]
   const left = Math.abs(signedArea(storey.umriss)) - areaInside([...outlines, ...cuts], storey.umriss)
@@ -93,12 +106,36 @@ function storeyAreas(house: House, storey: Storey): StoreyAreas {
   }
 }
 
+/** Whether the terrace is drawn into the house: the storey at its height has rooms or walls there. */
+function insideHouse(house: House, terrace: Terrace): boolean {
+  const storey = house.geschosse.findLast((g) => g.hoehe_ok - g.deckenstaerke <= terrace.hoehe_ok) ?? house.geschosse[0]!
+  const { dach } = house
+  // A terrace may lie on a flat roof.
+  if (dach?.form === 'flachdach' && dach.geschoss === storey.id && terrace.hoehe_ok >= storey.hoehe_ok + dach.kniestock) return false
+  return areaInside([terrace.umriss], storey.umriss) > SLIP
+}
+
+/** Why a terrace that counts must not be added as drawn. */
+function terraceReason(house: House, terrace: Terrace): string | null {
+  if (insideHouse(house, terrace)) return labels.terraceInside(terrace.name)
+  const { terrassen } = house.aussen
+  const other = terrassen.find(
+    (t) => t !== terrace && t.wohnflaeche && Math.abs(t.hoehe_ok - terrace.hoehe_ok) < HIGH && areaInside([t.umriss], terrace.umriss) > SLIP,
+  )
+  if (!other) return null
+  // The same words from both sides.
+  const [a, b] = terrassen.filter((t) => t === terrace || t === other)
+  return labels.terracesOverlap(a!.name, b!.name)
+}
+
 /** All areas of a house. `terraceShare`: how much of a terrace counts as living area. */
 export function livingAreas(house: House, terraceShare: number): HouseAreas {
   const storeys = house.geschosse.map((storey) => storeyAreas(house, storey))
-  const terraces = house.aussen.terrassen.map(({ id, name, umriss, wohnflaeche }) => {
+  const terraces = house.aussen.terrassen.map((terrace) => {
+    const { id, name, umriss, wohnflaeche } = terrace
     const area = Math.abs(signedArea(umriss))
-    return { id, name, area, living: wohnflaeche ? area * terraceShare : 0 }
+    const reason = wohnflaeche ? terraceReason(house, terrace) : null
+    return { id, name, area, living: reason ? null : wohnflaeche ? area * terraceShare : 0, reason }
   })
   return {
     storeys,
@@ -106,7 +143,7 @@ export function livingAreas(house: House, terraceShare: number): HouseAreas {
     footprint: unionArea(house.geschosse.map((g) => g.umriss)),
     floor: sum(storeys.map((s) => s.floor)),
     living: sum([...storeys.map((s) => s.living), ...terraces.map((t) => t.living)]),
-    reasons: storeys.flatMap((s) => s.reasons),
+    reasons: [...storeys.flatMap((s) => s.reasons), ...new Set(terraces.flatMap((t) => t.reason ?? []))],
   }
 }
 
@@ -122,9 +159,9 @@ export interface AreaChange {
 export function compareAreas(before: HouseAreas, after: HouseAreas): AreaChange[] {
   const lines = (all: HouseAreas) => {
     const result = new Map<string, { title: string; text: string }>()
-    const add = (key: string, name: string, floor: number | null, living: number | null) => {
+    const add = (key: string, name: string, floor: number | null, living: number | null, label = labels.floor) => {
       result.set(`${key}/living`, { title: `${labels.living} ${name}`, text: areaText(living) })
-      result.set(`${key}/floor`, { title: `${labels.floor} ${name}`, text: areaText(floor) })
+      result.set(`${key}/floor`, { title: `${label} ${name}`, text: areaText(floor) })
     }
     result.set('footprint', { title: labels.footprint, text: areaText(all.footprint) })
     add('house', labels.house, all.floor, all.living)
@@ -132,7 +169,7 @@ export function compareAreas(before: HouseAreas, after: HouseAreas): AreaChange[
       add(`storey/${s.id}`, s.name, s.floor, s.living)
       for (const r of s.rooms) add(`room/${r.id}`, `${r.name} (${r.id})`, r.floor, r.living)
     }
-    for (const t of all.terraces) add(`terrace/${t.id}`, `${t.name} (${t.id})`, t.area, t.living)
+    for (const t of all.terraces) add(`terrace/${t.id}`, `${t.name} (${t.id})`, t.area, t.living, labels.area)
     return result
   }
   const [was, now] = [lines(before), lines(after)]

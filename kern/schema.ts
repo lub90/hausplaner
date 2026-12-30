@@ -68,7 +68,7 @@ const room = z.strictObject({
   name: z.string(),
   umriss: polygon,
   bodenaufbau: id.optional(),
-  /** How the room counts as living area: fully, half (unheated conservatory) or not (cellar, heating, garage). */
+  /** How the room counts as living area: fully, half (conservatory that cannot be heated) or not (cellar, heating, garage). */
   wohnflaeche: z.enum(['voll', 'halb', 'keine']).default('voll'),
 })
 
@@ -153,4 +153,5 @@ export type House = z.infer<typeof houseSchema>
 export type Storey = House['geschosse'][number]
 export type Wall = Storey['waende'][number]
 export type Opening = Storey['oeffnungen'][number]
+export type Terrace = House['aussen']['terrassen'][number]
 export type Roof = NonNullable<House['dach']>

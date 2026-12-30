@@ -256,6 +256,11 @@ it('the check command prints the areas with the share of the project, and why th
   expect(run()).toMatch(/^Wohnfläche 126,12 m²/m)
   write('varianten/a/haus.json', { ...house, dach: null })
   expect(run()).toMatch(/^Wohnfläche unklar, Fläche aller Räume 131,12 m².*\nunklar +Raum: Ohne Dach/m)
-  write('projekt.json', project({ terrassen_anteil: 0.6 }))
-  expect(run()).toMatch(/terrassen_anteil/)
+  house.geschosse[0].raeume[0].umriss = [[0.3, 0.3], [5.3, 0.3], [5.3, 7.7], [0.3, 7.7]]
+  write('varianten/a/haus.json', house)
+  expect(run()).toMatch(/^Hinweis +Erdgeschoss: .* m² gehören zu keinem Raum/m)
+  for (const share of [0.6, -0.1]) {
+    write('projekt.json', project({ terrassen_anteil: share }))
+    expect(run()).toMatch(/terrassen_anteil/)
+  }
 })

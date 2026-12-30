@@ -34,10 +34,17 @@ export class Panels {
     if (!panel) return
     const close = button('×', () => this.show(null), { title: texts.close, className: 'close' })
     box.append(el('header', {}, el('h2', { textContent: panel.title }), close), panel.body)
-    panel.refresh()
+    this.refresh()
   }
 
+  /** A panel that fails must stop neither the page nor later updates. */
   refresh() {
-    this.#open?.refresh()
+    const panel = this.#open
+    try {
+      panel?.refresh()
+    } catch (error) {
+      console.error(error)
+      panel!.body.replaceChildren(el('p', { className: 'message error', textContent: texts.panelFailed }))
+    }
   }
 }

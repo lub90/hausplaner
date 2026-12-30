@@ -79,9 +79,10 @@ export const texts = {
   outsideAreas: 'Terrassen',
   footprint: (area: string) => `Grundfläche des Hauses von oben: ${area}`,
   roomShare: (name: string, share: number) => (share === 1 ? name : `${name} (${share === 0 ? 'zählt nicht als Wohnfläche' : 'zählt zur Hälfte'})`),
+  panelFailed: 'Das lässt sich gerade nicht anzeigen.',
   noAreas: 'Es gibt kein gültiges Haus zum Berechnen.',
   areaRules: (share: number) =>
-    `Gerechnet nach §§ 3 und 4 Wohnflächenverordnung: ab 2 m lichter Höhe voll, ab 1 m zur Hälfte, Terrassen zu ${format(share * 100, 0)} %. Unter dem Dach gilt die Unterkante der Sparren, eine Verkleidung macht die Fläche kleiner. Schornsteine, Pfeiler und Fensternischen kennt das Modell nicht.`,
+    `Gerechnet nach §§ 3 und 4 Wohnflächenverordnung: ab 2 m lichter Höhe voll, ab 1 m zur Hälfte, Terrassen zu ${(share * 100).toLocaleString('de-DE', { maximumFractionDigits: 2 })} %. Unter dem Dach gilt die Unterkante der Sparren, eine Verkleidung macht die Fläche kleiner. Schornsteine, Pfeiler und Fensternischen kennt das Modell nicht.`,
   areaChanges: 'Flächen',
   ruleCheck: 'Regeln',
   outcomes: common.outcomes,
