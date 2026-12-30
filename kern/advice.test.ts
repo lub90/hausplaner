@@ -548,13 +548,13 @@ describe('dormers, roof windows and landings', () => {
   })
 
   it('count a roof window by its length along the slope, for light and costs', () => {
-    const list = all(roofWindow())
+    const list = all(roofWindow({ abstand: 4.5 }))
     const [share, corner] = at(list, 'tageslicht', 'oben')
     expect(share![1]).toContain('Fensterfläche 1,50 m²')
     // Upper edge 2 + 1.5 · cos 30° = 3.30 m behind the eaves, 1 + 3.30 · tan 30° = 2.90 m high.
     expect(corner![1]).toContain('Oberkante liegt auf 2,90 m')
-    // Upper edge at y = 8 - 3.30 from x 4 to 5; the corner at 9.7, 0.3 is 4.7 m beside and 4.40 m before it.
-    expect(corner![1]).toContain('hinterste Ecke ist 6,44 m')
+    // Upper edge at y = 8 - 3.30 from x 4.5 to 5.5; the corner at 9.7, 0.3 is 4.2 m beside and 4.40 m before it.
+    expect(corner![1]).toContain('hinterste Ecke ist 6,08 m')
     // Door 1 × 2.1, window 1.5 × 2.2 and the roof window 1 × 1.5.
     expect(at(list, 'kosten', null)[0]![1]).toBe('Öffnungen nach draußen: 3 mit zusammen 6,90 m². Fenster in 2 Größen.')
   })
@@ -576,6 +576,22 @@ describe('dormers, roof windows and landings', () => {
   })
 
   it.each(['solar', 'schornstein'])('do not take a part for a window: %s', (art) => expect(all(roofWindow({ art }))).toEqual(all()))
+
+  it.each([[4.05, 'West', true], [4.95, 'Ost', true], [4.005, 'West', false]])('give a room also a small part, but no slip of the drawing (wall at %s, %s)', (wall, name, counts) => {
+    const list = all((h) => {
+      roofWindow()(h)
+      dg(h).raeume = [{ id: 'west', name: 'West', umriss: [[0.3, 0.3], [wall, 0.3], [wall, 7.7], [0.3, 7.7]] }, { id: 'ost', name: 'Ost', umriss: [[wall, 0.3], [9.7, 0.3], [9.7, 7.7], [wall, 7.7]] }]
+    })
+    const text = at(list, 'tageslicht', name.toLowerCase())[0]![1]
+    if (counts) expect(text).toMatch(/Fensterfläche 0,0[78] m²/)
+    else expect(text).toBe('Der Raum hat kein Fenster nach draußen.')
+  })
+
+  it('leave wide roof windows and garages out', () => {
+    expect(all(roofWindow({ abstand: 3, breite: 3 })).filter((a) => a.id === 'df')).toEqual([])
+    const garage = all((h) => (h.aussen = { nebengebaeude: [{ id: 'garage', name: 'Garage', umriss: [[3, -6], [9, -6], [9, 0], [3, 0]], hoehe_ok: 0, hoehe: 2.5 }] }))
+    expect(garage).toEqual(all())
+  })
 
   it('count a small roof window once', () => {
     const list = all((h) => {
