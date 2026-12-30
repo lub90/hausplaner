@@ -29,5 +29,51 @@ export const texts = {
   hint: (message: string) => `Hinweis     ${message}`,
   stairFoot: (id: string, bottom: string, ground: string) =>
     `Außentreppe ${id}: hoehe_von ${bottom}, Gelände am Fuß ${ground} (über Oberkante Erdgeschoss)`,
+  badRequest: 'Die Anfrage ist unvollständig oder falsch aufgebaut.',
+  requestTooLarge: 'Die Anfrage ist zu groß.',
+  unexpected: 'Unerwarteter Fehler. Einzelheiten stehen im Fenster, in dem das Programm läuft.',
+  gitCommand: (command: string) => `git ${command} ist nicht vorgesehen.`,
+  noGit: 'git ist nicht installiert. Ohne git lassen sich keine Stände speichern.',
+  gitFailed: (detail: string) => `git meldet: ${detail}`,
+  noRepository:
+    'Der Projektordner ist kein eigenes git-Repository, deshalb gibt es keine Stände. Einrichten im Projektordner mit: git init',
+  noGitUser:
+    'git kennt deinen Namen noch nicht. Bitte im Projektordner einrichten: git config user.name "Name" und git config user.email "Adresse"',
+  unknownVariant: (id: string) => `Die Variante „${id}“ gibt es nicht.`,
+  stateUnknown: (state: string) => `Der Stand „${state}“ ist nicht bekannt.`,
+  stateWithoutVariant: (id: string) => `In diesem Stand gibt es die Variante „${id}“ nicht.`,
+  stateInvalid: (detail: string) => `Dieser Stand ist nicht mehr gültig: ${detail}`,
+  stateName: (max: number) =>
+    `Der Name passt nicht. Erlaubt sind Buchstaben, Ziffern, Punkt, Unterstrich und Bindestrich, höchstens ${max} Zeichen, am Anfang ein Buchstabe oder eine Ziffer.`,
+  stateExists: (name: string, variant: string | null) => `Den Namen „${name}“ gibt es schon${variant ? ` (Variante „${variant}“)` : ''}.`,
+  savedWithoutName: (detail: string) => `Der Stand ist gespeichert, aber ohne Namen. ${detail}`,
+  noBranch: 'Im Projekt ist gerade kein Branch ausgewählt. Ein neuer Stand ginge dort leicht verloren. Bitte zuerst zu einem Branch wechseln: git switch <Branch>',
+  mergeOpen: 'Im Projekt ist eine Zusammenführung (merge) nicht abgeschlossen. Bitte erst beenden oder abbrechen.',
+  nestedRepository: 'Im Ordner der Variante liegt ein eigenes git-Repository. Seine Dateien würden nicht mitgespeichert. Bitte den Ordner .git dort entfernen oder verschieben.',
+  linkInside: 'Im Ordner der Variante liegt eine Verknüpfung. git speichert nur die Verknüpfung, nicht den Inhalt. Bitte durch die echte Datei ersetzen.',
+  houseIgnored: 'git ignoriert haus.json dieser Variante, deshalb lässt sie sich nicht speichern. Bitte die Datei .gitignore im Projekt anpassen.',
+  otherSpelling: (file: string) => `git kennt diesen Ordner in anderer Schreibweise: ${file}. Bitte den Ordner wieder so benennen.`,
+  changedMeanwhile: 'Die Variante hat sich gerade geändert. Es wurde nichts wiederhergestellt, bitte noch einmal versuchen.',
+  restoreFailed: (detail: string, undone: boolean, commit: string) =>
+    `Das Wiederherstellen ist fehlgeschlagen. ${undone ? 'Die Variante ist wie vorher.' : 'Die Dateien der Variante sind jetzt gemischt.'} Sicherung des vorherigen Zustands: ${commit}. ${detail}`,
+  saveInvalid: (detail: string) => `haus.json ist gerade ungültig und wird deshalb nicht gespeichert: ${detail}`,
+  saveMessage: (variant: string, name: string | null) => `Variante ${variant}: ${name ? `Stand „${name}“` : 'Stand gespeichert'}`,
+  backupMessage: (variant: string) => `Variante ${variant}: Sicherung vor dem Wiederherstellen`,
+  restoreMessage: (variant: string, state: string) => `Variante ${variant}: Stand „${state}“ wiederhergestellt`,
+  ignoredInTheWay: (file: string) =>
+    `Der alte Stand würde ${file} überschreiben. git ignoriert diese Datei, sie ist also nirgends gesichert. Bitte zuerst verschieben oder umbenennen.`,
+  stateUsage: `Aufruf: npm run stand -- --projekt <Projektordner> [--variante <Ordner>] <Aufgabe>
+  liste
+  speichern [--name <Name>]
+  wiederherstellen --stand <Name oder Kennung>`,
+  stateList: (variant: string, count: number) => `Variante ${variant}: ${count} ${count === 1 ? 'Stand' : 'Stände'}`,
+  stateLine: (commit: string, date: string, names: string[], message: string) =>
+    `${commit}  ${date.slice(0, 16).replace('T', ' ')}  ${names.map((n) => `„${n}“ `).join('')}${message}`,
+  unsaved: 'Es gibt Änderungen, die noch nicht gespeichert sind.',
+  saved: (variant: string, commit: string, name: string | null, created: boolean) =>
+    `Variante ${variant}: ${created ? `gespeichert als ${commit}` : `unverändert seit ${commit}`}${name ? `, Name „${name}“` : ''}`,
+  backup: (commit: string) => `Sicherung der ungespeicherten Änderungen: ${commit}`,
+  restored: (variant: string, state: string) => `Variante ${variant}: Stand „${state}“ ist wiederhergestellt.`,
+  alreadyThere: 'Dieser Stand ist schon der aktuelle.',
   noVariants: 'Noch keine Variante vorhanden.',
 }

@@ -35,10 +35,16 @@ Start mit einem Projektordner: `npm start -- --projekt ../mein-projekt`
 
 Verglichen werden Maße, Räume, Flächen und Regelergebnisse. In 3D schaltet man am selben Standort zwischen beiden um.
 
-Beim Speichern nimmt das Programm nur die Dateien der betroffenen Variante in den Commit. Wiederherstellen erzeugt einen neuen Commit, die Geschichte wird nie umgeschrieben.
+Beim Speichern nimmt das Programm nur die Dateien der betroffenen Variante in den Commit. Wiederherstellen erzeugt einen neuen Commit, die Geschichte wird nie umgeschrieben. Ungespeicherte Änderungen kommen vorher in einen eigenen Commit.
+
+- Der Projektordner muss ein eigenes git-Repository sein. Liegt er nur in einem anderen, speichert das Programm nichts.
+- Die Nachricht eines Tags nennt die Variante. Der Name erscheint nur bei ihr, von Hand gesetzte Tags bei allen.
+- Nur Projektordner von Leuten öffnen, denen du vertraust: Filter aus den git-Einstellungen des Projekts laufen schon beim Auflisten der Stände mit, Hooks beim Speichern und Wiederherstellen.
+- Ein alter Stand zeigt das alte Haus auf dem heutigen Grundstück.
+- `server/git.ts` kennt eine feste Liste von git-Befehlen, `server/states.ts` baut darauf Speichern, Liste, Ansehen und Wiederherstellen. Seite und `npm run stand` nutzen dasselbe.
 
 ## Schutz der Projektdaten
 
-- Der Server hört nur auf `127.0.0.1`. Er gibt nur die Oberfläche, das geprüfte Modell und die Bilder aus, die `umgebung.json` nennt, nie andere Dateien des Projekts.
+- Der Server hört nur auf `127.0.0.1`. Er gibt nur die Oberfläche, das geprüfte Modell und die Bilder aus, die `umgebung.json` nennt, nie andere Dateien des Projekts. Schreiben kann nur die eigene Seite, fremde Webseiten werden abgewiesen.
 - Es gibt keine Funktion zum Pushen.
 - Findet git im vertraulichen Projekt keinen `pre-push`-Hook (Push-Sperre), zeigt das Programm eine Warnung.

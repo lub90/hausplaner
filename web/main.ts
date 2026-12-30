@@ -5,13 +5,15 @@ import { createWorld, startPose, type Position, type World } from '../kern/walk.
 import type { Plot } from '../kern/schema.ts'
 import type { AppState } from '../server/load.ts'
 import { Controls, stride } from './controls.ts'
+import { button, byId } from './dom.ts'
 import { Looks, TextureStore } from './looks.ts'
+import { Panels } from './panels.ts'
 import { buildScene, disposeScene, toView, type Drawing } from './scene.ts'
+import { statesPanel, type ViewedState } from './states.ts'
 import { texts } from './texts.ts'
 
 const EYES = 1.65
 
-const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const canvas = byId<HTMLCanvasElement>('view')
 const variantList = byId<HTMLSelectElement>('variant')
 const entrance = byId<HTMLButtonElement>('entrance')
@@ -25,6 +27,8 @@ let state: AppState | null = null
 let connected = true
 let drawingError: string | null = null
 let chosen: string | null = null
+/** An old state shown instead of the current one. */
+let viewed: ViewedState | null = null
 let world: World | null = null
 let shown: Drawing | null = null
 const textures = new TextureStore()
@@ -91,6 +95,7 @@ function show() {
   if (!state) return
   const ids = state.variants.map((v) => v.id)
   if (chosen === null || !ids.includes(chosen)) chosen = state.activeVariant
+  if (viewed && viewed.variant !== chosen) viewed = null
   byId('project').textContent = state.name ?? ''
   document.title = state.name ? `${state.name} · Hausplaner` : 'Hausplaner'
   variantList.replaceChildren(
@@ -110,7 +115,7 @@ function show() {
 }
 
 function draw(plot: Plot) {
-  const nextWorld = createWorld(plot, state!.variants.find((v) => v.id === chosen)?.house ?? null)
+  const nextWorld = createWorld(plot, viewed?.house ?? state!.variants.find((v) => v.id === chosen)?.house ?? null)
   const { surroundings, images } = state!
   const next = buildScene(nextWorld, surroundings, new Looks(surroundings, images, textures))
   textures.keepOnly(Object.values(images))
@@ -148,6 +153,11 @@ function showNotes() {
   const notes: HTMLElement[] = []
   if (!connected) notes.push(note('error', texts.disconnected))
   if (drawingError) notes.push(note('error', texts.drawing, [drawingError]))
+  if (viewed) {
+    const box = note('warning', texts.viewing(viewed.label))
+    box.append(button(texts.backToNow, () => view(null)))
+    notes.push(box)
+  }
   if (state) {
     if (!state.plot) notes.push(note('error', texts.nothingToShow))
     notes.push(...state.problems.map((p) => note('error', texts.problem(p.file, p.kept), p.messages)))
@@ -155,6 +165,15 @@ function showNotes() {
   }
   byId('notes').replaceChildren(...notes)
 }
+
+function view(old: ViewedState | null) {
+  viewed = old
+  show()
+  panels.refresh()
+}
+
+const panels = new Panels()
+panels.add(statesPanel(() => chosen, () => viewed, view))
 
 let loading: Promise<void> = Promise.resolve()
 function load() {
@@ -171,6 +190,7 @@ function load() {
       return showNotes()
     }
     show()
+    panels.refresh()
   })
 }
 
@@ -194,6 +214,7 @@ function frame(now: number) {
 variantList.addEventListener('change', () => {
   chosen = variantList.value
   show()
+  panels.refresh()
   canvas.focus()
 })
 entrance.addEventListener('click', () => {

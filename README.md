@@ -2,7 +2,7 @@
 
 Begehbares 3D-Modell für Hausentwürfe im Browser. Entwürfe liegen als Textdateien in einem eigenen Projektordner und lassen sich mit Claude per Sprache ändern.
 
-Stand: erste lauffähige Version. Grundstück mit Hang, Nachbargebäude und Haus sind begehbar, die Umgebung bekommt Bilder aus dem Projekt, Änderungen an den Projektdateien erscheinen sofort. Als Nächstes kommen Varianten und Stände, siehe [docs/anforderungen.md](docs/anforderungen.md).
+Stand: erste lauffähige Version. Grundstück mit Hang, Nachbargebäude und Haus sind begehbar, die Umgebung bekommt Bilder aus dem Projekt, Änderungen an den Projektdateien erscheinen sofort. Stände einer Variante lassen sich speichern, benennen, ansehen und wiederherstellen; dafür muss der Projektordner ein eigenes git-Repository sein. Geplantes steht in [docs/anforderungen.md](docs/anforderungen.md).
 
 ## Starten
 
@@ -19,6 +19,7 @@ Dann die angezeigte Adresse im Browser öffnen. Gehen mit W, A, S, D, umsehen mi
 |---|---|
 | `npm start -- --projekt <Ordner> [--port 4173]` | Ansicht starten |
 | `npm run pruefen -- --projekt <Ordner>` | Projektdateien prüfen |
+| `npm run stand -- --projekt <Ordner> liste` | Stände einer Variante auflisten, `speichern` oder `wiederherstellen` |
 | `npm test`, `npm run typecheck` | Programm testen |
 
 Entwürfe mit Claude Code ändern: [docs/aendern-mit-claude.md](docs/aendern-mit-claude.md).

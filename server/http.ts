@@ -2,7 +2,10 @@ import { readFile } from 'node:fs/promises'
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { extname, join, sep } from 'node:path'
 import type { AddressInfo } from 'node:net'
+import { UserError } from './git.ts'
 import type { ProjectStore } from './load.ts'
+import { createRoutes, readBody, refuseWrite, TooLarge } from './requests.ts'
+import type { States } from './states.ts'
 import { texts } from './texts.ts'
 
 const TYPES: Record<string, string> = {
@@ -32,13 +35,24 @@ export interface AppServer {
   announce(): void
 }
 
-/** Read-only: the built page, the validated model and a stream of change notices. */
-export function createAppServer(store: ProjectStore, pageDir: string): AppServer {
+/** The built page, the validated model, a stream of change notices and the few requests of `createRoutes`. */
+export function createAppServer(store: ProjectStore, pageDir: string, states: States): AppServer {
+  const routes = createRoutes(states)
   const listeners = new Set<ServerResponse>()
 
   const server = createServer(async (request, response) => {
     const send = (status: number, type: string, body: string | Buffer) => {
       response.writeHead(status, { ...HEADERS, 'Content-Type': type }).end(body)
+    }
+    const sendJson = (status: number, value: unknown) => send(status, 'application/json; charset=utf-8', JSON.stringify(value))
+    const answer = async (task: () => Promise<unknown>) => {
+      try {
+        sendJson(200, await task())
+      } catch (error) {
+        if (error instanceof UserError) return sendJson(error instanceof TooLarge ? 413 : 400, { error: error.message })
+        console.error(error)
+        sendJson(500, { error: texts.unexpected })
+      }
     }
     const fail = (status: number, text: string) => send(status, 'text/plain; charset=utf-8', text)
 
@@ -52,14 +66,20 @@ export function createAppServer(store: ProjectStore, pageDir: string): AppServer
     if (site !== undefined && site !== 'same-origin' && site !== 'none' && request.url?.startsWith('/api/')) {
       return fail(403, 'Forbidden')
     }
+    const [path = '/', query] = (request.url ?? '/').split('?')
+    if (request.method === 'POST' && Object.hasOwn(routes.write, path)) {
+      const refused = refuseWrite(request)
+      if (refused) return fail(refused, 'Refused')
+      return answer(async () => routes.write[path]!(await readBody(request)))
+    }
     if (request.method !== 'GET') return fail(405, 'Method not allowed')
 
-    const [path = '/', query] = (request.url ?? '/').split('?')
-    if (path === '/api/stand') return send(200, 'application/json; charset=utf-8', JSON.stringify(store.state))
+    if (path === '/api/stand') return sendJson(200, store.state)
     if (path === '/api/bild') {
       const image = await store.image(new URLSearchParams(query).get('id') ?? '')
       return image ? send(200, image.type, image.data) : fail(404, 'Not found')
     }
+    if (Object.hasOwn(routes.read, path)) return answer(() => routes.read[path]!(new URLSearchParams(query)))
     if (path === '/api/ereignisse') {
       response.writeHead(200, { ...HEADERS, 'Content-Type': 'text/event-stream' })
       response.write(`retry: 1000\ndata: ${store.state.version}\n\n`)

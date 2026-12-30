@@ -9,7 +9,7 @@ import { parseHouse, parsePlot, parseProject, parseSurroundings, type Result } f
 import { readImage, type ImageFile } from './images.ts'
 import { texts } from './texts.ts'
 
-const MAX_BYTES = 5 * 1024 * 1024
+export const MAX_BYTES = 5 * 1024 * 1024
 /** All images are in the memory of the browser at once, with four bytes for each pixel; one shown in two ways even twice. */
 const MAX_PIXELS_TOGETHER = 200_000_000
 const PROJECT_FILE = 'projekt.json'
@@ -127,6 +127,17 @@ export class ProjectStore {
     return this.#state
   }
 
+  /** Folder of a known variant, relative to the project, with forward slashes. */
+  async folderOf(variant: string): Promise<string | null> {
+    if (!this.#project || !this.#houses.has(variant)) return null
+    try {
+      const folder = await resolveInside(this.root, `${this.#project.varianten}/${variant}`)
+      return relative(await realpath(this.root), folder).split(sep).join('/')
+    } catch {
+      return null
+    }
+  }
+
   /** An image the valid description names; checked again, because the file may have changed since. */
   async image(id: string): Promise<ImageFile | null> {
     const image = this.#surroundings && imagesOf(this.#surroundings).find((i) => i.id === id)
@@ -136,6 +147,12 @@ export class ProjectStore {
     } catch {
       return null
     }
+  }
+
+  /** The variant's house as it is on disk now. */
+  async readHouse(variant: string): Promise<Result<House>> {
+    const text = await readProjectFile(this.root, `${this.#project?.varianten}/${variant}/haus.json`)
+    return text.ok ? parseHouse(text.value) : text
   }
 
   /** Reads all files again. Calls run one after another. */

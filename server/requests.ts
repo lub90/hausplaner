@@ -1,0 +1,74 @@
+import type { IncomingMessage } from 'node:http'
+import { z } from 'zod'
+import { UserError } from './git.ts'
+import type { States } from './states.ts'
+import { texts } from './texts.ts'
+
+const MAX_BODY = 64 * 1024
+
+/** What the interface offers besides the model itself. Keys are paths. */
+export interface Routes {
+  read: Record<string, (query: URLSearchParams) => Promise<unknown>>
+  write: Record<string, (body: unknown) => Promise<unknown>>
+}
+
+function parse<T>(schema: z.ZodType<T>, value: unknown): T {
+  const result = schema.safeParse(value)
+  if (!result.success) throw new UserError(texts.badRequest)
+  return result.data
+}
+
+const required = (query: URLSearchParams, name: string) => {
+  const value = query.get(name)
+  if (!value) throw new UserError(texts.badRequest)
+  return value
+}
+
+const saveBody = z.strictObject({ variante: z.string(), name: z.string().optional() })
+const restoreBody = z.strictObject({ variante: z.string(), stand: z.string() })
+
+export function createRoutes(states: States): Routes {
+  return {
+    read: {
+      '/api/staende': (query) => states.list(required(query, 'variante')),
+      '/api/haus': (query) => states.house(required(query, 'variante'), required(query, 'stand')),
+    },
+    write: {
+      '/api/staende/speichern': async (body) => {
+        const { variante, name } = parse(saveBody, body)
+        return states.save(variante, name)
+      },
+      '/api/staende/wiederherstellen': async (body) => {
+        const { variante, stand } = parse(restoreBody, body)
+        return states.restore(variante, stand)
+      },
+    },
+  }
+}
+
+/**
+ * Status to refuse a writing request with, or null. A page from elsewhere can send requests here, but its browser
+ * always names the origin, and it may not send JSON without asking first, which this server never allows.
+ */
+export function refuseWrite(request: IncomingMessage): number | null {
+  if (request.headers.origin !== `http://${request.headers.host}`) return 403
+  const type = request.headers['content-type']?.split(';')[0]!.trim().toLowerCase()
+  return type === 'application/json' ? null : 415
+}
+
+export class TooLarge extends UserError {}
+
+/** The JSON body. */
+export async function readBody(request: IncomingMessage): Promise<unknown> {
+  const parts: Buffer[] = []
+  let size = 0
+  for await (const part of request.iterator({ destroyOnReturn: false }) as AsyncIterable<Buffer>) {
+    if ((size += part.length) > MAX_BODY) throw new TooLarge(texts.requestTooLarge)
+    parts.push(part)
+  }
+  try {
+    return JSON.parse(Buffer.concat(parts).toString('utf8'))
+  } catch {
+    throw new UserError(texts.badRequest)
+  }
+}

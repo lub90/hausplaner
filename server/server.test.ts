@@ -9,6 +9,7 @@ import { testHouse, testPlot } from '../kern/testhouse.ts'
 import { readArgs } from './args.ts'
 import { createAppServer, listen } from './http.ts'
 import { ProjectStore } from './load.ts'
+import { States } from './states.ts'
 import { watchProject } from './watch.ts'
 
 let base: string
@@ -240,20 +241,33 @@ describe('watcher', () => {
     // Late events of the set-up must not count.
     await pause(300)
     let calls = 0
+    /** Notices may come late on a busy computer, but no more than expected. */
+    const reported = async (count: number) => {
+      await vi.waitFor(() => expect(calls).toBeGreaterThanOrEqual(count), { timeout: 20_000 })
+      await pause(300)
+      expect(calls).toBe(count)
+    }
     cleanup.push(watchProject(root, () => calls++))
     await pause(100)
     write('.git/index', 'x')
     await pause(300)
     expect(calls).toBe(0)
     write('.git/config', 'x')
+    await reported(1)
+    // A new commit or name changes the list of states.
+    mkdirSync(join(root, '.git/logs'))
+    write('.git/logs/HEAD', 'x')
+    await reported(2)
+    mkdirSync(join(root, '.git/refs/tags/stand'), { recursive: true })
     await pause(300)
-    expect(calls).toBe(1)
-    for (let i = 0; i < 5; i++) {
-      write('varianten/a/haus.json', { ...testHouse(), name: `${i}` })
-      await pause(15)
-    }
+    calls = 0
+    write('.git/refs/tags/v1', 'x')
     await pause(300)
-    expect(calls).toBe(2)
+    expect(calls).toBe(0)
+    write('.git/refs/tags/stand/x', 'x')
+    await reported(1)
+    for (let i = 0; i < 5; i++) write('varianten/a/haus.json', { ...testHouse(), name: `${i}` })
+    await reported(2)
   })
 })
 
@@ -294,7 +308,7 @@ async function serve() {
   mkdirSync(page)
   writeFileSync(join(page, 'index.html'), '<title>Seite</title>')
   writeFileSync(join(base, 'geheim.txt'), 'geheim')
-  const app = createAppServer(store, page)
+  const app = createAppServer(store, page, new States(store))
   await new Promise<void>((done) => listen(app.server, 0, done))
   cleanup.push(() => {
     app.server.closeAllConnections()
@@ -310,7 +324,7 @@ const get = (port: number, path: string, options: { host?: string; method?: stri
       Host: options.host ?? `127.0.0.1:${port}`,
       ...(options.site && { 'Sec-Fetch-Site': options.site }),
     }
-    request({ host: '127.0.0.1', port, path, method: options.method ?? 'GET', headers }, (response) => {
+    request({ agent: false, host: '127.0.0.1', port, path, method: options.method ?? 'GET', headers }, (response) => {
       const parts: Buffer[] = []
       response.on('data', (part) => parts.push(part)).on('end', () => {
         const data = Buffer.concat(parts)
@@ -360,7 +374,7 @@ describe('server', () => {
     expect((await get(port, '/api/stand')).body).not.toContain('vertraulich')
   })
 
-  it('only reads', async () => {
+  it('does not accept changes of the model', async () => {
     const { port } = await serve()
     expect((await get(port, '/api/stand', { method: 'POST' })).status).toBe(405)
   })
