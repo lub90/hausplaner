@@ -63,6 +63,14 @@ describe('house errors', () => {
     ['too many landings', (h) => (h.geschosse[0].treppen[0].podeste = Array(11).fill(landing)), /podeste/],
     ['landing flight without steps', (h) => (h.geschosse[0].treppen[0].podeste = [{ ...landing, steigungen: 0 }]), /podeste\.0\.steigungen/],
     ['too many outbuildings', (h) => (h.aussen = { nebengebaeude: many(21, shed) }), /nebengebaeude/],
+    ['ground floor window in a dormer', (h) => {
+      h.dach.gauben = [{ id: 'gaube', seite: 'klein', abstand: 3, breite: 4, zurueck: 0.5, hoehe: 2.3 }]
+      h.geschosse[0].oeffnungen.push({ id: 'blick', wand: 'gaube', art: 'fenster', abstand: 1, breite: 1, hoehe: 0.4, bruestung: 1.6 })
+    }, /Wand „gaube“ gibt es/],
+    ['window in the cheek of a dormer', (h) => {
+      h.dach.gauben = [{ id: 'gaube', seite: 'klein', abstand: 3, breite: 4, zurueck: 0.5, hoehe: 2.3 }]
+      h.geschosse[1].oeffnungen = [{ id: 'blick', wand: 'gaube-a', art: 'fenster', abstand: 0.1, breite: 0.2, hoehe: 0.2, bruestung: 1.8 }]
+    }, /Wand „gaube-a“ gibt es/],
     ['too many storeys', (h) => (h.geschosse = Array.from({ length: 21 }, (_, i) => ({ ...h.geschosse[1], id: `g${i}`, waende: [], hoehe_ok: i }))), /geschosse/],
     ['too many openings', (h) => (h.geschosse[0].oeffnungen = many(2001, { wand: 'eg-s', art: 'tuer', abstand: 1, breite: 1, hoehe: 2 })), /oeffnungen/],
     ['too many walls in an outbuilding', (h) => (h.aussen = { nebengebaeude: [{ id: 'n', ...shed, waende: many(201, { von: [0, 0], bis: [3, 0], staerke: 0.1 }) }] }), /nebengebaeude\.0\.waende/],
@@ -79,6 +87,18 @@ describe('house errors', () => {
     for (const wrong of [[], Array(51).fill(layer), [{ ...layer, rohbau: 'false' }], [{ ...layer, rohbau: 1 }], [{ ...layer, dicke: 0 }], [{ ...layer, dicke: -0.1 }]]) {
       expect(layers(wrong)).toMatch(/schichten/)
     }
+  })
+  it('takes houses as large as the limits', () => {
+    const house = (change: (h: any) => void) => errors((h) => { delete h.dach; change(h) })
+    const holes = (count: number, wand: string) => many(count, { wand, art: 'fenster', breite: 0.002, hoehe: 1 }).map((o: any, i: number) => ({ ...o, abstand: i * 0.0045 }))
+    expect(house((h) => (h.geschosse = Array.from({ length: 20 }, (_, i) => ({ ...h.geschosse[1], id: `g${i}`, waende: [], hoehe_ok: i * 3 }))))).toBe('')
+    expect(house((h) => (h.geschosse[0].oeffnungen = holes(2000, 'eg-s')))).toBe('')
+    const walls = many(200, { von: [0, 0], bis: [3, 0], staerke: 0.1 }).map((w, i) => ({ ...w, id: `wand-${i}` }))
+    expect(house((h) => (h.aussen = { nebengebaeude: [{ id: 'n', ...shed, waende: walls, oeffnungen: holes(500, 'wand-0') }] }))).toBe('')
+  })
+  it('names each of very many overlapping openings once', () => {
+    const found = errors((h) => (h.geschosse[0].oeffnungen = many(2000, { wand: 'eg-s', art: 'fenster', abstand: 1, breite: 1, hoehe: 1 })))
+    expect(found.split('\n')).toHaveLength(1999)
   })
   it('takes up to 200 walls in a storey', () => {
     // Surfaces are cut at every wall, in the page itself.

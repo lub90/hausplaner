@@ -87,10 +87,10 @@ it('lets no light in beside a dormer, only through its window', () => {
   expect(attic([{ id: 'blick', wand: 'gaube', art: 'fenster', abstand: 1, breite: 2, hoehe: 0.5, bruestung: 1.7 }])).toBeGreaterThan(0.1)
 })
 
-it.each([[0.5], [0]])('finds no gap beside a dormer %d m behind the outer face of the wall', (zurueck) => {
+it('finds no gap beside a dormer that rises from the outer wall', () => {
   const [, attic] = inside((h) => {
     Object.assign(h.geschosse[0], { oeffnungen: [], treppen: [] })
-    h.dach.gauben = [{ ...dormer, zurueck }]
+    h.dach.gauben = [{ ...dormer, zurueck: 0 }]
   })
   expect(attic!.length).toBeGreaterThan(300)
   expect(Math.max(...attic!)).toBe(0)

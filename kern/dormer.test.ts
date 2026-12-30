@@ -84,6 +84,9 @@ describe('walls', () => {
     const h = house((r) => (r.dach.gauben[0].zurueck = 0))
     expect(shape(h, 'gaube')).toBeUndefined()
     expect(wallHeight(h, h.geschosse[1]!, [5, 0.15])).toBeCloseTo(2.5)
+    // Its cheeks begin inside the wall, or two faces would lie in one place.
+    const cheeks = wallShapes(h).filter((w) => w.wall.id.startsWith('gaube-'))
+    expect(cheeks.map((w) => w.wall.von)).toEqual([[expect.closeTo(3.1), expect.closeTo(0.02)], [expect.closeTo(6.9), expect.closeTo(0.02)]])
   })
   it('carry windows in the front', () => {
     const h = house((r) => (r.geschosse[1].oeffnungen = [{ id: 'f', wand: 'gaube', art: 'fenster', abstand: 1, breite: 2, hoehe: 1.2, bruestung: 1.1 }]))

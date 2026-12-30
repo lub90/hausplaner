@@ -63,6 +63,8 @@ export interface WallShape {
   top: Vec2[]
   /** Lower edge of parts that stand on the roof instead of the floor. */
   bottom?: Vec2[]
+  /** Front of a dormer. */
+  front?: true
   openings: Opening[]
 }
 
@@ -99,14 +101,14 @@ function dormerWalls(house: House): WallShape[] {
       return { storey, wall, length, before: 0, after: 0, top: [[0, height], [length, height]], openings: openingsIn(storey, id) }
     }
     const under = (p: Vec2) => roof(p) - storey.hoehe_ok
-    const front = part(d.id, d.at(d.from, d.front + d.wall / 2), d.at(d.to, d.front + d.wall / 2))
+    const front: WallShape = { ...part(d.id, d.at(d.from, d.front + d.wall / 2), d.at(d.to, d.front + d.wall / 2)), front: true }
     // Up to its outer face the front stands on the roof.
     const foot = under(d.at(d.from, d.front))
     if (!d.toFloor) front.bottom = [[0, foot], [front.length, foot]]
     const cheeks = ([['a', d.from + d.wall / 2], ['b', d.to - d.wall / 2]] as const).map(([end, u]) => {
       const cheek = part(`${d.id}-${end}`, d.at(u, inner), d.at(u, d.back))
       // It ends in a point where the main roof is as high as the dormer.
-      return { ...cheek, top: [[0, height]] as Vec2[], bottom: [[0, under(cheek.wall.von)], [cheek.length, height]] as Vec2[] }
+      return { ...cheek, openings: [], top: [[0, height]] as Vec2[], bottom: [[0, under(cheek.wall.von)], [cheek.length, height]] as Vec2[] }
     })
     return d.front > 0 ? [front, ...cheeks] : cheeks
   })
@@ -114,8 +116,7 @@ function dormerWalls(house: House): WallShape[] {
 
 /** Walls that can carry openings: those of the level and the fronts of its dormers. */
 export function openableWalls(house: House, level: Level): WallShape[] {
-  const fronts = house.dach?.gauben.map((g) => g.id) ?? []
-  const raised = fronts.length && level.id === house.dach?.geschoss ? dormerWalls(house).filter((w) => fronts.includes(w.wall.id)) : []
+  const raised = level.id === house.dach?.geschoss ? dormerWalls(house).filter((w) => w.front) : []
   return [...standing(house, level), ...raised]
 }
 
