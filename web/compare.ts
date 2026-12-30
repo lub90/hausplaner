@@ -41,8 +41,11 @@ class Chooser {
   async update(ids: string[], fallback: string | null, states: (variant: string) => Promise<SavedState[]>, newest = false) {
     const variant = ids.includes(this.#variant.value) ? this.#variant.value : (fallback ?? ids[0] ?? '')
     this.#variant.replaceChildren(...ids.map((id) => new Option(id, id, id === variant, id === variant)))
+    const found = variant ? await states(variant) : []
+    // Someone chose another variant meanwhile; its own update follows.
+    if (this.#variant.value !== variant) return
+    this.#states = found
     const keep = this.#loaded === variant ? this.#state.value : null
-    this.#states = variant ? await states(variant) : []
     const wanted = keep ?? (newest ? this.#states[0]?.commit : undefined) ?? NOW
     this.#loaded = variant
     this.#state.replaceChildren(
