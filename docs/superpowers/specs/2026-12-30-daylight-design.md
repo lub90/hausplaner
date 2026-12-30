@@ -1,0 +1,46 @@
+# Realistic daylight (#11)
+
+Issue: Realistic daylight. Design calls below were made in a diy run.
+
+## Goal
+
+One can judge how bright a room really gets: light comes from sun and sky only, through openings only.
+
+## Sun and sky (`kern/sun.ts`, `kern/sky.ts`)
+
+- `standort` in `projekt.json`: `breite`, `laenge` in degrees, `zeitzone` (IANA name, default `Europe/Berlin`).
+- Sun position from `suncalc` (npm), date and local time from the page. Tested against the published example of NREL's solar
+  position algorithm.
+- Illuminance in klx by the formulas of the IES (Gillette, Pierpoint): sun 127.5 e^(-0.21 / sin h); clear sky 0.8 + 15.5 √sin h;
+  overcast sky 0.3 + 21 sin h. Distribution over the sky: CIE clear sky and CIE overcast sky, scaled to these values.
+- Sun below the horizon: no daylight; the page says so. Twilight, moon and lamps are not modelled.
+- Without `standort` there is no sun position and none is assumed: the page says what is missing and shows an overcast sky of
+  10 klx, the usual reference for daylight factors, which needs no place.
+
+## Light in the model
+
+- Every flat surface gets a grid of measuring points (0.2 m in the house, coarser outside). For each point rays are sent over
+  the hemisphere: they end in the sky, or at a surface that passes on the light it got in the round before. Rounds with more and more rays follow each other,
+  so bounced light builds up. Calculated with `three-mesh-bvh` in background workers.
+- The result is a light map. The page adds direct sun with shadows from the graphics card, so its edges are sharp.
+- Glass lets 80 % through, for sun and sky alike. Doors have no leaf in the model, so they stand open for light as well.
+- Terrain, neighbours and the house cast shadows. Neighbours of unknown height cast none, and the page names them.
+- Points inside other solids get their value from the points beside them.
+- No other light exists in the finished picture.
+
+## Preview
+
+After a change the new geometry and the sun are visible at once, with an even light in place of the calculated one; the page
+says "Vorschau". The first round replaces it after about a second, later rounds make it more exact.
+
+## Exposure
+
+Fixed for all rooms and storeys, whatever the weather, so dark rooms stay dark. Outside, the eye adapts to the light there.
+
+## Approaches considered
+
+- `three-gpu-pathtracer`: tried. Since version 0.0.24 it needs WebGPU, calls itself not stable, and reached about one ray per pixel in 28 s on
+  integrated graphics; every step would start over.
+- Shadow maps with a constant ambient light: fast, but the ambient light is a hidden lamp.
+- Light map calculated on the processor: works everywhere, can be tested with known values, and one can walk in the finished
+  light. Chosen. Its limits: mirrors and glossy reflections are missing, and details below 0.2 m are blurred.
