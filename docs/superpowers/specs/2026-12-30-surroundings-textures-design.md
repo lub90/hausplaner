@@ -1,6 +1,6 @@
 # Surroundings with textures: design
 
-Approved by the owner in the chat on 2026-12-30. Issue #16.
+Ordered by the owner on 2026-12-30, details decided by Claude while the owner was away. Issue #16.
 
 ## Intent
 
@@ -31,7 +31,11 @@ where is described in the private project.
 - Look = `textur` and/or `farbe`. A missing or broken image: plain colour and a message that names the image.
 - A changed image has a new address, so the view loads only that one again. The position stays.
 - Broken `umgebung.json`: last valid state, as for the other files.
-- An unknown neighbour name is reported, the rest is shown.
+- An unknown neighbour name, a missing edge or eaves above the ridge are reported, the rest is shown.
+- Neighbours without a known height stay translucent, even with a look.
+- The last row of a background image goes on downwards, so no gap shows where the ground ends.
+- All fences together are at most 5000 m long.
+- The example project uses colours only; images in this repository need the owner's approval.
 
 ## Server
 
@@ -43,4 +47,5 @@ where is described in the private project.
 
 ## Checked by hand, not by tests
 
-Drawing itself. Geometry (gable walls, roof planes, fence lines) is pure and tested in `kern/`.
+Drawing itself. Geometry (gable walls, roof planes, fences) is pure and tested in `kern/`, loading and keeping images
+in `web/looks.test.ts`.
