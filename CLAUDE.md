@@ -22,3 +22,13 @@ Allgemeines Programm zum Entwerfen und Begehen von Häusern. Oberfläche und Ant
 - Flächen, Höhen und Regeln mit festen, getesteten Formeln rechnen, nie schätzen.
 - Prüfergebnis je Regel: eingehalten, verletzt oder unklar. Fehlt ein Wert oder ist ein Punkt offen, gilt unklar.
 - Das Programm führt nie `git push` aus und richtet kein Remote ein.
+
+## Project settings
+
+- Issue tracker: Markdown-Dateien unter `docs/issues/` (Labels im Kopf), bis es ein GitHub-Repository gibt
+- Merge mode: local merge commit
+- Pushing: only when the owner says so
+- CI: none
+- Review gates: security, test
+- Security policy: none (bis zur Veröffentlichung)
+- Protection: none (bis zur Veröffentlichung)
