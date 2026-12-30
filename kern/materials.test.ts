@@ -51,6 +51,7 @@ describe('format', () => {
     ['id used twice by furniture', (h) => (h.geschosse[0].moebel[0].id = 'bad'), /bad/],
     ['id used twice by a material', (h) => (h.materialien[0].id = 'bad'), /bad/],
     ['number of pieces', (h) => (h.geschosse[0].moebel = Array.from({ length: 501 }, (_, i) => ({ ...sofa, id: `m${i}` }))), /moebel/],
+    ['number of rooms, which cut the floor', (h) => (h.geschosse[1].raeume = Array.from({ length: 201 }, (_, i) => ({ id: `r${i}`, name: 'R', umriss: [[1, 1], [2, 1], [2, 2]] }))), /raeume/],
     ['number of materials', (h) => (h.materialien = Array.from({ length: 201 }, (_, i) => ({ id: `m${i}`, name: 'M', farbe: '#000000' }))), /materialien/],
   ])('refuses a wrong %s', (_, change, message) => {
     expect(parse(change)).toEqual({ ok: false, errors: expect.arrayContaining([expect.stringMatching(message)]) })

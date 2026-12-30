@@ -57,6 +57,14 @@ it('puts the image on the material when it is there', async () => {
   expect(material.color.getHex()).toBe(0xffffff)
 })
 
+it('says when an image has changed a material, because its shadow changes too', async () => {
+  const seen: (THREE.Texture | null)[] = []
+  const { material } = new Looks(surroundings(), { wiese: '/w' }, new TextureStore(), () => seen.push(material.map)).dress({ textur: 'wiese' }, 0)
+  expect(seen).toEqual([])
+  await vi.waitFor(() => expect(seen).toHaveLength(1))
+  expect(seen[0]).toBeInstanceOf(THREE.Texture)
+})
+
 it('keeps the plain colour when the image is missing or broken', async () => {
   const report = vi.spyOn(console, 'error').mockImplementation(() => {})
   load.mockRejectedValue(new Error('kaputt'))

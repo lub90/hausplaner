@@ -21,6 +21,19 @@ const OUTSIDE = 6
 /** Even light until the calculated one is there, in klx. */
 const PREVIEW = 0.6
 
+// three.js mixes fog into the finished picture. Its colour is the light of the sky here, so it has to come before exposure and
+// tone mapping. It arrives in the colour space of the screen.
+THREE.ShaderChunk.tonemapping_fragment = `#ifdef USE_FOG
+  float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, sRGBTransferEOTF( vec4( fogColor, 1.0 ) ).rgb, fogFactor );
+#endif
+${THREE.ShaderChunk.tonemapping_fragment}`
+THREE.ShaderChunk.fog_fragment = ''
+
+const SHADOW_MAP = 4096
+/** Distance of a surface to its own shadow in metres: two pixels of the shadow map, which covers `reach` to each side. */
+export const shadowBias = (reach: number) => Math.max(0.03, (4 * reach) / SHADOW_MAP)
+
 export type Progress = { kind: 'preview' | 'rounds' | 'done' | 'failed'; share: number; sun?: boolean }
 
 const onLevelGround = (sky: Outside['sky']) => sky.horizontal + (sky.sun ? sky.sun.illuminance * sky.sun.direction[2] : 0)
@@ -155,8 +168,7 @@ export class Daylight {
     this.#onProgress = onProgress
     for (const { light } of this.#suns) {
       light.castShadow = true
-      light.shadow.mapSize.set(4096, 4096)
-      light.shadow.normalBias = 0.03
+      light.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP)
       light.shadow.autoUpdate = false
       scene.add(light, light.target)
     }
@@ -210,6 +222,11 @@ export class Daylight {
   /** Lets the eye get used to the light where the viewer stands. */
   look(outside: boolean, seconds: number) {
     if (this.#outside) this.#view.toneMappingExposure = adapt(this.#view.toneMappingExposure, exposureFor(this.#outside, outside), seconds)
+  }
+
+  /** Shadows are drawn once; an image with transparent places changes them afterwards. */
+  renewShadows() {
+    for (const { light } of this.#suns) light.shadow.needsUpdate = light.visible
   }
 
   /** Draws the shadows, with and without glass, if they have changed. */
@@ -267,6 +284,7 @@ export class Daylight {
       light.position.copy(target).addScaledVector(toView(sun.direction), far)
       Object.assign(light.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.5, far: 2 * far })
       light.shadow.camera.updateProjectionMatrix()
+      light.shadow.normalBias = shadowBias(reach)
       light.shadow.needsUpdate = true
     }
   }

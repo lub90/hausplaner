@@ -53,8 +53,10 @@ export class Looks {
   readonly #textures: Map<string, Surroundings['texturen'][number]>
   readonly #images: Record<string, string>
   readonly #store: TextureStore
+  readonly #onImage: () => void
 
-  constructor(surroundings: Surroundings | null, images: Record<string, string>, store: TextureStore) {
+  constructor(surroundings: Surroundings | null, images: Record<string, string>, store: TextureStore, onImage = () => {}) {
+    this.#onImage = onImage
     this.#images = images
     this.#store = store
     this.#textures = new Map(surroundings?.texturen.map((t) => [t.id, t]))
@@ -75,6 +77,7 @@ export class Looks {
           material.map = map
           material.color.set(0xffffff)
           material.needsUpdate = true
+          this.#onImage()
         },
         // The plain colour stays.
         (error: unknown) => console.error(error),

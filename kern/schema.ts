@@ -147,9 +147,9 @@ const storey = z.strictObject({
   umriss: polygon,
   /** Material of the floor. */
   boden: id.optional(),
-  waende: z.array(wall).default([]),
+  waende: z.array(wall).max(200).default([]),
   oeffnungen: z.array(opening).default([]),
-  raeume: z.array(room).default([]),
+  raeume: z.array(room).max(200).default([]),
   treppen: z.array(stair).default([]),
   moebel: z.array(furniture).max(500).default([]),
 })

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Vec3 } from '../kern/plane.ts'
 import { chartsOf, groundUv } from './charts.ts'
-import { adapt, exposureFor, hazeOf, mapPicture, photoBrightness, skyPicture, skyTint } from './daylight.ts'
+import { adapt, exposureFor, hazeOf, mapPicture, photoBrightness, shadowBias, skyPicture, skyTint } from './daylight.ts'
 import { outsideOf, type Light } from './rounds.ts'
 
 const light = (change: Partial<Light> = {}) => outsideOf({ kind: 'sonnig', position: { altitude: 30, azimuth: 90 }, ground: 0.2, pits: [], ...change })
@@ -123,5 +123,21 @@ describe('exposure', () => {
     expect(many).toBeGreaterThan(0.1)
     expect(many).toBeLessThan(1)
     expect(adapt(3, 0.1, 60)).toBeCloseTo(0.1, 9)
+  })
+})
+
+describe('three.js', () => {
+  it('mixes the haze in before exposure and tone mapping, like the sky', () => {
+    const resolve = (text: string): string => text.replace(/#include <(\w+)>/g, (_, name: keyof typeof THREE.ShaderChunk) => resolve(THREE.ShaderChunk[name]))
+    for (const name of ['physical', 'basic'] as const) {
+      const shader = resolve(THREE.ShaderLib[name].fragmentShader)
+      const mix = [...shader.matchAll(/gl_FragColor\.rgb = mix\(.*fogFactor \)/g)]
+      expect(mix).toHaveLength(1)
+      expect(mix[0]!.index).toBeLessThan(shader.indexOf('gl_FragColor.rgb = toneMapping('))
+    }
+  })
+  it('gets a larger distance between ground and shadow on larger plots, whose shadow pixels are larger', () => {
+    expect(shadowBias(10)).toBe(0.03)
+    for (const reach of [40, 80, 123, 400]) expect(shadowBias(reach)).toBeGreaterThanOrEqual((2 * 2 * reach) / 4096)
   })
 })

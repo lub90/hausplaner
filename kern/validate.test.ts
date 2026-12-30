@@ -65,6 +65,17 @@ describe('house errors', () => {
       expect(layers(wrong)).toMatch(/schichten/)
     }
   })
+  it('takes up to 200 walls in a storey', () => {
+    // Surfaces are cut at every wall, in the page itself.
+    const walls = (count: number) => {
+      const house: any = testHouse()
+      const [wall] = house.geschosse[1].waende
+      while (house.geschosse[1].waende.length < count) house.geschosse[1].waende.push({ ...wall, id: `w${house.geschosse[1].waende.length}` })
+      return parseHouse(JSON.stringify(house))
+    }
+    expect(walls(200).ok).toBe(true)
+    expect(walls(201)).toEqual({ ok: false, errors: [expect.stringMatching(/waende/)] })
+  })
   it('refuses outlines whose sides cross', () => {
     const bow = [[0, 0], [10, 8], [10, 0], [0, 6]]
     expect(errors((h) => (h.geschosse[0].umriss = bow))).toMatch(/eg.*überschneidet/)

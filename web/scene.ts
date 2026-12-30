@@ -191,9 +191,11 @@ function terrainMesh(world: World, { material, size }: Dressed, area?: { umriss:
   geometry.computeVertexNormals()
   const tests = leaveOut(world.pits, area?.umriss)
   const result = mesh(geometry, groundMaterial(material, tests, !area), !area)
-  // Seen from below the ground is a back, yet it keeps the sun from cellar windows; the pits stay open.
-  material.shadowSide = THREE.DoubleSide
-  result.customDepthMaterial = discarding(new THREE.MeshDepthMaterial(), tests)
+  if (!area) {
+    // Seen from below the ground is a back, yet it keeps the sun from cellar windows; the pits stay open.
+    material.shadowSide = THREE.DoubleSide
+    result.customDepthMaterial = discarding(new THREE.MeshDepthMaterial(), tests)
+  }
   return result
 }
 
@@ -506,6 +508,7 @@ export function disposeScene({ group, distance }: Built) {
   for (const root of [group, distance]) root?.traverse((part) => {
     if (part instanceof THREE.Mesh || part instanceof THREE.Line || part instanceof THREE.Sprite) {
       part.geometry.dispose()
+      part.customDepthMaterial?.dispose()
       for (const material of [part.material].flat() as (THREE.Material & { map?: THREE.Texture | null })[]) {
         if (shared.has(material)) continue
         if (!material.map?.userData.kept) material.map?.dispose()
