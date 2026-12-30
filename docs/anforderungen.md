@@ -15,6 +15,7 @@
 - **2D-Plan:** jedes Geschoss so, wie es geplant und in 3D zu sehen ist, mit Maßen von Wand zu Wand, von der Wand zur 1-m- und 2-m-Linie und rund um die Möbel.
 - **Export:** Grundrisse als maßstäbliches PDF, später Schnitte und Ansichten.
 - **Offene Punkte und Gespräche:** anlegen, filtern nach Architekt, Statiker und so weiter, mit Regeln, Varianten und Stellen im Modell verknüpfen, als Liste für den nächsten Termin ausgeben.
+- **Zettel:** Punkte in 3D an jedes Bauteil oder in die Luft heften. Sie hängen dort als Icon, lassen sich öffnen, erledigen, umhängen, abnehmen und alle zusammen ausblenden. Keine Meldung beim Betreten eines Raums, keine Zettel im 2D-Plan.
 - **Beratung:** Hinweise zu Aufteilung, Tageslicht, Stauraum und Kostentreibern auf Basis der echten Maße.
 - **Architektenberater:** Ideen mit Claude besprechen. Er kennt Entwurf, Maße, Regeln und Aussehen, macht sich selbst Bilder und trennt Tatsachen von Geschmack.
 

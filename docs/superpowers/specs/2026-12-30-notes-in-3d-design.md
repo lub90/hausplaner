@@ -50,7 +50,7 @@ side of the house's inside at 1.5 m, furniture on top, rooms in the middle at 1.
   "offen", variant = the one shown.
 - An icon hangs for every point with a place, status `offen` or `wartet`, that belongs to the variant shown or to none. Its
   colour shows the priority. Points at the same place stand side by side.
-- Icons are 20 cm in size, on screen at least 20 and at most 44 pixels. They are hidden when a surface other than glass lies
+- Icons are 20 cm in size, on screen at least 26 and at most 48 pixels. They are hidden when a surface other than glass lies
   between; the ground is not considered. Pictures by `npm run bild` have no icons.
 - Clicking an icon opens a card with the note: settle, edit (form of the panel "Punkte"), move, detach. With a captured mouse, a cross in the
   middle aims, and the click releases the mouse.

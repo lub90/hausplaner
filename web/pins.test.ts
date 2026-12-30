@@ -50,8 +50,8 @@ const middle: StoredPoint['ort'] = { geschoss: 'eg', punkt: [9.7, 4], hoehe: 1.5
 it('shows icons in their size, but never too small or too large', () => {
   const pixel = 1 / 1000
   expect(iconSize(5, pixel)).toBeCloseTo(0.04)
-  expect(iconSize(0.5, pixel)).toBeCloseTo(44 * pixel)
-  expect(iconSize(50, pixel)).toBeCloseTo(20 * pixel)
+  expect(iconSize(0.5, pixel)).toBeCloseTo(48 * pixel)
+  expect(iconSize(50, pixel)).toBeCloseTo(26 * pixel)
 })
 
 describe('clicking an icon', () => {

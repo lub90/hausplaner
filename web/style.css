@@ -29,7 +29,7 @@ button, select, input, textarea { font: inherit; padding: 3px 8px; }
 #note header { display: flex; justify-content: space-between; align-items: start; gap: 8px; margin-bottom: 4px; }
 #note h2 { margin: 0; font-size: 1.1em; }
 #note .row { margin-top: 8px; }
-#pinning { position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; max-width: calc(100vw - 24px); padding: 8px 12px; background: var(--panel); border-radius: 8px; overflow-wrap: anywhere; }
+#pinning { position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%); display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; max-width: calc(100vw - 24px); padding: 8px 12px; background: var(--panel); border-radius: 8px; overflow-wrap: anywhere; }
 /* Aims at notes while the mouse is caught. */
 #cross { position: fixed; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border: 1px solid #14181c; border-radius: 50%; background: rgb(255 255 255 / 80%); pointer-events: none; }
 #panel header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }

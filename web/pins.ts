@@ -9,7 +9,7 @@ import { toView, type Built } from './scene.ts'
 // Notes as icons in the 3D view. They take no part in the light and hide behind everything but glass.
 
 /** Size in metres, and its limits on screen in pixels. */
-const [SIZE, LEAST, MOST] = [0.2, 20, 44]
+const [SIZE, LEAST, MOST] = [0.2, 26, 48]
 /** Notes nearer to each other than this hang side by side. */
 const SAME = 0.05
 /** Space between icons side by side, in icons. */

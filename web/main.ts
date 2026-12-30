@@ -156,7 +156,6 @@ function show() {
   drawingError = null
   showNotes()
   if (viewed) pinTool.stop()
-  showPinButtons()
   if (!state.plot) return plan.update()
   try {
     draw(state.plot)
@@ -166,6 +165,7 @@ function show() {
     drawingError = (error as Error).message
     showNotes()
   }
+  showPinButtons()
   plan.update()
 }
 
