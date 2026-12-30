@@ -214,8 +214,23 @@ Punkt:
 - Pflicht: `id` (im Projekt eindeutig), `titel`, `status` (offen, wartet, geklaert, verworfen), `mit` (Ansprechpartner, einer oder eine Liste), `prioritaet` (hoch, mittel, niedrig), `angelegt` (JJJJ-MM-TT)
 - Optional: `regeln`, `varianten` (Listen von ids und Ordnernamen) und `ort`, eines davon:
   - `{ bauteil: tuer-wohnen }`: ein Bauteil, Möbel, Raum oder Geschoss der gezeigten Variante
-  - `{ geschoss: eg, punkt: [3.5, 2] }`: ein Punkt in Hauskoordinaten
-  - `{ punkt: [12, 8] }`: ein Punkt auf dem Grundstück
+  - `{ bauteil: tuer-wohnen, stelle: [0.9, 0, 1.05] }`: eine genaue Stelle daran, siehe unten
+  - `{ geschoss: eg, punkt: [3.5, 2] }`: ein Punkt in Hauskoordinaten, mit `hoehe: 1.8` in der Luft über dem Fertigfußboden des Geschosses
+  - `{ punkt: [12, 8] }`: ein Punkt auf dem Grundstück, mit `hoehe` über dem Boden
+
+`stelle` sind drei Maße vom Bauteil aus. So wandert und dreht sich ein Zettel mit, wenn sich das Bauteil ändert:
+
+| Bauteil | `stelle` |
+|---|---|
+| Wand, Treppe | entlang von `von` nach `bis`, nach links, nach oben ab Fertigfußboden des Geschosses (Außentreppe: ab `hoehe_von`) |
+| Fenster, Tür, Durchgang | ab seinem Anfang entlang der Wand, nach links ab der Wandachse, nach oben ab `bruestung` |
+| Möbel | ab seiner Mitte: entlang der Breite, zur Rückseite, nach oben ab Fertigfußboden |
+| Gaube | ab ihrer vorderen Ecke: entlang der Front, nach links, nach oben ab Fertigfußboden |
+| Geschoss, Raum, Terrasse, Nebengebäude, Stütze | in Richtung der Hausachsen ab der ersten Ecke von `umriss` (Stütze: ab `ort`), nach oben ab Fertigfußboden |
+| Dach | in Richtung der Hausachsen ab der ersten Ecke von `umriss` seines Geschosses, nach oben ab dessen Fertigfußboden |
+| Dachaufbau | in Richtung der Hausachsen ab seiner ersten Ecke, nach oben ab der Unterseite des Dachs dort |
+
+Eine Zimmerdecke gehört zum Geschoss darüber, die Dachschräge innen zum Dach. Auf einer Wandfläche bleibt ein Zettel auch dann, wenn die Wand dicker oder dünner wird.
 
 Gespräch: Pflicht sind `datum` (JJJJ-MM-TT) und `mit`, optional `teilnehmer` (Liste), `variante`, `stand` (Name eines Standes), `punkte` (Liste von ids).
 

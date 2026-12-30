@@ -25,11 +25,12 @@ const optional = <T extends z.ZodType>(type: T) => z.preprocess((v) => (v === un
 // The YAML reader gives all values as text; the page sends numbers.
 const coordinate = z.union([z.number(), z.string().regex(/^[+-]?\d+(\.\d+)?$/).transform(Number)]).pipe(place)
 const point2 = z.tuple([coordinate, coordinate])
-/** A part of the house, a point in a storey (house coordinates), or a point on the plot. */
+/** A part of the house, a point in a storey (house coordinates), or a point on the plot. `stelle` is measured from the part
+ *  (kern/pins.ts), `hoehe` from the floor or the ground. */
 const location = z.union([
-  z.strictObject({ bauteil: z.string().min(1).max(500) }),
-  z.strictObject({ geschoss: z.string().min(1).max(500), punkt: point2 }),
-  z.strictObject({ punkt: point2 }),
+  z.strictObject({ bauteil: z.string().min(1).max(500), stelle: z.tuple([coordinate, coordinate, coordinate]).optional() }),
+  z.strictObject({ geschoss: z.string().min(1).max(500), punkt: point2, hoehe: coordinate.optional() }),
+  z.strictObject({ punkt: point2, hoehe: coordinate.optional() }),
 ])
 
 const pointHead = z.object({
@@ -183,6 +184,19 @@ export function editPoint(file: string | null, point: Point): string {
   if (!reads(result)) throw new Error(texts.notReadable)
   if (file.includes('\r\n')) result = result.replaceAll('\n', '\r\n')
   return file.startsWith('\uFEFF') ? `\uFEFF${result}` : result
+}
+
+const LONGEST_TITLE = 80
+
+/** Title and text of a quickly written note: its first line, and the rest. Null when nothing was written. */
+export function splitNote(note: string): { titel: string; text: string } | null {
+  const [, first, rest] = /^\s*(\S[^\n]*)([^]*)$/.exec(note.replaceAll('\r\n', '\n')) ?? []
+  if (!first) return null
+  const titel = first.replace(/\s+/g, ' ').trim()
+  if (titel.length <= LONGEST_TITLE) return { titel, text: rest!.trim() }
+  // Cut between two words if there are any; the whole line is kept in the text.
+  const start = titel.slice(0, LONGEST_TITLE + 1).replace(/\s\S*$/, '').slice(0, LONGEST_TITLE)
+  return { titel: `${start} …`, text: note.replaceAll('\r\n', '\n').trim() }
 }
 
 export interface PointFilter {

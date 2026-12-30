@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agenda, editPoint, filterPoints, noteHints, parsePoint, parseTalk, type Point } from './notes.ts'
+import { agenda, editPoint, filterPoints, noteHints, parsePoint, parseTalk, splitNote, type Point } from './notes.ts'
 import { testHouse } from './testhouse.ts'
 import { parseHouse } from './validate.ts'
 
@@ -28,6 +28,11 @@ describe('reading a point', () => {
     expect(point(`${HEAD}\nort: { bauteil: tuer }`).ort).toEqual({ bauteil: 'tuer' })
     expect(point(`${HEAD}\nort: { punkt: [3, 4] }`).ort).toEqual({ punkt: [3, 4] })
   })
+  it('reads an exact spot on an element and in the air', () => {
+    expect(point(`${HEAD}\nort: { bauteil: tuer, stelle: [0.5, -0.15, 1.204] }`).ort).toEqual({ bauteil: 'tuer', stelle: [0.5, -0.15, 1.204] })
+    expect(point(`${HEAD}\nort: { geschoss: eg, punkt: [1, 2], hoehe: 1.8 }`).ort).toEqual({ geschoss: 'eg', punkt: [1, 2], hoehe: 1.8 })
+    expect(point(`${HEAD}\nort: { punkt: [1, 2], hoehe: -0.5 }`).ort).toEqual({ punkt: [1, 2], hoehe: -0.5 })
+  })
   it('accepts Windows line ends, a byte order mark, empty lists and an empty text', () => {
     const text = '\uFEFF' + file(`${HEAD}\nregeln:\nort:`, '').replaceAll('\n', '\r\n')
     expect(parsePoint(text)).toMatchObject({ ok: true, value: { regeln: [], ort: null, text: '' } })
@@ -50,6 +55,9 @@ describe('reading a point', () => {
     ['angelegt: 2026-01-31', 'angelegt: 2026-01-31\nort: { punkt: [1, ""] }', /^ort/],
     ['angelegt: 2026-01-31', 'angelegt: 2026-01-31\nort: { punkt: [1, 5000] }', /^ort/],
     ['angelegt: 2026-01-31', 'angelegt: 2026-01-31\nort: { bauteil: a, punkt: [1, 2] }', /^ort/],
+    ...['bauteil: a, stelle: [1, 2]', 'bauteil: a, stelle: [1, 2, 3, 4]', 'bauteil: a, stelle: [1, 2, x]', 'bauteil: a, stelle: [1, 2, 5000]', 'bauteil: a, hoehe: 1', 'stelle: [1, 2, 3]', 'punkt: [1, 2], hoehe: x', 'punkt: [1, 2], hoehe: 5000'].map(
+      (ort): [string, string, RegExp] => ['angelegt: 2026-01-31', `angelegt: 2026-01-31\nort: { ${ort} }`, /^ort/],
+    ),
   ])('names the field when %j becomes %j', (from, to, message) => {
     expect(errors(file(HEAD.replace(from, to))).join('\n')).toMatch(message)
   })
@@ -149,6 +157,33 @@ describe('writing a point', () => {
     expect(parsePoint(editPoint(text, { ...point(), ort: { bauteil: 'tuer' } }))).toMatchObject({ value: { ort: { bauteil: 'tuer' } } })
     expect(editPoint(text, { ...point(), ort: null })).not.toContain('ort')
   })
+})
+
+describe('exact spots', () => {
+  it.each<Point['ort']>([{ bauteil: 'w: 1', stelle: [0.001, -2.5, 0] }, { geschoss: 'eg', punkt: [1, 2], hoehe: 0 }, { punkt: [-1, 2], hoehe: 1.25 }])('writes %j so that it reads back equal', (ort) => {
+    expect(parsePoint(editPoint(null, { ...point(), ort }))).toEqual({ ok: true, value: { ...point(), ort } })
+  })
+  it('changes only the line of the place when a note moves', () => {
+    const old = file(`${HEAD}\nort: { bauteil: tuer, stelle: [1, 0, 2] } # Klinke`)
+    expect(editPoint(old, { ...point(), ort: { bauteil: 'tuer', stelle: [1, 0, 1.5] } })).toBe(old.replace('{ bauteil: tuer, stelle: [1, 0, 2] }', '{bauteil: tuer, stelle: [1, 0, 1.5]}'))
+  })
+})
+
+describe('text of a note', () => {
+  it.each([
+    ['Steckdose fehlt', 'Steckdose fehlt', ''],
+    ['  Steckdose   fehlt \n\nZwei links,\neine rechts\n', 'Steckdose fehlt', 'Zwei links,\neine rechts'],
+    ['\n\nErst hier', 'Erst hier', ''],
+    ['a\r\nb', 'a', 'b'],
+  ])('%j has a title and a text', (note, titel, text) => expect(splitNote(note)).toEqual({ titel, text }))
+  it('shortens a long first line and keeps all of it in the text', () => {
+    const long = `${'Wort '.repeat(30)}Ende`
+    const note = splitNote(`${long}\nmehr`)!
+    expect(note.titel).toBe(`${'Wort '.repeat(16).trim()} …`)
+    expect(note.text).toBe(`${long}\nmehr`)
+    expect(splitNote('x'.repeat(600))!.titel).toBe(`${'x'.repeat(80)} …`)
+  })
+  it('is nothing without letters', () => expect([splitNote(''), splitNote(' \n ')]).toEqual([null, null]))
 })
 
 describe('lists', () => {
