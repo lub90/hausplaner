@@ -73,6 +73,7 @@ describe('a spot on an element', () => {
   const moved: [string, string, Vec3, (h: any) => void, Vec3][] = [
     ['a wall that is moved', 'eg-s', [2.15, 0.3, 1.4], (h) => h.geschosse[0].waende[0].von[1] = h.geschosse[0].waende[0].bis[1] = 1.15, [2.15, 1.3, 1.4]],
     ['a window that is moved and raised', 'fenster', [7.65, 0.15, 1], (h) => Object.assign(h.geschosse[0].oeffnungen[1], { abstand: 6, bruestung: 0.3 }), [6.65, 0.15, 1.3]],
+    ['a lamp that is moved and turned', 'wandlampe', [9.6, 4, 1.8], (h) => Object.assign(h.geschosse[0].lampen[1], { ort: [7, 7.7], drehung: 0 }), [7, 7.6, 1.8]],
     ['furniture that is turned', 'sofa', [1.5, 2, 0.8], (h) => h.geschosse[0].moebel[0].drehung = 0, [2, 2.5, 0.8]],
     ['a terrace that is moved and raised', 'terrasse', [1, -2, 1], (h) => Object.assign(h.aussen.terrassen[0], { umriss: [[1, -3], [5, -3], [5, 0], [1, 0]], hoehe_ok: 0 }), [2, -2, 1.1]],
     ['a carport that is moved and lowered', 'carport', [12, 1, 1], (h) => Object.assign(h.aussen.nebengebaeude[0], { umriss: [[12, 0], [16, 0], [16, 5], [12, 5]], hoehe_ok: -0.3 }), [13, 1, 0.9]],
@@ -143,6 +144,10 @@ describe('points without an exact spot', () => {
     [{ bauteil: 'gaube' }, [4, 0.5, 5.8]],
     [{ geschoss: 'eg', punkt: [6, 3] }, [6, 3, 1.5]],
   ]
+  it('hang no lower than the floor below a low lamp', () => {
+    const w = world((h) => Object.assign(h.geschosse[0].lampen[0], { art: 'pendel', unterkante: 0.05 }))
+    expect(spotOf(w, { bauteil: 'lampe' })).toEqual(near(at(w, [7, 4, 0])))
+  })
   it.each(usual)('hang where they can be seen: %j', (ort, place) => {
     const w = world()
     expect(spotOf(w, ort)).toEqual(near(at(w, place)))
