@@ -11,8 +11,8 @@ at least one, so that #20 can light it.
 
 - **Format.** `lampen[]` of a storey, at most 200: `id`, `name`, `art`, `ort`, `lumen`, `kelvin` (3000 if left out), optional
   `drehung`, `unterkante`, `breite`, `hoehe`.
-- **Kinds.** `decke`, `pendel`, `spot`, `wand`, `stehlampe`, `tischlampe`, each with usual sizes. The size of an opened-up lamp is
-  exact, the shape inside it simple.
+- **Kinds.** `decke`, `pendel`, `spot`, `wand`, `stehlampe`, `tischlampe`, each with usual sizes. `breite` and `hoehe` are
+  exact, without cord or rod; the shape inside them is simple.
 - **Place.** `ort` is the middle seen from above; for `wand` it is the point on the wall, and at `drehung` 0 the back faces +y, as
   for furniture.
 - **Height.** `unterkante` is the lowest point above the floor. Without it `decke`, `pendel` and `spot` hang at the ceiling or

@@ -75,7 +75,7 @@
         { "id": "licht-sofa", "name": "Deckenlampe am Sofa", "art": "decke", "ort": [8.2, 2.2], "lumen": 2500, "kelvin": 3000 },
         { "id": "stehlampe-sofa", "name": "Stehlampe am Sofa", "art": "stehlampe", "ort": [9.8, 4.5], "lumen": 800, "kelvin": 3000 },
         { "id": "licht-bad", "name": "Deckenlampe Bad", "art": "decke", "ort": [1.9, 6.8], "lumen": 1500, "kelvin": 4000 },
-        { "id": "wandlampe-bad", "name": "Wandlampe Bad", "art": "wand", "ort": [0.4, 6.8], "lumen": 400, "kelvin": 4000, "drehung": 90 },
+        { "id": "wandlampe-bad", "name": "Wandlampe Bad", "art": "wand", "ort": [1.2, 5.0875], "lumen": 400, "kelvin": 4000, "drehung": 180 },
         { "id": "licht-diele", "name": "Deckenlampe Diele", "art": "decke", "ort": [4.0, 6.8], "lumen": 1500, "kelvin": 3000 },
         { "id": "licht-garderobe", "name": "Deckenlampe Garderobe", "art": "decke", "ort": [8.3, 6.8], "lumen": 1000, "kelvin": 3000 },
         { "id": "licht-buero", "name": "Deckenlampe Büro", "art": "decke", "ort": [10.3, 6.8], "lumen": 1800, "kelvin": 4000 },
@@ -116,7 +116,7 @@
       "lampen": [
         { "id": "licht-west", "name": "Deckenlampe Zimmer West", "art": "decke", "ort": [3.2, 3.6], "lumen": 2500, "kelvin": 3000 },
         { "id": "licht-ost", "name": "Pendelleuchte Zimmer Ost", "art": "pendel", "ort": [8.8, 3.6], "lumen": 2500, "kelvin": 3000 },
-        { "id": "licht-flur-west", "name": "Wandlampe Flur", "art": "wand", "ort": [2.0, 4.8575], "lumen": 600, "kelvin": 3000, "drehung": 180 },
+        { "id": "licht-flur-west", "name": "Wandlampe Flur", "art": "wand", "ort": [3.4, 4.8575], "lumen": 600, "kelvin": 3000, "drehung": 180 },
         { "id": "licht-flur-ost", "name": "Deckenlampe Flur", "art": "decke", "ort": [9.5, 5.6], "lumen": 1500, "kelvin": 3000 }
       ]
     }
