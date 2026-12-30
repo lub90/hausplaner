@@ -131,3 +131,18 @@ export function isRectangle(polygon: Vec2[]): boolean {
   const area = (b.maxX - b.minX) * (b.maxY - b.minY)
   return area > 0 && Math.abs(Math.abs(signedArea(polygon)) - area) < 1e-6
 }
+
+/** Whether two rectangles cover each other: there is no side with one of them before it and the other behind. */
+export function overlap(a: Vec2[], b: Vec2[]): boolean {
+  return ![...edges(a), ...edges(b)].some(([p, q]) => {
+    const across = (r: Vec2) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    const [one, two] = [a.map(across), b.map(across)]
+    return Math.max(...one) <= Math.min(...two) || Math.max(...two) <= Math.min(...one)
+  })
+}
+
+/** Degrees that turn a text along a→b where y points down, always readable from below or from the right. */
+export function textTurn([ax, ay]: Vec2, [bx, by]: Vec2): number {
+  const degrees = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI
+  return degrees > 89.9 ? degrees - 180 : degrees <= -90.1 ? degrees + 180 : degrees
+}

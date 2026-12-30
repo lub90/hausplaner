@@ -16,6 +16,7 @@ import { areasPanel } from './areas.ts'
 import { floorsPanel } from './floors.ts'
 import { firstChoice, lightPanel, positionFor } from './light.ts'
 import { plansPanel } from './plans.ts'
+import { PlanView, viewerIn } from './planview.ts'
 import { rulesPanel } from './rules.ts'
 import { buildScene, disposeScene, toView, type Built } from './scene.ts'
 import { statesPanel, type ViewedState } from './states.ts'
@@ -118,7 +119,7 @@ function show() {
   variantList.disabled = ids.length < 2
   drawingError = null
   showNotes()
-  if (!state.plot) return
+  if (!state.plot) return plan.update()
   try {
     draw(state.plot)
   } catch (error) {
@@ -126,6 +127,7 @@ function show() {
     drawingError = (error as Error).message
     showNotes()
   }
+  plan.update()
 }
 
 const currentHouse = () => viewed?.house ?? state?.variants.find((v) => v.id === chosen)?.house ?? null
@@ -192,6 +194,21 @@ function view(old: ViewedState | null) {
   panels.refresh()
 }
 
+const plan = new PlanView(byId('plan'), { house: currentHouse, viewer: () => (world && at ? viewerIn(world, at, controls.heading) : null) })
+const planToggle = byId('plan-toggle')
+
+/** Switches between walking and the floor plan. The viewer stays where they are. */
+function showPlan(on: boolean) {
+  if (on) plan.open()
+  else plan.close()
+  if (on && document.pointerLockElement) document.exitPointerLock()
+  planToggle.textContent = on ? texts.view3d : texts.plan2d
+  byId('help').textContent = on ? texts.planHelp : texts.help
+  if (!on) canvas.focus()
+}
+planToggle.addEventListener('click', () => showPlan(!plan.shown))
+planToggle.textContent = texts.plan2d
+
 const panels = new Panels()
 const lights = lightPanel({ place: () => state?.place ?? null, world: () => world }, choice, light)
 panels.add(statesPanel(() => chosen, () => viewed, view))
@@ -202,6 +219,7 @@ const places = {
   visit(place: Location) {
     const pose = world && visit(world, place)
     if (pose) stand(pose)
+    if (pose && plan.shown) showPlan(false)
     return Boolean(pose)
   },
   reload: load,
@@ -239,6 +257,8 @@ let before = performance.now()
 function frame(now: number) {
   const seconds = Math.min(0.1, (now - before) / 1000)
   before = now
+  // Hidden behind the plan nothing moves, and drawing it would only cost power.
+  if (plan.shown) return
   if (world && at) {
     const by = stride(controls.pressed, controls.heading, controls.run, seconds)
     if (by[0] || by[1]) at = stood = world.move(at, by)
@@ -264,6 +284,7 @@ variantList.addEventListener('change', () => {
 })
 entrance.addEventListener('click', () => {
   goToEntrance()
+  if (plan.shown) showPlan(false)
   canvas.focus()
 })
 
