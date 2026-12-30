@@ -52,6 +52,13 @@ describe('notes', () => {
     expect(lightNotes(null, noon, world(6))).toEqual([expect.stringContaining('standort')])
     expect(lightNotes(place, noon, world(null))).toEqual([expect.stringContaining('ohne Schatten: Nachbar')])
   })
+  it('name rooms for which a lamp is assumed', () => {
+    const house = testHouse()
+    house.geschosse[0]!.raeume = [{ id: 'bad', name: 'Bad', umriss: [[0.3, 0.3], [4, 0.3], [4, 4], [0.3, 4]] }]
+    const [p, h] = [parsePlot(JSON.stringify(testPlot())), parseHouse(JSON.stringify(house))]
+    if (!p.ok || !h.ok) throw new Error('test data')
+    expect(lightNotes(place, noon, createWorld(p.value, h.value))).toContainEqual(expect.stringMatching(/Ohne Lampe im Projekt: Bad\. .*150 Lumen/))
+  })
   it('leave a low sun in peace', () => {
     const early = { ...noon, time: '06:00' }
     expect(positionFor(place, early)!.altitude).toBeLessThan(10)

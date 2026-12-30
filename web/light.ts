@@ -1,6 +1,7 @@
 import type { Place } from '../kern/schema.ts'
 import { SKIES, type SkyKind } from '../kern/sky.ts'
 import { sunPosition, type SunPosition } from '../kern/sun.ts'
+import { lampNotes } from '../kern/lamps.ts'
 import type { World } from '../kern/walk.ts'
 import type { Progress } from './daylight.ts'
 import { el } from './dom.ts'
@@ -35,6 +36,7 @@ export function lightNotes(place: Place | null, choice: LightChoice, world: Worl
     ...(place || !world ? [] : [texts.placeUnknown]),
     ...(position && position.altitude <= 0 ? [texts.night] : []),
     ...(unknown.length ? [texts.noShadowFrom(unknown)] : []),
+    ...(world?.house ? lampNotes(world.house) : []),
   ]
 }
 

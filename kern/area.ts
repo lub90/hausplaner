@@ -1,5 +1,6 @@
 import { areaPathsD, differenceD, FillRule, intersectD, unionD, type PathD, type PathsD } from 'clipper2-ts'
-import { signedArea, type Vec2 } from './plane.ts'
+import polylabel from 'polylabel'
+import { contains, middle, signedArea, type Vec2 } from './plane.ts'
 
 // Areas of outlines that may touch, overlap or turn either way.
 
@@ -73,4 +74,14 @@ export function splitBy(outline: Vec2[], holes: Vec2[][], ...layers: Vec2[][][])
     return from(mine, i + 1)
   })
   return [...from(rest, 0), ...covered]
+}
+
+/** The place in a room farthest from its edge and from what is taken in it. */
+export function widestPlace(room: Vec2[], taken: Vec2[][], precision = 0.01): { at: Vec2; radius: number } {
+  const free = difference([room], taken)
+  const outer = free.filter((ring) => signedArea(ring) > 0).sort((a, b) => signedArea(b) - signedArea(a))[0]
+  if (!outer) return { at: middle(room), radius: 0 }
+  const holes = free.filter((ring) => signedArea(ring) < 0 && contains(outer, ring[0]!))
+  const [x, y, radius] = ((p) => [p[0]!, p[1]!, p.distance])(polylabel([outer, ...holes], precision))
+  return radius > 0 ? { at: [x, y], radius } : { at: middle(outer), radius: 0 }
 }

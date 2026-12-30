@@ -198,6 +198,37 @@ it('takes the largest plot with a limited number of points', () => {
   expect(Math.max(soil.columns, soil.rows)).toBeLessThanOrEqual(101)
 })
 
+describe('lamps', () => {
+  const raeume = [{ id: 'bad', name: 'Bad', umriss: [[0.3, 0.3], [4.3, 0.3], [4.3, 4.3], [0.3, 4.3]] }]
+  const lampen = [
+    { id: 'steh', name: 'S', art: 'stehlampe', ort: [8, 3], lumen: 800, breite: 0.4, hoehe: 1.5 },
+    { id: 'wand', name: 'W', art: 'wand', ort: [9.7, 5], lumen: 400, drehung: -90, unterkante: 1.6, breite: 0.3 },
+  ]
+  const boxes = (group: THREE.Object3D) => {
+    const found: Record<string, number[]> = {}
+    group.traverse((part) => {
+      if (!(part instanceof THREE.Mesh) || !part.userData.lamp) return
+      expect(part.castShadow && part.receiveShadow).toBe(true)
+      const { min, max } = new THREE.Box3().setFromObject(part, true)
+      found[`${part.userData.lamp.id}${part.userData.lamp.shines ? '' : ' foot'}${part.userData.lamp.assumed ? ' assumed' : ''}`] = [min.x, max.x, -max.z, -min.z, min.y, max.y].map((v) => Math.round(v * 100) / 100)
+    })
+    return found
+  }
+  it('stand and hang where the project says, and in rooms without one', () => {
+    const { built } = build({ house: (h) => Object.assign(h.geschosse[0], { raeume, lampen }) })
+    // x, y and height from and to; the ground floor lies at 100 m, its ceiling at 102.7 m.
+    expect(boxes(built.group)).toEqual({
+      steh: [7.8, 8.2, 2.8, 3.2, 101.2, 101.5], 'steh foot': [7.86, 8.14, 2.86, 3.14, 100, 101.2],
+      wand: [9.58, 9.7, 4.85, 5.15, 101.6, 101.85], 'bad assumed': [2.1, 2.5, 2.1, 2.5, 102.6, 102.7],
+    })
+  })
+  it('are part of the light map', () => {
+    const { built, soil } = build({ single: true, house: (h) => Object.assign(h.geschosse[0], { lampen, treppen: [] }) })
+    chartsOf(built.group, 0.5, soil)
+    built.group.traverse((part) => { if (part instanceof THREE.Mesh && part.userData.lamp) expect(part.geometry.getAttribute('uv1')).toBeDefined() })
+  })
+})
+
 describe('materials and furniture', () => {
   const materialien = [['rot', '#ff0000'], ['gruen', '#00ff00'], ['blau', '#0000ff'], ['gelb', '#ffff00']].map(([id, farbe]) => ({ id, name: id, farbe }))
   /** Colours of the surfaces that face a way and lie at a place, on the test house at x 0 to 10 and y 0 to 8. */

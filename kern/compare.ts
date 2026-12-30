@@ -1,5 +1,6 @@
 import { flights, openableWalls } from './house.ts'
 import { along, bounds, distance, signedArea, type Vec2 } from './plane.ts'
+import { hangs, lampSize } from './lamps.ts'
 import { overhangs } from './roof.ts'
 import type { House, Level, Stair, Wall } from './schema.ts'
 import { exact, format, texts } from './texts.ts'
@@ -196,6 +197,19 @@ function parts(house: House): Part[] {
         at(labels.middle, item.ort),
         { ...degrees(labels.turn, item.drehung), place: true },
         reference(labels.material, material(item.material)),
+      ])
+    }
+    for (const lamp of storey.lampen) {
+      const { width, height } = lampSize(lamp)
+      add(labels.lamp, lamp.id, lamp.name, [
+        text(labels.type, labels.lamps[lamp.art]),
+        { label: labels.brightness, value: lamp.lumen, text: `${lamp.lumen} lm`, place: false },
+        { label: labels.lightColour, value: lamp.kelvin, text: `${lamp.kelvin} K`, place: false },
+        metres(labels.width, width),
+        metres(labels.height, height),
+        lamp.unterkante === undefined ? text(labels.underside, hangs(lamp) ? labels.atCeiling : labels.usualHeight) : metres(labels.underside, lamp.unterkante),
+        at(labels.middle, lamp.ort),
+        { ...degrees(labels.turn, lamp.drehung), place: true },
       ])
     }
     for (const stair of storey.treppen) {

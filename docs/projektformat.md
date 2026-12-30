@@ -82,6 +82,7 @@ Alle Maße im Haus stehen in **Hauskoordinaten**: Meter ab `lage.bezugspunkt`, H
   - `treppen[]`: Treppe mit `id`, `von` (unten) und `bis` (oben) auf der Mittellinie, `breite`, `steigungen`, `nach` (Geschoss). Die Deckenöffnung entsteht über der ganzen Treppe, Geländer an ihrem Rand ergeben sich von selbst.
     - `podeste[]` (optional) machen daraus eine Treppe mit mehreren Läufen: je Podest `umriss` und der Lauf, der dort weitergeht, mit `von`, `bis`, `steigungen`. `von`, `bis` und `steigungen` der Treppe selbst gelten dann für den ersten Lauf. Alle Steigungen sind gleich hoch. Die Deckenöffnung ist das Rechteck um alle Läufe und Podeste, der Boden reicht aber bis an das Ende des letzten Laufs. Dafür muss dieser parallel oder rechtwinklig zum ersten liegen.
   - `moebel[]` (optional): siehe Materialien und Möbel
+  - `lampen[]` (optional): siehe Lampen
   - Ein Untergeschoss ist ein Geschoss mit `hoehe_ok` unter 0. Lichtschächte gibt es noch nicht, Fenster unter dem Gelände meldet die Prüfung.
 - `bodenaufbauten[]`: `id`, `name`, `schichten[]` von oben nach unten mit `material`, `dicke` und `rohbau` (true bei Decke oder Bodenplatte; siehe Fußböden)
 - `dach` (oder null): `id`, `form` (satteldach, walmdach, flachdach), `geschoss` (das oberste), `neigung` in Grad, `firstrichtung` (x oder y im Haus), `kniestock` (Fußboden bis Unterkante Sparren an der Außenseite der Wand), `ueberstand`, `ueberstand_giebel` (nur Satteldach, sonst wie `ueberstand`: eine Zahl für beide Giebel oder `[klein, gross]`, zuerst der Giebel mit dem kleineren Wert in Firstrichtung; 0 bei Grenzbebauung), `dicke`, `deckung`, optional `material`. Das oberste Geschoss muss derzeit rechteckig sein.
@@ -114,6 +115,19 @@ Verwendet wird ein Material mit seiner `id`:
 - `unterkante` über dem Boden, sonst 0
 
 Breite, Tiefe und Höhe sind genau, die Form darin ist vereinfacht. Möbel versperren den Weg mit ihrem ganzen Rechteck, außer sie sind höchstens 0,6 m hoch oder hängen mindestens 1,7 m über dem Boden. Sie werfen Schatten und zählen beim Tageslicht mit. Hinweise gibt es, wenn sie in einer Wand oder näher als 0,6 m vor einer Tür stehen, über einem Treppenloch oder außerhalb des Geschosses liegen oder in Decke oder Dach ragen. Grundrisse als PDF zeigen keine Möbel.
+
+## Lampen
+
+`lampen[]` eines Geschosses, höchstens 200:
+
+- `id`, `name`, `art` (decke, pendel, spot, wand, stehlampe, tischlampe), `lumen` (Helligkeit), `kelvin` (Lichtfarbe, sonst 3000: warmweiß; 4000 ist neutralweiß)
+- `ort`: Mitte von oben gesehen, bei `wand` der Punkt auf der Wandoberfläche
+- `drehung` wie bei Möbeln, für `wand` also: bei 0 hängt sie an einer Wand Richtung +y, bei 90 Richtung −x, bei 180 Richtung −y, bei −90 Richtung +x
+- `unterkante` über dem Boden, `breite`, `hoehe` (ohne Schnur oder Stange): ohne Angabe übliche Maße. Ohne `unterkante` hängen Deckenlampe, Pendelleuchte und Einbaustrahler an Decke oder Dachschräge und wandern mit. Wandlampen sitzen dann bei 1,7 m, Stehlampen auf dem Boden, Tischlampen auf 0,75 m.
+
+Hat ein Raum keine Lampe, nimmt das Programm eine Deckenlampe an: dort, wo der Abstand zu Wänden und Treppenöffnungen am größten ist, mit 150 Lumen je m² Raumumriss und 3000 Kelvin. Sie ist in der Ansicht zu sehen. Die Prüfung und das Fenster „Licht“ nennen diese Räume, ins Projekt wird nichts geschrieben. Eine Lampe gehört zu dem Raum, in dessen Umriss ihre Mitte liegt.
+
+Lampen versperren keinen Weg, werfen aber Schatten und zählen beim Tageslicht mit. Den Raum beleuchten sie noch nicht. Hinweise gibt es, wenn sie in einer Wand oder nicht ganz im Geschoss liegen, in Decke oder Dach ragen oder unter einer Treppenöffnung an der Decke hängen sollen. Der 2D-Plan und das PDF zeigen sie nicht.
 
 ## Flächen
 

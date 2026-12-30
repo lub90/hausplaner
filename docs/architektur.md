@@ -97,6 +97,10 @@ Der Berater ist eine Anleitung für Claude Code (`docs/architekt-mit-claude.md`)
 - `kern/furniture.ts` macht aus jedem Möbel Quader innerhalb der genauen Maße und das Rechteck, das den Weg versperrt.
 - `kern/pieces.ts` teilt Böden nach Räumen, `web/materials.ts` zeichnet Muster und nutzt für Bilder denselben Weg wie die Umgebung (`web/looks.ts`).
 
+## Lampen
+
+- `kern/lamps.ts` macht aus jeder Lampe einfache Körper mit ihrem Platz an Decke, Schräge, Wand oder Boden und ergänzt angenommene Lampen für Räume ohne eigene. Ansicht, Hinweise und Vergleich nutzen dieselbe Datei.
+
 ## Messen
 
 - `kern/measuring.ts` rechnet Abstände und das Einrasten auf Ecken, Kanten und den rechten Winkel zur ersten Fläche.
