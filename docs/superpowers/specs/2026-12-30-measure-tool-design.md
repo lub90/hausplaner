@@ -38,4 +38,13 @@ Measuring in the 2D plan of #21, saving measurements, areas and angles.
 - Only automatic clear distances on a click: quick for walls, but no free measuring.
 
 Design calls: glass stops the pointer like a wall, so a click on a window never measures to something far behind it. Terrain and
-trees have no corners to snap to.
+trees have no corners to snap to. While the 2D plan of #21 is open, measuring is off and its buttons are hidden; what was
+measured is there again in 3D.
+
+## Built as
+
+- `kern/measuring.ts` calculates distances and places to snap to, `web/surfaces.ts` finds what the pointer meets,
+  `web/measuring.ts` keeps the clicks and draws.
+- A corner or edge attracts the pointer within 12 pixels. A corner or the right angle, whichever is nearer, goes before an edge.
+  The mark under the pointer shows it: orange corner, yellow edge, green right angle, white a free place.
+- Texts have the same size at any distance and are hidden while something stands in front of them.

@@ -156,11 +156,12 @@ describe('the tool in the test house', () => {
     const changed = vi.fn()
     const tool = new MeasureTool(canvas, scene, camera, changed)
     tool.use(built())
-    const lines = () => {
-      let count = 0
-      scene.traverse((part) => (count += Number('isLine2' in part)))
-      return count
+    const lineObjects = () => {
+      const found: THREE.Mesh[] = []
+      scene.traverse((part) => 'isLine2' in part && found.push(part as unknown as THREE.Mesh))
+      return found
     }
+    const lines = () => lineObjects().length
     const turn = (degrees: number) => (camera.rotation.y = (degrees * Math.PI) / 180)
     const move = (x: number, y: number) => canvas.dispatchEvent(Object.assign(new Event('pointermove'), { clientX: x, clientY: y }))
     const sprites = () => {
@@ -168,7 +169,7 @@ describe('the tool in the test house', () => {
       scene.traverse((part) => part instanceof THREE.Sprite && found.push(part))
       return found
     }
-    return { tool, canvas, camera, move, turn, lines, sprites, built, changed }
+    return { tool, canvas, camera, move, turn, lines, lineObjects, sprites, built, changed }
   }
 
   it('measures from wall to wall while the viewer turns in between', () => {
@@ -183,13 +184,21 @@ describe('the tool in the test house', () => {
     expect(written.at(-1)).toMatch(/^7,5\d m$/)
   })
   it('shows the distance under the pointer before the second click', () => {
-    const { tool, canvas, turn, lines } = start()
+    const { tool, canvas, turn, lines, lineObjects, sprites } = start()
     tool.switch(true)
     tool.tap(400, 300)
     turn(90)
     canvas.dispatchEvent(Object.assign(new Event('pointermove'), { clientX: 400, clientY: 300 }))
     tool.frame()
     expect([tool.count, lines()]).toEqual([0, 1])
+    const [line] = lineObjects()
+    const { instanceStart, instanceEnd } = line!.geometry.attributes as Record<string, THREE.InterleavedBufferAttribute>
+    const [north, west] = [toView([8, 7.7, 101.5]), toView([0.3, 4, 101.5])]
+    const near = (v: THREE.Vector3) => v.toArray().map((c) => expect.closeTo(c, 3))
+    expect(new THREE.Vector3().fromBufferAttribute(instanceStart!, 0).toArray()).toEqual(near(north))
+    expect(new THREE.Vector3().fromBufferAttribute(instanceEnd!, 0).toArray()).toEqual(near(west))
+    // The mark under the pointer, both ends and the text in the middle.
+    expect(sprites().map((s) => s.position.toArray())).toEqual([near(west), near(north), near(west), near(north.clone().lerp(west, 0.5))])
     // From (8, 7.7) to the west wall at (0.3, 4).
     expect(written.at(-1)).toBe('8,54 m')
     tool.cancel()
@@ -275,9 +284,35 @@ describe('the tool in the test house', () => {
       return sprites()[0]!.position.toArray()
     }
     expect(at(edge - 6)).toEqual([expect.closeTo(7.9, 4), expect.anything(), expect.closeTo(-5.2, 4)])
+    const right = 400 + (0.5 / 1.2) * (300 / Math.tan(Math.PI / 6))
+    expect(at(right + 6)).toEqual([expect.closeTo(8.5, 4), expect.anything(), expect.closeTo(-5.2, 4)])
     expect(at(edge - 20)[2]).toBeCloseTo(-7.7, 3)
   })
-  it('hides mark and running line when the pointer leaves the view, except for the start', () => {
+  it('snaps to an edge a few pixels below the pointer', () => {
+    // The back edge of the top, 1 m high and 1.8 m away, is the silhouette.
+    const { tool, move, sprites } = start({ furniture: [{ id: 'm', name: 'Block', art: 'block', ort: [8.2, 5.5], breite: 0.6, tiefe: 0.6, hoehe: 1 }] })
+    tool.switch(true)
+    const top = 300 + (0.5 / 1.8) * (300 / Math.tan(Math.PI / 6))
+    move(420, top - 6)
+    tool.frame()
+    expect(sprites()[0]!.position.toArray()).toEqual([expect.anything(), expect.closeTo(101, 4), expect.closeTo(-5.8, 4)])
+  })
+  it('shows only the start while the pointer is on it or outside the view', () => {
+    const { tool, canvas, move, lines, sprites } = start()
+    tool.switch(true)
+    tool.tap(400, 300)
+    const onlyStart = () => {
+      tool.frame()
+      expect([lines(), sprites().map((s) => s.position.toArray())]).toEqual([0, [toView([8, 7.7, 101.5]).toArray().map((c) => expect.closeTo(c, 3))]])
+    }
+    onlyStart()
+    move(300, 300)
+    tool.frame()
+    expect(lines()).toBe(1)
+    canvas.dispatchEvent(new Event('pointerleave'))
+    onlyStart()
+  })
+  it('shows no mark when the pointer leaves the view before the first click', () => {
     const { tool, canvas, move, sprites } = start()
     tool.switch(true)
     move(400, 300)

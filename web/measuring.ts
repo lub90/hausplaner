@@ -208,21 +208,22 @@ export class MeasureTool {
   #follow(place: Found | null, pixel: number) {
     this.#running?.dispose()
     this.#running = null
-    if (this.#mark && this.#mark.kind !== place?.kind) this.#dropMark()
-    const from = this.#points.start?.point
-    const to = place?.point ?? from
-    if (from && to) {
-      this.#running = new Drawn({ from, to }, place?.kind === 'square' ? COLOURS.square : LINE)
+    const { start } = this.#points
+    // Without a place under the pointer, the start alone stays visible.
+    const marked = place ?? start
+    if (this.#mark && this.#mark.kind !== marked?.kind) this.#dropMark()
+    if (start && place && start.point.distanceTo(place.point) >= SAME) {
+      this.#running = new Drawn({ from: start.point, to: place.point }, place.kind === 'square' ? COLOURS.square : LINE)
       this.#running.show(() => true, pixel)
       this.#group.add(this.#running.group)
     }
-    if (!place) return
+    if (!marked) return
     if (!this.#mark) {
-      this.#mark = { sprite: dotMark(COLOURS[place.kind]), kind: place.kind }
+      this.#mark = { sprite: dotMark(COLOURS[marked.kind]), kind: marked.kind }
       this.#mark.sprite.renderOrder = 12
       this.#group.add(this.#mark.sprite)
     }
-    this.#mark.sprite.position.copy(place.point)
+    this.#mark.sprite.position.copy(marked.point)
     this.#mark.sprite.scale.setScalar(POINTER * pixel)
   }
 
