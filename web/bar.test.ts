@@ -65,18 +65,29 @@ describe('menu', () => {
     expect(seen).toEqual([false])
   })
 
-  it('holds a list of choices with icon and text, which keeps its arrow keys', () => {
-    const { made, list } = menu()
-    const choices = new TestElement('select')
-    made.field('Variante', House, choices as unknown as HTMLElement)
-    made.entry('a', Sun, () => {})
-    const [label] = list.all('label') as [TestElement]
-    expect(label.textContent).toBe('Variante')
-    expect(shapes(label)).toEqual(drawn(House))
-    expect(label.all('select')).toEqual([choices])
-    list.popped = true
-    expect(press(list, 'ArrowDown', choices).preventDefault).not.toHaveBeenCalled()
-    expect(list.button('a').focused).toBe(false)
+  describe('list of choices', () => {
+    const withChoices = () => {
+      const m = menu()
+      const choices = new TestElement('select')
+      m.made.field('Variante', House, choices as unknown as HTMLElement)
+      m.made.entry('a', Sun, () => {})
+      return { ...m, choices }
+    }
+
+    it('has an icon and a text', () => {
+      const { list, choices } = withChoices()
+      const [label] = list.all('label') as [TestElement]
+      expect(label.textContent).toBe('Variante')
+      expect(shapes(label)).toEqual(drawn(House))
+      expect(label.all('select')).toEqual([choices])
+    })
+
+    it('keeps its arrow keys', () => {
+      const { list, choices } = withChoices()
+      list.popped = true
+      expect(press(list, 'ArrowDown', choices).preventDefault).not.toHaveBeenCalled()
+      expect(list.button('a').focused).toBe(false)
+    })
   })
 
   it('changes text and icon of an entry', () => {
@@ -142,12 +153,13 @@ describe('menu', () => {
     })
   })
 
-  it('leaves arrows to walking while it is closed, and other keys always', () => {
+  it.each([['arrows while it is closed', 'ArrowDown', false], ['other keys while it is open', 'w', true]])('leaves %s to walking', (_, key, open) => {
     const { made, group, list } = menu()
     made.entry('a', Sun, () => {})
-    expect(press(group, 'ArrowDown', group).stopPropagation).not.toHaveBeenCalled()
-    list.popped = true
-    expect(press(list, 'w', list.button('a')).stopPropagation).not.toHaveBeenCalled()
+    list.popped = open
+    const event = press(group, key, group)
+    expect(event.preventDefault).not.toHaveBeenCalled()
+    expect(event.stopPropagation).not.toHaveBeenCalled()
     expect(list.button('a').focused).toBe(false)
   })
 })
