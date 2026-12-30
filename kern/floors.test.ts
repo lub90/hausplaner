@@ -95,6 +95,10 @@ describe('hints', () => {
     expect(report([layer('Estrich', 0.1), slab(0.201)])).toHaveLength(1)
     expect(report([layer('Estrich', 0.1), slab(0.2), layer('Dämmung', 0.1)])).toEqual([])
   })
+  it('count down to the last marked layer, and all layers without a mark', () => {
+    expect(report([layer('Estrich', 0.1), layer('Aufbeton', 0.1, true), slab(0.15)])).toEqual([expect.stringMatching(/^Dachgeschoss: .*0,35 m/)])
+    expect(report([layer('Estrich', 0.35)])).toEqual([expect.stringMatching(/^Dachgeschoss: .*0,35 m/), expect.stringMatching(/rohbau/)])
+  })
   it('ask for the slab, and for the order when it lies on top', () => {
     expect(report(screed)).toEqual([expect.stringMatching(/„Boden“.*rohbau/)])
     expect(report([slab(0.1), layer('Estrich', 0.06)])).toEqual([expect.stringMatching(/„Boden“.*von oben nach unten/)])
