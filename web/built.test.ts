@@ -183,6 +183,14 @@ describe('things around', () => {
     const see = built.group.children.flatMap((c) => c.children).filter((c) => c instanceof THREE.Mesh && c.userData.texel === 1)
     expect(see.map(casts)).toEqual([true, false])
   })
+  it('cast shadows from both sides in every part of the house, or the sun shines through the joint below the roof', () => {
+    const { built } = build({})
+    const parts: THREE.Mesh[] = []
+    // Only parts of the house carry the mark `unlit`.
+    built.group.traverse((part) => void (part instanceof THREE.Mesh && part.castShadow && part.userData.unlit === false && parts.push(part)))
+    expect(parts.length).toBeGreaterThan(5)
+    expect(parts.flatMap((part) => [part.material].flat()).filter((m) => m.shadowSide !== THREE.DoubleSide)).toEqual([])
+  })
 })
 
 it('takes the largest plot with a limited number of points', () => {

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Sky } from '../kern/sky.ts'
-import { Bake, finish, openLight, type Outside } from './bake.ts'
+import { Bake, calm, finish, openLight, type Outside } from './bake.ts'
 import { chartsOf, type Charts } from './charts.ts'
 import { Looks, TextureStore } from './looks.ts'
 
@@ -275,4 +275,42 @@ describe('light map', () => {
     }
     expect(taken.size).toBe(charts.charts.reduce((n, c) => n + (c.columns + 2) * (c.rows + 2), 0))
   })
+})
+
+describe('smoothing', () => {
+  const charts = chartsOf(group(box([0, -1, 0], [8, 0, 8])), 0.2)
+  const top = charts.charts.find((c) => c.normal[1] > 0.9)!
+  const smooth = (value: (column: number, row: number) => number) => {
+    const light = new Float32Array(charts.texels * 3)
+    for (let row = 0; row < top.rows; row++) for (let column = 0; column < top.columns; column++) light.fill(value(column, row), (top.first + row * top.columns + column) * 3, (top.first + row * top.columns + column) * 3 + 3)
+    const { diffuse } = finish(charts, light, new Float32Array(charts.texels), outside(), new Uint8Array(charts.texels))
+    return (column: number, row: number) => diffuse[(top.first + row * top.columns + column) * 3]!
+  }
+  const inner = Array.from({ length: 30 * 30 }, (_, i) => [5 + (i % 30), 5 + Math.floor(i / 30)] as const)
+  it('takes noise away and keeps the average', () => {
+    let seed = 1
+    const noise = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 0.2 - 0.1
+    const at = smooth(() => 1 + noise())
+    const values = inner.map(([c, r]) => at(c, r))
+    const mean = values.reduce((a, b) => a + b) / values.length
+    expect(mean).toBeCloseTo(1, 2)
+    // Evenly spread noise of 10 % has a standard deviation of 5.8 %.
+    expect(Math.sqrt(values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / values.length)).toBeLessThan(0.058 / 10)
+  })
+  it('leaves an edge of light where it is', () => {
+    const at = smooth((column) => (column < 20 ? 1 : 3))
+    // The points right at the edge hold values in between, which may pull those beside them by 3 % at most.
+    for (const row of [0, 10, 20]) for (const [column, value] of [[17, 1], [18, 1], [21, 3], [22, 3]] as const) expect(Math.abs(at(column, row) / value - 1)).toBeLessThan(0.03)
+  })
+  it('mixes only points that differ by less than 30 % of their mean', () => {
+    const middle = (others: number) => {
+      const light = new Float32Array(75).fill(others).fill(1, 36, 39)
+      calm({ first: 0, columns: 5, rows: 5 } as (typeof charts.charts)[number], light, new Uint8Array(25).fill(1))
+      return light[36]!
+    }
+    // 1 and 1.367 differ by 31 % of their mean, 1 and 1.327 by 28 %.
+    expect(middle(1.367)).toBe(1)
+    expect(middle(1.327)).toBeGreaterThan(1.05)
+  })
+  it('stays dark where there is no light', () => expect(smooth(() => 0)(5, 5)).toBe(0))
 })
