@@ -134,6 +134,20 @@ describe('steps in the terrain', () => {
     expect(south.length).toBeGreaterThan(5)
     for (const { corners, uv } of south) expect(uv.map((p) => p[0])).toEqual(corners.map((c) => expect.closeTo(c[0])))
   })
+  it('takes edges that nearly meet as one, without a wall up to the natural ground between them', () => {
+    const flat = (id: string, x0: number, x1: number, z: number) => ({ id, umriss: [[x0, 0, z], [x1, 0, z], [x1, 4, z], [x0, 4, z]] })
+    // Corners rounded to millimetres leave gaps like this one of half a millimetre.
+    const between = (...steps: object[]) => stepFaces(createGround(plot(...steps))!).flatMap((s) => s.faces)
+      .filter((f) => f.corners.every((c) => Math.abs(c[0] - 5) < 0.01)).flatMap((f) => f.corners.map((c) => c[2]))
+    const [a, b, level] = [flat('a', 0, 5, 97), flat('b', 5.0005, 9, 98), flat('c', 5.0005, 9, 97)]
+    for (const heights of [between(a, b), between(b, a)]) expect([Math.min(...heights), Math.max(...heights)]).toEqual([expect.closeTo(97), expect.closeTo(98)])
+    expect([...between(a, level), ...between(level, a)]).toEqual([])
+  })
+  it('has a corner exactly where a slope begins beside an edge', () => {
+    const { faces } = stepFaces(createGround(plot(pit(), { id: 'hang', umriss: [[4.2, -3, 98], [6.3, -3, 98], [6.3, 3, 98], [4.2, 3, 98]], boeschung: 4 }))!)[0]!
+    const south = faces.flatMap((f) => f.corners).filter((c) => Math.abs(c[1]) < 0.01)
+    for (const x of [4.2, 6.3]) expect(Math.max(...south.filter((c) => Math.abs(c[0] - x) < 1e-6).map((c) => c[2]))).toBeCloseTo(98)
+  })
   it('lets the image run on around corners, and up from the height 0', () => {
     const { faces } = stepFaces(createGround(plot(pit()))!)[0]!
     expect(faces[0]!.uv).toEqual([[0, 97], [0.5, 97], [0.5, 99.7], [0, 99.7]].map((p) => p.map((v) => expect.closeTo(v))))

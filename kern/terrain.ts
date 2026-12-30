@@ -110,7 +110,7 @@ function meetings(a: Vec2, b: Vec2, outline: Vec2[]): number[] {
 /** Vertical faces between the two heights of the ground along each edge. The image starts at the height 0. */
 export function stepFaces({ surface, edges, slopes }: Ground): { id: string; faces: Quad[] }[] {
   // More than the distance up to which two edges count as one: the ground of a gap between them is not wanted.
-  const BESIDE = 1e-5
+  const BESIDE = 0.002
   // Narrow slopes need shorter pieces.
   const piece = Math.max(0.05, Math.min(0.5, ...slopes.map((s) => s.slope / 4)))
   return edges.map(({ id, outline }, index) => {
