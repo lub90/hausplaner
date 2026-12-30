@@ -6,6 +6,7 @@ export class TestElement {
   className = ''
   hidden = false
   disabled = false
+  inert = false
   value = ''
   checked = false
   onchange: (() => unknown) | null = null
@@ -36,6 +37,7 @@ export class TestElement {
       add: (name: string) => change((all) => all.add(name)),
       remove: (name: string) => change((all) => all.delete(name)),
       contains: (name: string) => names().has(name),
+      toggle: (name: string, on: boolean) => change((all) => (on ? all.add(name) : all.delete(name))),
     }
   }
   append(...children: (TestElement | string)[]) {

@@ -146,3 +146,13 @@ export function textTurn([ax, ay]: Vec2, [bx, by]: Vec2): number {
   const degrees = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI
   return degrees > 89.9 ? degrees - 180 : degrees <= -90.1 ? degrees + 180 : degrees
 }
+
+/** A point inside the outline, also for angled rooms. */
+export function inside(outline: Vec2[]): Vec2 {
+  const box = bounds(outline)
+  const centre: Vec2 = [(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2]
+  if (contains(outline, centre)) return centre
+  const steps = Array.from({ length: 19 }, (_, i) => (i + 1) / 20)
+  const points = steps.flatMap((s) => steps.map((t): Vec2 => [box.minX + (box.maxX - box.minX) * s, box.minY + (box.maxY - box.minY) * t]))
+  return points.filter((p) => contains(outline, p)).sort((a, b) => distance(a, centre) - distance(b, centre))[0] ?? middle(outline)
+}

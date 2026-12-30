@@ -1,7 +1,8 @@
-import { houseToWorld, isPassage, openableWalls, worldToHouse } from './house.ts'
+import { houseToWorld, isPassage, openableWalls, platforms, worldToHouse } from './house.ts'
 import type { Location } from './notes.ts'
 import { storeyAt } from './place.ts'
-import { along, bounds, contains, crossing, distance, distanceToSegment, middle, type Vec2 } from './plane.ts'
+import { goalOf, spotOf } from './pins.ts'
+import { along, contains, crossing, distance, distanceToSegment, inside, type Vec2 } from './plane.ts'
 import type { House, Level, Wall } from './schema.ts'
 import { startPose, type Pose, type Position, type World } from './walk.ts'
 
@@ -13,6 +14,9 @@ const ALL_AROUND = Array.from({ length: 16 }, (_, i) => (i * 360) / 16)
 const FACING = [0, 20, -20, 40, -40, 60, -60]
 const FLOOR_GAP = 0.35
 const EYES = 1.5
+/** Height of the eyes of a person, for looking up and down (web/view.ts). */
+const EYE_LEVEL = 1.58
+const STEEPEST = 85
 
 interface Target {
   /** In house coordinates. */
@@ -28,16 +32,6 @@ interface Target {
 }
 
 const normalOf = (wall: Wall) => (Math.atan2(wall.bis[1] - wall.von[1], wall.bis[0] - wall.von[0]) * 180) / Math.PI + 90
-
-/** A point inside the outline, also for angled rooms. */
-export function inside(outline: Vec2[]): Vec2 {
-  const box = bounds(outline)
-  const centre: Vec2 = [(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2]
-  if (contains(outline, centre)) return centre
-  const steps = Array.from({ length: 19 }, (_, i) => (i + 1) / 20)
-  const points = steps.flatMap((s) => steps.map((t): Vec2 => [box.minX + (box.maxX - box.minX) * s, box.minY + (box.maxY - box.minY) * t]))
-  return points.filter((p) => contains(outline, p)).sort((a, b) => distance(a, centre) - distance(b, centre))[0] ?? middle(outline)
-}
 
 /** A wall or opening of a storey or outbuilding. */
 function findInWalls(house: House, level: Level, id: string): Target | null {
@@ -99,9 +93,40 @@ function hidden(house: House, floor: number, from: Vec2, goal: Vec2): boolean {
   })
 }
 
-/** A free spot near a place, looking at it. Null when the place does not exist here or cannot be reached. */
-export function visit(world: World, location: Location): Pose | null {
+/** A free spot near the exact spot of a note, looking at it. */
+function visitSpot(world: World, location: Location): Visit | null {
   const { house, terrain } = world
+  const spot = spotOf(world, location)
+  if (!spot) return null
+  const { goal, normal, onRoof } = goalOf(world, location, spot)
+  if (onRoof) return startPose(world)
+  const point: Vec2 = [goal[0], goal[1]]
+  const target = { point, solid: true, ...(normal !== undefined && { normal }) }
+  const places: Target[] = []
+  if (house) {
+    const storey = house.geschosse.findLast((g) => g.hoehe_ok <= goal[2] + 0.01 && contains(g.umriss, point))
+    const room = storey?.raeume.find((r) => contains(r.umriss, point))
+    if (room) places.push({ ...target, floor: storey!.hoehe_ok, within: room.umriss })
+    if (storey) places.push({ ...target, floor: storey.hoehe_ok, within: storey.umriss })
+    for (const { umriss, hoehe_ok } of platforms(house)) if (contains(umriss, point)) places.push({ ...target, floor: hoehe_ok })
+  }
+  places.push({ ...target, floor: terrain([spot[0], spot[1]]) - (house?.lage.ok_eg_nn ?? 0) })
+  for (const place of places) {
+    const pose = look(world, house, place, true)
+    if (!pose) continue
+    const up = Math.atan2(spot[2] - pose.feet - EYE_LEVEL, Math.hypot(spot[0] - pose.x, spot[1] - pose.y))
+    return { ...pose, pitch: Math.max(-STEEPEST, Math.min(STEEPEST, (up * 180) / Math.PI)) }
+  }
+  return null
+}
+
+/** `pitch`: how far to look up, in degrees; without it straight ahead. */
+export type Visit = Pose & { pitch?: number }
+
+/** A free spot near a place, looking at it. Null when the place does not exist here or cannot be reached. */
+export function visit(world: World, location: Location): Visit | null {
+  const { house, terrain } = world
+  if ('bauteil' in location ? location.stelle : location.hoehe !== undefined) return visitSpot(world, location)
   if (!('bauteil' in location) && !('geschoss' in location)) {
     return look(world, null, { point: location.punkt, floor: terrain(location.punkt) }, false)
   }

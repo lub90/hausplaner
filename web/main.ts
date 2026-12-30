@@ -1,24 +1,30 @@
 import {
-  AlignVerticalSpaceAround, Box, ChartColumn, Columns2, DoorOpen, DraftingCompass, FileDown, Footprints, History, House,
-  Layers, Lightbulb, ListChecks, Map as MapIcon, MapPin, MessagesSquare, NotebookPen, Ruler, Share, SquareDashed, Sun, Trash2,
+  AlignVerticalSpaceAround, Box, ChartColumn, Columns2, DoorOpen, DraftingCompass, Eye, FileDown, Footprints, History, House,
+  Layers, Lightbulb, ListChecks, Map as MapIcon, MapPin, MessagesSquare, NotebookPen, Ruler, Share, SquareDashed, StickyNote, Sun, Trash2,
   Wrench,
 } from 'lucide'
 import * as THREE from 'three'
 import { placeName } from '../kern/place.ts'
-import { createWorld, startPose, type Pose, type Position, type World } from '../kern/walk.ts'
+import { createWorld, startPose, type Position, type World } from '../kern/walk.ts'
 import type { Location } from '../kern/notes.ts'
-import { placeHere, visit } from '../kern/visit.ts'
+import { partOf, pinned, spotOf } from '../kern/pins.ts'
+import { placeHere, visit, type Visit } from '../kern/visit.ts'
 import type { Plot } from '../kern/schema.ts'
-import type { AppState } from '../server/load.ts'
+import type { AppState, StoredPoint } from '../server/load.ts'
 import { Address, lightMark } from './address.ts'
 import { advicePanel } from './advice.ts'
+import { api } from './api.ts'
 import { Menu } from './bar.ts'
 import { comparePanel } from './compare.ts'
 import { Controls, stride } from './controls.ts'
 import { Daylight, type Progress } from './daylight.ts'
 import { button, byId, el } from './dom.ts'
 import { Looks, TextureStore } from './looks.ts'
+import { Modes, whyNoPin } from './modes.ts'
+import { NoteCard } from './notecard.ts'
 import { Panels } from './panels.ts'
+import { PinTool } from './pinning.ts'
+import { Pins, type Target } from './pins.ts'
 import { pointsPanel, talksPanel } from './points.ts'
 import { areasPanel } from './areas.ts'
 import { floorsPanel } from './floors.ts'
@@ -73,6 +79,7 @@ camera.rotation.order = 'YXZ'
 let daylight: Daylight | null = null
 const choice = firstChoice()
 const controls = new Controls(canvas)
+const pins = new Pins(canvas, scene, camera)
 const measuring = new MeasureTool(canvas, scene, camera, showMeasures)
 
 function createRenderer(): THREE.WebGLRenderer | null {
@@ -118,11 +125,10 @@ function goToEntrance() {
   stand(startPose(world))
 }
 
-function stand(pose: Pose) {
+function stand(pose: Visit) {
   at = stood = pose
   eyes = world ? eyeHeight(pose.feet, world.ceiling(pose)) : pose.feet
-  controls.heading = pose.heading
-  controls.pitch = 0
+  controls.face(pose)
 }
 
 const address = new Address({
@@ -133,7 +139,6 @@ const address = new Address({
   world: () => world,
   stand(view) {
     stand(view)
-    controls.pitch = view.pitch
     if (plan.shown) showPlan(false)
   },
   marks: document.body.dataset,
@@ -165,14 +170,18 @@ function show() {
   variantList.disabled = ids.length < 2
   drawingError = null
   showNotes()
-  if (!state.plot) return plan.update()
   try {
-    draw(state.plot)
+    if (state.plot) {
+      draw(state.plot)
+      pins.show(pinned(state.points, chosen))
+    }
   } catch (error) {
     console.error(error)
     drawingError = (error as Error).message
     showNotes()
   }
+  modes.check()
+  showPinEntries()
   plan.update()
 }
 
@@ -188,6 +197,8 @@ function draw(plot: Plot) {
   const { surroundings, images, models } = state!
   const next = buildScene(nextWorld, surroundings, models, new Looks(surroundings, images, textures, () => daylight?.renewShadows()))
   textures.keepOnly(Object.values(images))
+  // Should something fail from here on, the next call draws again.
+  drawn = ''
   world = nextWorld
   if (shown) {
     scene.remove(shown.group)
@@ -195,6 +206,7 @@ function draw(plot: Plot) {
     disposeScene(shown)
   }
   shown = next
+  pins.use(nextWorld, next)
   measuring.use(next)
   showHeights()
   scene.add(next.group)
@@ -218,10 +230,8 @@ function showMeasures() {
   clearEntry.show(texts.removeMeasures(measuring.count), Trash2)
 }
 
-/** While measuring, the pointer stays free and a click sets a point. */
+/** Use `modes.measure`, which ends pinning. */
 function measure(on: boolean) {
-  if (on && document.pointerLockElement) document.exitPointerLock()
-  controls.tap = on ? (x, y) => measuring.tap(x, y) : null
   measuring.switch(on)
   canvas.classList.toggle('measuring', on)
   measureEntry.press(on, true)
@@ -283,7 +293,7 @@ const heightsEntry = menus.move.entry(texts.heightLines, AlignVerticalSpaceAroun
 })
 heightsEntry.press(heightsOn)
 const measureEntry = menus.tools.entry(texts.measure, Ruler, () => {
-  measure(!measuring.active)
+  modes.measure(!measuring.active)
   canvas.focus()
 })
 measureEntry.press(false, true)
@@ -299,16 +309,79 @@ function showHeightsEntry() {
   heightsEntry.hidden = plan.shown || !shown?.heights?.children.length
 }
 
+const describe = ({ part, ort }: Target) => {
+  const kind = part !== null && world?.house ? partOf(world.house, part) : null
+  if (kind) return texts.pinTarget(kind.kind, kind.name ?? part!)
+  return 'geschoss' in ort ? texts.pinAir : texts.pinOutside
+}
+const pinTool = new PinTool(byId('pinning'), pins, describe, () => {
+  canvas.classList.toggle('pinning', pinTool.active)
+  pinEntry.press(pinTool.active, true)
+  if (!plan.shown) byId('help').textContent = pinTool.active ? texts.pinHelp : texts.help
+})
+const card = new NoteCard(byId('note'), {
+  save: api.savePoint,
+  reload: load,
+  variant: () => chosen,
+  edit(point) {
+    panels.show(points)
+    points.edit(point)
+  },
+  move: (point) => modes.pin(point),
+  closed: () => canvas.focus(),
+})
+
+const noPin = () => whyNoPin({ viewed, error: drawingError, plot: state?.plot, world })
+const release = () => document.pointerLockElement && document.exitPointerLock()
+const modes = new Modes({
+  measuring, pinTool, pins, card, describe, measure, release,
+  possible: () => noPin() === null,
+  shift: () => controls.run,
+  toView() {
+    if (plan.shown) showPlan(false)
+    release()
+    showPins(true)
+    canvas.focus()
+  },
+})
+controls.tap = (x, y) => modes.tap(x, y)
+
+const pinEntry = menus.notes.entry(texts.pinNote, StickyNote, () => modes.togglePin())
+pinEntry.press(false, true)
+const pinsEntry = menus.notes.entry(texts.notesShown, Eye, () => {
+  showPins(!pins.visible)
+  canvas.focus()
+})
+pinsEntry.press(true)
+
+function showPinEntries() {
+  pinsEntry.hidden = pinEntry.hidden = plan.shown
+  const reason = noPin()
+  pinEntry.button.disabled = reason !== null
+  pinEntry.button.title = reason ?? texts.pinNoteHint
+}
+
+function showPins(on: boolean) {
+  pins.visible = on
+  pinsEntry.press(on)
+  showCross()
+}
+
+function showCross() {
+  byId('cross').hidden = document.pointerLockElement !== canvas || !pins.visible
+}
+
 /** Switches between walking and the floor plan. The viewer stays where they are. */
 function showPlan(on: boolean) {
-  if (measuring.active) measure(false)
+  modes.leave()
   if (on) plan.open()
   else plan.close()
-  if (on && document.pointerLockElement) document.exitPointerLock()
+  if (on) release()
   showHeightsEntry()
   if (on) planEntry.show(texts.view3d, Box)
   else planEntry.show(texts.plan2d, MapIcon)
   showMeasures()
+  showPinEntries()
   byId('help').textContent = on ? texts.planHelp : texts.help
   if (!on) canvas.focus()
 }
@@ -327,6 +400,8 @@ const places = {
     return Boolean(pose)
   },
   reload: load,
+  pin: (point: StoredPoint) => modes.pin(point),
+  has: (place: Location) => !world || spotOf(world, place) !== null,
 }
 panels.add(comparePanel({ state: () => state, variant: () => chosen, view, viewed: () => viewed }), menus.design, Columns2)
 panels.add(areasPanel({ state: () => state, house: currentHouse }), menus.analysis, SquareDashed)
@@ -335,7 +410,8 @@ panels.add(lights, menus.tools, Sun)
 panels.add(plansPanel(() => chosen, () => viewed), menus.export, FileDown)
 panels.add(rulesPanel({ state: () => state, world: () => world }), menus.analysis, ListChecks)
 panels.add(advicePanel({ house: currentHouse, world: () => world, visit: places.visit }), menus.analysis, Lightbulb)
-panels.add(pointsPanel(places), menus.notes, MapPin)
+const points = pointsPanel(places)
+panels.add(points, menus.notes, MapPin)
 panels.add(talksPanel(places), menus.notes, MessagesSquare)
 
 let loading: Promise<void> = Promise.resolve()
@@ -354,6 +430,7 @@ function load(): Promise<void> {
     }
     show()
     panels.refresh()
+    card.refresh(state.points)
     address.arrive()
   })
   return loading
@@ -377,6 +454,8 @@ function frame(now: number) {
     daylight!.look(place === null, seconds)
     shown?.distance?.position.copy(camera.position)
     daylight!.shadows(camera)
+    pins.frame()
+    if (pinTool.active) pinTool.frame([shown?.group.id, ...camera.position, ...camera.rotation, camera.aspect].join(' '), controls.run)
     measuring.frame()
     renderer!.render(scene, camera)
   }
@@ -388,10 +467,15 @@ variantList.addEventListener('change', () => {
   canvas.focus()
 })
 
+canvas.addEventListener('pointermove', (event) => (pinTool.pointer = [event.clientX, event.clientY]))
+canvas.addEventListener('pointerleave', () => (pinTool.pointer = null))
+canvas.addEventListener('wheel', (event) => pinTool.active && pinTool.wheel(event.deltaY), { passive: true })
+document.addEventListener('pointerlockchange', showCross)
 addEventListener('keydown', (event) => {
   if (plan.shown) return
+  if (modes.key(event)) return
   const key = keyFor(event, measuring.active)
-  if (key === 'toggle') measure(!measuring.active)
+  if (key === 'toggle') modes.measure(!measuring.active)
   if (key === 'cancel') measuring.cancel()
   if (key === 'last') measuring.removeLast()
 })

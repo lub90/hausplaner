@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { testHouse, testPlot } from '../kern/testhouse.ts'
 import { UserError } from './git.ts'
 import { ProjectStore } from './load.ts'
-import { PointWriter, type PointInput } from './points.ts'
+import { pointInput, PointWriter, type PointInput } from './points.ts'
 
 let base: string
 let root: string
@@ -121,6 +121,16 @@ describe('loading', () => {
 })
 
 describe('saving', () => {
+  it('keeps the exact spot of a note, and refuses one that is no place', async () => {
+    const { store, writer } = await open()
+    const { file } = await writer.save(null, null, input({ ort: { bauteil: 'eg-s', stelle: [2.5, 0.15, 1.4] } }))
+    expect(read(file)).toContain('\nort: {bauteil: eg-s, stelle: [2.5, 0.15, 1.4]}\n')
+    await store.reload()
+    expect(store.state.points).toMatchObject([{ ort: { bauteil: 'eg-s', stelle: [2.5, 0.15, 1.4] } }])
+    for (const ort of [{ bauteil: 'eg-s', stelle: [1, 2, 1e9] }, { bauteil: 'eg-s', stelle: [1, 2, null] }, { bauteil: 'eg-s', stelle: [1, 2, 3], pfad: '../x' }, { punkt: [1, 2], hoehe: '1e3' }]) {
+      expect(pointInput.safeParse({ ...input(), ort }).success, JSON.stringify(ort)).toBe(false)
+    }
+  })
   it('creates a point with the next number and today as date', async () => {
     write('punkte/007-x.md', point('007'))
     const { store, writer } = await open()

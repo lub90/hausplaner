@@ -32,7 +32,7 @@ npm run stand -- --projekt <Projektordner> wiederherstellen --stand 'Küche nach
 
 - Neuer Punkt: Datei `punkte/<nächste Nummer>-<kurzer-titel>.md`, Felder nach [projektformat.md](projektformat.md). Die Nummer dreistellig und noch nicht vergeben, `angelegt` ist heute.
 - Nach einem Gespräch: `gespraeche/JJJJ-MM-TT-<mit>.md` anlegen, besprochene Punkte in `punkte` nennen und in ihren Dateien `status` und Text ergänzen. Eine Antwort des Ansprechpartners nie selbst erfinden.
-- Bezieht sich ein Punkt auf eine Stelle, `ort` setzen, am besten mit `bauteil`.
+- Bezieht sich ein Punkt auf eine Stelle, `ort` setzen, am besten mit `bauteil`. Er hängt dann als Zettel in der 3D-Ansicht. `stelle` und `hoehe` hat meist der Nutzer mit der Maus gesetzt: nicht ändern. Löschst oder ersetzt du ein Bauteil, an dem offene Punkte hängen, die Punkte nennen und fragen, wohin sie sollen.
 - Danach prüfen wie oben.
 
 ## Richtungen

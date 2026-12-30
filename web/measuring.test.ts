@@ -110,7 +110,7 @@ describe('clicks into the view', () => {
   function click(moved: number, measuring: boolean) {
     const view = canvas()
     const controls = new Controls(view as unknown as HTMLCanvasElement)
-    const tap = vi.fn()
+    const tap = vi.fn((_x: number, _y: number) => true)
     if (measuring) controls.tap = tap
     send(view, 'pointerdown')
     if (moved) send(view, 'pointermove', { movementX: moved })

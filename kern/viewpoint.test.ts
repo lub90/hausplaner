@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { houseToWorld, OPEN_WALL_HEIGHT, worldToHouse } from './house.ts'
-import { contains, distance, type Vec2 } from './plane.ts'
+import { inside, contains, distance, type Vec2 } from './plane.ts'
 import { testHouse, testPlot } from './testhouse.ts'
 import { parseHouse, parsePlot } from './validate.ts'
 import { parseViewpoint, poseFor, type Viewpoint } from './viewpoint.ts'
-import { inside, visit } from './visit.ts'
+import { visit } from './visit.ts'
 import { createWorld } from './walk.ts'
 
 function world(change: (h: ReturnType<typeof testHouse>, p: ReturnType<typeof testPlot>) => void = () => {}) {

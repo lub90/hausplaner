@@ -16,6 +16,10 @@ interface App {
   visit(place: Location): boolean
   /** Fetches the project again. */
   reload(): Promise<void>
+  /** Lets the user choose a place in the view; missing while that is not possible. */
+  pin?(point: StoredPoint): void
+  /** Whether the design shown has the place. */
+  has?(place: Location): boolean
 }
 
 const field = (label: string, input: HTMLElement) => el('label', { className: 'field' }, el('span', { textContent: label }), input)
@@ -50,7 +54,7 @@ function print(project: string, contact: string, points: Point[]) {
   window.print()
 }
 
-export function pointsPanel(app: App): Panel {
+export function pointsPanel(app: App): Panel & { edit(point: StoredPoint): void } {
   const contact = el('select')
   const status = el('select', {}, new Option(texts.stillOpen, 'open'), new Option(texts.all, ''), ...STATUSES.map((s) => new Option(texts.statuses[s], s)))
   const priority = el('select', {}, new Option(texts.anyPriority, ''), ...PRIORITIES.map((p) => new Option(texts.priorities[p], p)))
@@ -83,6 +87,7 @@ export function pointsPanel(app: App): Panel {
 
   /** The form stays as it is while files change; saving notices a conflict. */
   function edit(point: StoredPoint | null) {
+    if (!form.hidden) return say(texts.pointOpen, true)
     let place: Location | null = point?.ort ?? null
     const title = el('input', { type: 'text', required: true, maxLength: 500, value: point?.titel ?? '' })
     const state = el('select', {}, ...STATUSES.map((s) => option(s, texts.statuses[s], point?.status ?? 'offen')))
@@ -97,7 +102,7 @@ export function pointsPanel(app: App): Panel {
     const where = el('span')
     const setPlace = (next: Location | null) => {
       place = next
-      where.textContent = next && !('bauteil' in next) ? texts.placeOf(next) : ''
+      where.textContent = !next ? '' : !('bauteil' in next) ? texts.placeOf(next) : next.stelle ? texts.exactSpot : ''
       part.value = next && 'bauteil' in next ? next.bauteil : ''
     }
     part.addEventListener('change', () => setPlace(part.value.trim() ? { bauteil: part.value.trim() } : null))
@@ -147,6 +152,12 @@ export function pointsPanel(app: App): Panel {
     title.focus()
   }
 
+  /** A place that this design lacks, unless the point is about other variants only. */
+  function lost({ ort, varianten }: StoredPoint) {
+    const variant = app.variant()
+    return ort !== null && app.has?.(ort) === false && (!varianten.length || (variant !== null && varianten.includes(variant)))
+  }
+
   function refresh() {
     const state = app.state()
     if (!form.hidden) return
@@ -159,13 +170,13 @@ export function pointsPanel(app: App): Panel {
       ...(status.value && { status: status.value === 'open' ? ['offen', 'wartet'] : [status.value] }),
       ...(priority.value && { prioritaet: priority.value }),
     })
-    list.replaceChildren(...(points.length ? points.map((p) => pointEntry(p, go, edit)) : [el('li', { textContent: texts.noPoints })]))
+    list.replaceChildren(...(points.length ? points.map((p) => pointEntry(p, go, edit, app.pin, lost(p))) : [el('li', { textContent: texts.noPoints })]))
   }
 
-  return { title: texts.points, body, refresh }
+  return { title: texts.points, body, refresh, edit }
 }
 
-function pointEntry(p: StoredPoint, go: (place: Location) => void, edit?: (p: StoredPoint) => void) {
+function pointEntry(p: StoredPoint, go: (place: Location) => void, edit?: (p: StoredPoint) => void, pin?: (p: StoredPoint) => void, lost = false) {
   return el(
     'li',
     { className: `priority-${p.prioritaet}` },
@@ -174,11 +185,13 @@ function pointEntry(p: StoredPoint, go: (place: Location) => void, edit?: (p: St
     p.varianten.length > 0 && el('small', { textContent: texts.linkedVariants(p.varianten) }),
     p.regeln.length > 0 && el('small', { textContent: texts.linkedRules(p.regeln) }),
     p.text.trim() !== '' && el('p', { className: 'text', textContent: p.text.trim() }),
+    lost && el('p', { className: 'hint', textContent: texts.placeLost }),
     el(
       'div',
       { className: 'row' },
       p.ort && button(texts.goThere, () => go(p.ort!)),
       edit && button(texts.edit, () => edit(p), { disabled: !p.current, title: p.current ? '' : texts.faultyFile }),
+      pin && button(texts.pinPoint, () => pin(p), { disabled: !p.current, title: p.current ? '' : texts.faultyFile }),
     ),
   )
 }
