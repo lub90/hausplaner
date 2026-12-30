@@ -1,3 +1,5 @@
+import type { IconNode } from 'lucide'
+import type { Entry, Menu } from './bar.ts'
 import { button, byId, el } from './dom.ts'
 import { texts } from './texts.ts'
 
@@ -10,25 +12,24 @@ export interface Panel {
   close?(): unknown
 }
 
-/** Buttons in the bar; at most one panel is open at a time. */
+/** Entries in the menus of the bar; at most one panel is open at a time. */
 export class Panels {
-  readonly #panels: { panel: Panel; toggle: HTMLButtonElement }[] = []
+  readonly #panels: { panel: Panel; entry: Entry }[] = []
   #open: Panel | null = null
   readonly #failed = el('p', { className: 'message error', textContent: texts.panelFailed })
 
-  add(panel: Panel) {
-    const toggle = button(panel.title, () => this.show(this.#open === panel ? null : panel))
-    toggle.setAttribute('aria-expanded', 'false')
-    toggle.setAttribute('aria-controls', 'panel')
-    this.#panels.push({ panel, toggle })
-    byId('panels').append(toggle)
+  add(panel: Panel, menu: Menu, icon: IconNode) {
+    const entry = menu.entry(panel.title, icon, () => this.show(this.#open === panel ? null : panel))
+    entry.button.setAttribute('aria-controls', 'panel')
+    entry.expand(false)
+    this.#panels.push({ panel, entry })
   }
 
   show(panel: Panel | null) {
     const last = this.#open
     this.#open = panel
     if (last && last !== panel) last.close?.()
-    for (const p of this.#panels) p.toggle.setAttribute('aria-expanded', String(p.panel === panel))
+    for (const p of this.#panels) p.entry.expand(p.panel === panel)
     const box = byId('panel')
     box.hidden = panel === null
     box.replaceChildren()
