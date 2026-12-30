@@ -65,6 +65,9 @@ Von außen ist es umgekehrt. `abstand` wächst in Richtung `von` → `bis`.
 
 Außenwände liegen mit ihrer Achse eine halbe Wandstärke innerhalb des Umrisses.
 
+## Umgebung
+
+Das Aussehen von Boden, Straße, Zäunen, Nachbarhäusern, Bäumen und Ferne steht in `umgebung.json`, für alle Varianten gemeinsam. Bilder liegen im Projekt, nie im Ordner des Programms. Höhen und Grundrisse der Nachbarn stehen in `grundstueck.json` und bleiben dort. Geschätztes in `hinweis` als geschätzt kennzeichnen.
 Nach jeder Änderung an Räumen, Wänden oder Dach nennt `npm run pruefen` Wohnfläche und Raumfläche. Neue Räume bekommen einen Umriss, sonst fehlen sie in der Summe. Ob ein Raum als Wohnfläche zählt (`wohnflaeche`), im Zweifel nachfragen.
 
 ## Nicht tun

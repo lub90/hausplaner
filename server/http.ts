@@ -75,6 +75,10 @@ export function createAppServer(store: ProjectStore, pageDir: string, states: St
     if (request.method !== 'GET') return fail(405, 'Method not allowed')
 
     if (path === '/api/stand') return sendJson(200, store.state)
+    if (path === '/api/bild') {
+      const image = await store.image(new URLSearchParams(query).get('id') ?? '')
+      return image ? send(200, image.type, image.data) : fail(404, 'Not found')
+    }
     if (Object.hasOwn(routes.read, path)) return answer(() => routes.read[path]!(new URLSearchParams(query)))
     if (path === '/api/ereignisse') {
       response.writeHead(200, { ...HEADERS, 'Content-Type': 'text/event-stream' })
