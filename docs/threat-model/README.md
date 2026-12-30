@@ -48,7 +48,7 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Foreign page embeds, loads or subscribes to the model | CORP, nosniff, CSP `frame-ancestors`, no CORS, `Sec-Fetch-Site` check |
 | Foreign page saves or restores through a form or script (CSRF) | `Origin` check, `Sec-Fetch-Site` check, JSON only, no CORS (`server/http-states.test.ts`) |
 | Name, variant or state smuggles in git options or other paths | known variants only, full hashes only, checked names, literal paths after `--` (`server/states-*.test.ts`) |
-| Restoring destroys unsaved work | backup commit first, status checked again right before replacing; files git ignores stop the restore (`server/states-restore.test.ts`) |
+| Restoring destroys unsaved work | backup commit first, status checked again right before replacing; files git ignores or was told to overlook (`assume-unchanged`, `skip-worktree`) stop the restore (`server/states-restore.test.ts`, `server/states-guards.test.ts`) |
 | A comparison or view passes off a stale, invalid or different design as the chosen one | `current` marks whether a house equals its file (`server/server.test.ts`); old states are validated when read; an invalid side gives a message instead of a comparison; the note names the side on screen (page: no test) |
 | Page or foreign request writes other files through the point editor | only loaded points or a new name made by the server; the folder must lie in the project, links are refused (`server/points.test.ts`) |
 | Edit in the page overwrites a newer file | fingerprint of the file is compared, written aside and swapped (`server/points.test.ts`) |
@@ -56,10 +56,10 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Saving leaves a point file that cannot be read again | the new content is read back and compared before it is written (`kern/notes.test.ts`) |
 | YAML head builds objects, expands aliases or blocks the server | text values only, no aliases, no special types, head of at most 64 KB, count limits (`kern/notes.test.ts`) |
 | Saving sweeps in other changes, or commits into a repository around the project | commit of one folder only; own repository required (`server/states-save.test.ts`, `server/states-command.test.ts`) |
-| A state is reported as saved but does not hold the house (ignored file, repository inside the variant) | refused before saving (`server/states-guards.test.ts`) |
+| A state is reported as saved but does not hold the house (ignored or overlooked file, link, repository inside the variant) | refused before saving (`server/states-guards.test.ts`) |
 | Restoring stops halfway and leaves a mixture of old and new files | return to the backup commit, which the message names (`server/states-restore.test.ts`) |
 | Saving during a merge hides conflicts, or on no branch gets lost | refused (`server/states-guards.test.ts`) |
-| Git settings in a project folder start a program | `core.fsmonitor` is switched off (`server/states-guards.test.ts`); filters run when states are listed or saved, hooks when they are saved: only open project folders from people you trust |
+| Git settings in a project folder start a program or reach the network | `core.fsmonitor`, `log.showSignature` and fetching missing objects are switched off (`server/states-guards.test.ts`); filters run when states are listed or saved, hooks when they are saved: only open project folders from people you trust |
 | Access from the network | binding to 127.0.0.1 |
 | Path traversal to files outside the page | normalised path must stay in `dist/` |
 | Project reference leaves the folder | realpath check on loading, for images again on every request |

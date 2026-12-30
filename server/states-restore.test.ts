@@ -81,6 +81,40 @@ describe.concurrent('viewing and restoring', () => {
     expect(kit.read('varianten/a/alt.md/x.tmp')).toBe('eigene Notiz')
   })
 
+  it('stops before a folder of the old state replaces a file git ignores', async ({ kit }) => {
+    const states = await kit.open()
+    mkdirSync(join(kit.root, 'varianten/a/plaene'))
+    kit.write('varianten/a/plaene/x.md', 'alt')
+    const { commit } = await states.save('a')
+    rmSync(join(kit.root, 'varianten/a/plaene'), { recursive: true })
+    await states.save('a')
+    kit.write('.gitignore', 'plaene\n')
+    kit.write('varianten/a/plaene', 'eigene Notiz')
+    await expect(states.restore('a', commit)).rejects.toThrow(/plaene/)
+    expect(kit.read('varianten/a/plaene')).toBe('eigene Notiz')
+  })
+
+  it('names a state without a name by its short hash', async ({ kit }) => {
+    const states = await kit.open()
+    const { commit } = await states.save('a')
+    kit.write('varianten/a/haus.json', house('zwei'))
+    await states.save('a')
+    await states.restore('a', commit)
+    expect((await states.list('a')).states[0]!.message).toContain(`„${commit.slice(0, 8)}“`)
+  })
+
+  it('saves and restores in the folder the project names for its variants', async ({ kit }) => {
+    kit.write('projekt.json', { format: 1, name: 'Test', vertraulich: false, grundstueck: 'grundstueck.json', varianten: 'entwuerfe' })
+    mkdirSync(join(kit.root, 'entwuerfe/a'), { recursive: true })
+    kit.write('entwuerfe/a/haus.json', house('hier'))
+    const states = await kit.open()
+    const { commit } = await states.save('a')
+    kit.write('entwuerfe/a/haus.json', house('neu'))
+    await states.restore('a', commit)
+    expect(JSON.parse(kit.read('entwuerfe/a/haus.json')).name).toBe('hier')
+    expect(kit.run('ls-files')).toBe('entwuerfe/a/haus.json')
+  })
+
   it('brings back a house whose file was deleted', async ({ kit }) => {
     const states = await kit.open()
     const { commit } = await states.save('a')
@@ -149,7 +183,11 @@ describe.concurrent('viewing and restoring', () => {
   it('says that a well-formed but unknown state is unknown, and refuses very large old files', async ({ kit }) => {
     const { states } = await kit.twoStates()
     await expect(states.house('a', '0'.repeat(40))).rejects.toThrow(/ist nicht bekannt/)
-    kit.write('varianten/a/haus.json', ' '.repeat(5 * 1024 * 1024 + 1))
+    const text = JSON.stringify(house('voll'))
+    kit.write('varianten/a/haus.json', text.padEnd(5 * 1024 * 1024))
+    kit.run('commit', '-qam', 'gerade noch')
+    expect((await states.house('a', kit.run('rev-parse', 'HEAD'))).name).toBe('voll')
+    kit.write('varianten/a/haus.json', text.padEnd(5 * 1024 * 1024 + 1))
     kit.run('commit', '-qam', 'riesig')
     await expect(states.house('a', kit.run('rev-parse', 'HEAD'))).rejects.toThrow(/zu groß/)
   })
@@ -165,7 +203,8 @@ describe.concurrent('viewing and restoring', () => {
     const { states, first } = await kit.twoStates()
     expect(await states.find('a', 'Eins')).toBe(first)
     expect(await states.find('a', first.slice(0, 8))).toBe(first)
-    await expect(states.find('a', 'fehlt')).rejects.toThrow(/fehlt/)
+    expect(await states.find('a', first.slice(0, 7))).toBe(first)
+    for (const unknown of ['fehlt', first.slice(0, 6)]) await expect(states.find('a', unknown)).rejects.toThrow(unknown)
   })
 
   it('runs simultaneous writes one after another', async ({ kit }) => {

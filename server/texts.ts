@@ -76,6 +76,8 @@ export const texts = {
   nestedRepository: 'Im Ordner der Variante liegt ein eigenes git-Repository. Seine Dateien würden nicht mitgespeichert. Bitte den Ordner .git dort entfernen oder verschieben.',
   linkInside: 'Im Ordner der Variante liegt eine Verknüpfung. git speichert nur die Verknüpfung, nicht den Inhalt. Bitte durch die echte Datei ersetzen.',
   houseIgnored: 'git ignoriert haus.json dieser Variante, deshalb lässt sie sich nicht speichern. Bitte die Datei .gitignore im Projekt anpassen.',
+  overlooked: (file: string, option: string) =>
+    `git übersieht Änderungen an ${file}, weil es so eingestellt ist. Sie würden nicht gesichert. Bitte im Projektordner aufheben: git update-index ${option} "${file}"`,
   otherSpelling: (file: string) => `git kennt diesen Ordner in anderer Schreibweise: ${file}. Bitte den Ordner wieder so benennen.`,
   changedMeanwhile: 'Die Variante hat sich gerade geändert. Es wurde nichts wiederhergestellt, bitte noch einmal versuchen.',
   restoreFailed: (detail: string, undone: boolean, commit: string) =>

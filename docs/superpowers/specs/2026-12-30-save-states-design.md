@@ -29,7 +29,8 @@ knowing git and without losing anything.
   case, because Windows file names do.
 - **View:** the page draws the old house on today's plot and says so. The working folder does not change.
 - **Restore:** unsaved changes of the variant are committed first as a backup, then the old files become a new commit.
-  Files ignored by git that the old state would overwrite stop the restore. An old state that is no longer valid
+  Files ignored by git that the old state would overwrite stop the restore, and so does a file git was told to overlook
+  (`assume-unchanged`, `skip-worktree`); such a file also stops saving and counts as unsaved (#24). An old state that is no longer valid
   is refused.
 - **No own repository** (none, or the project is only a subfolder of another one): clear message, nothing is written.
 - Command line: `npm run stand -- --projekt <folder> liste|speichern|wiederherstellen [--variante] [--name] [--stand]`.

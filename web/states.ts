@@ -14,6 +14,10 @@ export interface ViewedState {
   comparing?: 0 | 1
 }
 
+/** The house to draw: an old state while one is viewed, else the chosen variant as it is now. */
+export const houseOnScreen = (variants: { id: string; house: House | null }[] | undefined, chosen: string | null, viewed: ViewedState | null): House | null =>
+  viewed?.house ?? variants?.find((v) => v.id === chosen)?.house ?? null
+
 export const stateLabel = (state: SavedState) => state.names[0] ?? texts.date(state.date)
 
 /** The panel with the saved states of the variant shown. */
