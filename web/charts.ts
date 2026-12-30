@@ -66,10 +66,18 @@ export interface Soil {
 /** Distance of the measuring points from the surface, and of the outer ones from its edges. */
 const OFF = 0.002
 const INSET = 0.01
-const MAP_WIDTH = 1024
-const LONGEST = MAP_WIDTH - 2
+
+export interface MapKind {
+  /** Attribute that gets the places in the map. */
+  uv: 'uv1' | 'uv2'
+  width: number
+  /** Points at most; more lead to a coarser grid. */
+  most: number
+  /** Leaves out neighbours and things in the open: they share the place `openAt`. */
+  ownOnly: boolean
+}
 /** Points in the house and its neighbours; an ordinary house has fewer than 100,000. */
-const MOST = 300_000
+const LIGHT: MapKind = { uv: 'uv1', width: 1024, most: 300_000, ownOnly: false }
 /** How far the ground reaches down at its edge. */
 const DEEP = 100
 /** The ground lies this much lower here: exactly level with a point of a wall, rays would hit or miss it by chance. */
@@ -86,7 +94,7 @@ const reflected = (material: THREE.MeshStandardMaterial): Vec3 => {
 }
 
 /** `size`: distance of the points; a mesh may ask for another one with `userData.texel`. */
-export function chartsOf(group: THREE.Object3D, size: number, soil?: Soil): Charts {
+export function chartsOf(group: THREE.Object3D, size: number, soil?: Soil, { uv: attribute, width: mapWidth, most, ownOnly }: MapKind = LIGHT): Charts {
   const charts: Chart[] = []
   const triangles: number[] = []
   const owner: number[] = []
@@ -100,6 +108,7 @@ export function chartsOf(group: THREE.Object3D, size: number, soil?: Soil): Char
 
   group.traverse((part) => {
     if (!(part instanceof THREE.Mesh) || !counts(part)) return
+    if (ownOnly && (part.userData.open === true || part.userData.texel !== undefined)) return void inTheOpen.push(part)
     if (part.userData.open === true) {
       inTheOpen.push(part)
       const blocks = part.userData.blocks as THREE.BufferGeometry | false
@@ -189,11 +198,11 @@ export function chartsOf(group: THREE.Object3D, size: number, soil?: Soil): Char
     let count = 0
     texels.forEach((texel, i) => {
       const chart = charts[i]!
-      const points = (length: number) => Math.min(LONGEST, Math.max(2, Math.ceil(length / (texel * coarse) - 1e-3) + 1))
+      const points = (length: number) => Math.min(mapWidth - 2, Math.max(2, Math.ceil(length / (texel * coarse) - 1e-3) + 1))
       Object.assign(chart, { columns: points(chart.width), rows: points(chart.height) })
       count += chart.columns * chart.rows
     })
-    if (count <= Math.max(MOST, texels.length * 4)) break
+    if (count <= Math.max(most, texels.length * 4)) break
   }
   let total = 0
   for (const chart of charts) {
@@ -201,7 +210,7 @@ export function chartsOf(group: THREE.Object3D, size: number, soil?: Soil): Char
     total += chart.columns * chart.rows
   }
   const openAt = { columns: 2, rows: 2, x: 0, y: 0 }
-  const height = pack([...charts, openAt])
+  const height = pack([...charts, openAt], mapWidth)
   const [points, normals, covered] = [new Float32Array(total * 3), new Float32Array(total * 3), new Uint8Array(total)]
   charts.forEach((chart, index) => {
     const soilChart = ground !== null && index === charts.length - 1
@@ -226,16 +235,16 @@ export function chartsOf(group: THREE.Object3D, size: number, soil?: Soil): Char
     chart.forEach((index, i) => {
       if (index < 0) return
       const c = charts[index]!
-      uv[i * 2] = (c.x + 0.5 + (spots[i * 2]! / c.width) * (c.columns - 1)) / MAP_WIDTH
+      uv[i * 2] = (c.x + 0.5 + (spots[i * 2]! / c.width) * (c.columns - 1)) / mapWidth
       uv[i * 2 + 1] = (c.y + 0.5 + (spots[i * 2 + 1]! / c.height) * (c.rows - 1)) / height
     })
-    mesh.geometry.setAttribute('uv1', new THREE.BufferAttribute(uv, 2))
+    mesh.geometry.setAttribute(attribute, new THREE.BufferAttribute(uv, 2))
   }
   for (const { geometry } of inTheOpen) {
-    const place = [(openAt.x + 1) / MAP_WIDTH, (openAt.y + 1) / height]
-    geometry.setAttribute('uv1', new THREE.BufferAttribute(new Float32Array(geometry.getAttribute('position').count * 2).map((_, i) => place[i % 2]!), 2))
+    const place = [(openAt.x + 1) / mapWidth, (openAt.y + 1) / height]
+    geometry.setAttribute(attribute, new THREE.BufferAttribute(new Float32Array(geometry.getAttribute('position').count * 2).map((_, i) => place[i % 2]!), 2))
   }
-  return { charts, open, openAt: { x: openAt.x, y: openAt.y }, texels: total, triangles: new Float32Array(triangles), owner: new Int32Array(owner), soil: ground !== null, points, normals, covered, width: MAP_WIDTH, height }
+  return { charts, open, openAt: { x: openAt.x, y: openAt.y }, texels: total, triangles: new Float32Array(triangles), owner: new Int32Array(owner), soil: ground !== null, points, normals, covered, width: mapWidth, height }
 }
 
 /** Places of a ground mesh in the light map, by position; the ground is the last chart. */
@@ -340,10 +349,10 @@ function groundChart({ minX, minY, step, columns, rows, height, dug, albedo }: S
 }
 
 /** Rows of charts, highest first, each with a rim of one point all around. Returns the height needed. */
-function pack(charts: Pick<Chart, 'columns' | 'rows' | 'x' | 'y'>[]): number {
+function pack(charts: Pick<Chart, 'columns' | 'rows' | 'x' | 'y'>[], width: number): number {
   let [x, y, line] = [0, 0, 0]
   for (const chart of [...charts].sort((a, b) => b.rows - a.rows)) {
-    if (x + chart.columns + 2 > MAP_WIDTH) [x, y, line] = [0, y + line, 0]
+    if (x + chart.columns + 2 > width) [x, y, line] = [0, y + line, 0]
     Object.assign(chart, { x: x + 1, y: y + 1 })
     x += chart.columns + 2
     line = Math.max(line, chart.rows + 2)
