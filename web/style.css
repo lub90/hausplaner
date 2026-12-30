@@ -77,3 +77,33 @@ textarea { width: 100%; resize: vertical; }
 .advice-fehlt { border-left: 4px dashed #8ec5ff; }
 /* Pictures by `npm run bild` show the view only. */
 .bild > :not(#view) { visibility: hidden; }
+#plan { position: fixed; inset: 0; background: #fbfbf8; color: #1c1c1c; }
+#plan svg { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; user-select: none; }
+#plan svg:active { cursor: grabbing; }
+.plan-tools { position: absolute; left: 12px; bottom: 62px; max-width: calc(100vw - 140px); background: var(--panel); color: var(--text); border-radius: 8px; padding: 8px 12px; }
+.plan-tools .row { align-items: center; gap: 6px 14px; }
+.plan-info { margin: 6px 0 0; max-height: 30vh; overflow: auto; overflow-wrap: anywhere; }
+#plan path { fill: none; stroke: #1c1c1c; stroke-width: 1; }
+#plan text { fill: #1c1c1c; font-family: system-ui, sans-serif; font-variant-numeric: tabular-nums; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: #fbfbf8; stroke-width: 4px; stroke-linejoin: round; }
+#plan path.floor { stroke: #b9b9b2; }
+#plan path.wall { fill: #4a4a4a; fill-rule: evenodd; }
+#plan path.low { fill: #fff; fill-rule: evenodd; }
+#plan path.raised, #plan path.covered { stroke-dasharray: 5 4; }
+#plan path.raised { fill: #b9b9b2; }
+#plan path.stair { stroke: #8a8a84; }
+#plan path.furniture { fill: #ece5d8; stroke: #9a8c74; }
+#plan path.chosen { fill: #ffe08a; stroke: #7a5a00; stroke-width: 2; }
+#plan path.clear { stroke: #1f5fa8; }
+#plan text.clear { fill: #1f5fa8; font-weight: 600; }
+#plan path.gap { stroke: #237a3b; }
+#plan text.gap { fill: #1d6a32; font-weight: 600; }
+#plan path.outer { stroke: #6b6b66; }
+#plan text.outer { fill: #55554f; }
+#plan path.height1 { stroke: #b3261e; }
+#plan text.height1 { fill: #b3261e; }
+#plan path.height2 { stroke: #a14f00; }
+#plan text.height2 { fill: #a14f00; }
+#plan text.room { font-weight: 600; }
+#plan text.furniture { fill: #6b5a3a; }
+#plan text.opening, #plan text.stair { fill: #55554f; }
+#plan path.viewer { fill: #d81b60; stroke: #fff; }

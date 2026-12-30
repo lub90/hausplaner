@@ -1,0 +1,70 @@
+/** Just enough of a page for tests of panels: a tree of elements with text, properties and clicks. */
+export class TestElement {
+  readonly tagName: string
+  children: (TestElement | string)[] = []
+  className = ''
+  hidden = false
+  disabled = false
+  value = ''
+  checked = false
+  onchange: (() => unknown) | null = null
+  clientWidth = 1400
+  clientHeight = 1000
+  onclick: (() => unknown) | null = null
+  readonly attributes = new Map<string, string>()
+  readonly listeners = new Map<string, (event: unknown) => unknown>()
+
+  constructor(tag: string) {
+    this.tagName = tag
+  }
+  get textContent(): string {
+    return this.children.map((c) => (typeof c === 'string' ? c : c.textContent)).join('')
+  }
+  set textContent(text: string) {
+    this.children = text ? [text] : []
+  }
+  get classList() {
+    const names = () => new Set(this.className.split(' ').filter(Boolean))
+    const change = (task: (all: Set<string>) => void) => {
+      const all = names()
+      task(all)
+      this.className = [...all].join(' ')
+    }
+    return {
+      add: (name: string) => change((all) => all.add(name)),
+      remove: (name: string) => change((all) => all.delete(name)),
+      contains: (name: string) => names().has(name),
+    }
+  }
+  append(...children: (TestElement | string)[]) {
+    this.children.push(...children)
+  }
+  replaceChildren(...children: (TestElement | string)[]) {
+    this.children = children
+  }
+  setAttribute(name: string, value: string) {
+    this.attributes.set(name, value)
+  }
+  toggleAttribute(name: string, on: boolean) {
+    if (on) this.attributes.set(name, '')
+    else this.attributes.delete(name)
+  }
+  setPointerCapture() {}
+  addEventListener(name: string, listener: (event: unknown) => unknown) {
+    this.listeners.set(name, listener)
+  }
+  click() {
+    if (!this.disabled) return this.onclick?.()
+  }
+  /** All elements below this one with that tag. */
+  all(tag: string): TestElement[] {
+    return this.children.flatMap((c) => (typeof c === 'string' ? [] : [...(c.tagName === tag ? [c] : []), ...c.all(tag)]))
+  }
+  button(text: string): TestElement {
+    const found = this.all('button').find((b) => b.textContent === text)
+    if (!found) throw new Error(`no button ${text}`)
+    return found
+  }
+}
+
+export const testDocument = { createElement: (tag: string) => new TestElement(tag), createElementNS: (_: string, tag: string) => new TestElement(tag) }

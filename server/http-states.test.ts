@@ -106,21 +106,21 @@ describe.concurrent('states over HTTP', () => {
 })
 
 describe.concurrent('protection of writing requests', () => {
-  it.for<[string, Record<string, string | undefined>]>([
-    ['a foreign page', { Origin: 'http://evil.example' }],
-    ['another port on this computer', { Origin: 'http://127.0.0.1:1' }],
-    ['a sandboxed page', { Origin: 'null' }],
-    ['no origin at all', { Origin: undefined }],
-    ['the other local name', { Origin: 'http://localhost' }],
-    ['a cross-site request', { 'Sec-Fetch-Site': 'cross-site' }],
-    ['a same-site request', { 'Sec-Fetch-Site': 'same-site' }],
-    ['a form', { 'Content-Type': 'text/plain' }],
-    ['a form with a disguised type', { 'Content-Type': 'text/plain; a=application/json' }],
-    ['a foreign host name', { Host: 'evil.example' }],
-  ])('refuses %s', async ([, change], { kit, app }) => {
+  it.for<[string, Record<string, string | undefined>, number]>([
+    ['a foreign page', { Origin: 'http://evil.example' }, 403],
+    ['another port on this computer', { Origin: 'http://127.0.0.1:1' }, 403],
+    ['a sandboxed page', { Origin: 'null' }, 403],
+    ['no origin at all', { Origin: undefined }, 403],
+    ['the other local name', { Origin: 'http://localhost' }, 403],
+    ['a cross-site request', { 'Sec-Fetch-Site': 'cross-site' }, 403],
+    ['a same-site request', { 'Sec-Fetch-Site': 'same-site' }, 403],
+    ['a form', { 'Content-Type': 'text/plain' }, 415],
+    ['a form with a disguised type', { 'Content-Type': 'text/plain; a=application/json' }, 415],
+    ['a foreign host name', { Host: 'evil.example' }, 403],
+  ])('refuses %s', async ([, change, expected], { kit, app }) => {
     const headers = Object.fromEntries(Object.entries({ ...app.own, ...change }).filter((e) => e[1] !== undefined)) as Record<string, string>
     const { status } = await app.send(SAVE, { method: 'POST', headers, body: '{"variante":"a","name":"x"}' })
-    expect([403, 415]).toContain(status)
+    expect(status).toBe(expected)
     expect(kit.run('tag')).toBe('')
   })
 
@@ -130,12 +130,12 @@ describe.concurrent('protection of writing requests', () => {
     expect((await app.post(SAVE, { variante: 'a' }, { Origin: `http://${host}` })).status).toBe(403)
   })
 
-  it('accepts a body of exactly 64 KB and answers a foreign page before its body arrives', async ({ app }) => {
+  it('accepts a body of exactly 64 KB and refuses a foreign page or a form before its body arrives', async ({ app }) => {
     const body = '{"variante":"x"}'
     expect((await app.post(SAVE, body.padEnd(64 * 1024))).body.error).toMatch(/„x“ gibt es nicht/)
     expect((await app.post(SAVE, body.padEnd(64 * 1024 + 1))).status).toBe(413)
-    const status = await new Promise((done, fail) => {
-      const headers = { ...app.own, Host: `127.0.0.1:${app.port}`, Origin: 'http://evil.example', 'Content-Length': '50' }
+    const early = (change: Record<string, string>) => new Promise((done, fail) => {
+      const headers = { ...app.own, Host: `127.0.0.1:${app.port}`, 'Content-Length': '50', ...change }
       const call = request({ host: '127.0.0.1', port: app.port, path: SAVE, method: 'POST', headers }, (response) => {
         done(response.statusCode)
         call.destroy()
@@ -143,7 +143,8 @@ describe.concurrent('protection of writing requests', () => {
       call.on('error', fail)
       call.flushHeaders()
     })
-    expect(status).toBe(403)
+    expect(await early({ Origin: 'http://evil.example' })).toBe(403)
+    expect(await early({ 'Content-Type': 'text/plain' })).toBe(415)
   })
 
   it('keeps details of an unexpected error out of the answer', async ({ app }) => {
