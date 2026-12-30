@@ -98,9 +98,10 @@ function roomHints(house: House): string[] {
 
 /** Outer doors far above or below the ground, windows in the soil. */
 function openingHints(world: World, house: House): string[] {
-  return house.geschosse.flatMap((storey) =>
-    storey.oeffnungen.flatMap((door) => {
-      const { wall, length } = openableWalls(house, storey).find((w) => w.wall.id === door.wand)!
+  return house.geschosse.flatMap((storey) => {
+    const walls = openableWalls(house, storey)
+    return storey.oeffnungen.flatMap((door) => {
+      const { wall, length } = walls.find((w) => w.wall.id === door.wand)!
       const middle = along(wall.von, wall.bis, (door.abstand + door.breite / 2) / length)
       const reach = wall.staerke / 2 + 0.4
       const normal: Vec2 = [((wall.bis[1] - wall.von[1]) / length) * reach, ((wall.von[0] - wall.bis[0]) / length) * reach]
@@ -117,8 +118,8 @@ function openingHints(world: World, house: House): string[] {
       }
       const difference = world.settle({ x, y, feet: floor }).feet - floor
       return Math.abs(difference) > DOOR_STEP ? [texts.doorStep(door.id, difference)] : []
-    }),
-  )
+    })
+  })
 }
 
 /** Outside stairs with their lower end and the ground there, both above the finished ground floor. */

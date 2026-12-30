@@ -1,4 +1,4 @@
-import { along, bounds, distance, strip, type Vec2 } from './plane.ts'
+import { along, bounds, closestParameter, contains, distance, distanceToSegment, strip, type Vec2 } from './plane.ts'
 import { dormers, mainUnderside, roofProfile, roofUnderside } from './roof.ts'
 import type { House, Level, Opening, Outbuilding, Storey, Wall } from './schema.ts'
 
@@ -236,6 +236,51 @@ export function landings(house: House): { outline: Vec2[]; height: number }[] {
         const height = stairLevel(house, storey, t, climbed)
         climbed += p.steigungen
         return { outline: p.umriss, height }
+      })
+    }),
+  )
+}
+
+/** Height of a flight at a point, as a slope through the middle of its steps. */
+export function stairHeight(stair: StairRun, p: Vec2): number {
+  const t = closestParameter(stair.von, stair.bis, p) + 0.5 / stair.steps
+  return stair.bottom + (stair.top - stair.bottom) * Math.min(1, t)
+}
+
+export interface Railing {
+  from: Vec2
+  to: Vec2
+  /** Floor it stands on. */
+  height: number
+}
+
+/** Edges of stairwells where neither a wall stands nor the stair is close below. */
+export function railings(house: House): Railing[] {
+  const [PART, CLOSE] = [0.05, 0.6]
+  const runs = stairRuns(house).filter((run) => !run.outside).map((run) => ({ run, outline: strip(run.von, run.bis, run.width) }))
+  return slabs(house).flatMap(({ storey, holes, top }) =>
+    holes.flatMap((hole) => {
+      const centre = along(hole[0]!, hole[2]!, 0.5)
+      const needed = (p: Vec2) => {
+        if (storey.waende.some((w) => distanceToSegment(w.von, w.bis, p) < w.staerke / 2 + 0.1)) return false
+        const inside = along(p, centre, 0.03 / distance(p, centre))
+        return !runs.some(({ run, outline }) => contains(outline, inside) && Math.abs(stairHeight(run, inside) - top) < CLOSE)
+      }
+      return hole.flatMap((a, i) => {
+        const b = hole[(i + 1) % hole.length]!
+        const parts = Math.max(1, Math.round(distance(a, b) / PART))
+        const found: Railing[] = []
+        let start: number | null = null
+        for (let k = 0; k <= parts; k++) {
+          const guarded = k < parts && needed(along(a, b, (k + 0.5) / parts))
+          if (guarded) start ??= k
+          else if (start !== null) {
+            // Too short ones are only gaps beside a wall.
+            if (k - start > 3) found.push({ from: along(a, b, start / parts), to: along(a, b, k / parts), height: top })
+            start = null
+          }
+        }
+        return found
       })
     }),
   )

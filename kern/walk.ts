@@ -1,5 +1,5 @@
-import { houseToWorld, landings, platforms, slabs, stairRuns, wallShapes, worldToHouse, type StairRun } from './house.ts'
-import { along, closestOnOutline, closestParameter, contains, distance, distanceToOutline, middle, strip, type Vec2 } from './plane.ts'
+import { houseToWorld, landings, platforms, slabs, stairHeight, stairRuns, wallShapes, worldToHouse } from './house.ts'
+import { along, closestOnOutline, contains, distance, distanceToOutline, middle, strip, type Vec2 } from './plane.ts'
 import type { House, Plot } from './schema.ts'
 import { roofUnderside } from './roof.ts'
 import { createTerrain, type Terrain } from './terrain.ts'
@@ -51,11 +51,6 @@ export interface World {
   ceiling(at: Position): number
   /** Same place, on the floor closest to the feet. */
   settle(at: Position): Position
-}
-
-const stairHeight = (stair: StairRun, p: Vec2) => {
-  const t = closestParameter(stair.von, stair.bis, p) + 0.5 / stair.steps
-  return stair.bottom + (stair.top - stair.bottom) * Math.min(1, t)
 }
 
 export function createWorld(plot: Plot, house: House | null): World {
@@ -182,6 +177,8 @@ export function createWorld(plot: Plot, house: House | null): World {
     return outbuildingBlocks(local, feet) || wallBlocks(local, feet)
   }
 
+  const inStairwell = (p: Vec2) => floors.some((f) => f.holes.some((hole) => contains(hole, toHouse(p))))
+
   function step(from: Position, by: Vec2): Position {
     const stuck = blocked(from)
     // Blocked ahead: try to slide along the obstacle.
@@ -192,7 +189,10 @@ export function createWorld(plot: Plot, house: House | null): World {
       const y = from.y + (by[0] * s + by[1] * c) * c
       if (!stuck && blocked({ x, y, feet: from.feet })) continue
       const reachable = floorsAt([x, y]).filter((height) => height <= from.feet + STEP)
-      return { x, y, feet: reachable.length ? Math.max(...reachable) : from.feet }
+      const feet = reachable.length ? Math.max(...reachable) : from.feet
+      // Railings keep people from falling into a stairwell or beside a flight.
+      if (!stuck && feet < from.feet - STEP && inStairwell([x, y])) continue
+      return { x, y, feet }
     }
     return from
   }
