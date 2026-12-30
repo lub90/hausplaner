@@ -14,6 +14,7 @@ export interface Panel {
 export class Panels {
   readonly #panels: { panel: Panel; toggle: HTMLButtonElement }[] = []
   #open: Panel | null = null
+  readonly #failed = el('p', { className: 'message error', textContent: texts.panelFailed })
 
   add(panel: Panel) {
     const toggle = button(panel.title, () => this.show(this.#open === panel ? null : panel))
@@ -33,18 +34,22 @@ export class Panels {
     box.replaceChildren()
     if (!panel) return
     const close = button('×', () => this.show(null), { title: texts.close, className: 'close' })
-    box.append(el('header', {}, el('h2', { textContent: panel.title }), close), panel.body)
+    box.append(el('header', {}, el('h2', { textContent: panel.title }), close), this.#failed, panel.body)
     this.refresh()
   }
 
   /** A panel that fails must stop neither the page nor later updates. */
   refresh() {
     const panel = this.#open
+    if (!panel) return
+    let failed = false
     try {
-      panel?.refresh()
+      panel.refresh()
     } catch (error) {
       console.error(error)
-      panel!.body.replaceChildren(el('p', { className: 'message error', textContent: texts.panelFailed }))
+      failed = true
     }
+    this.#failed.hidden = !failed
+    panel.body.hidden = failed
   }
 }

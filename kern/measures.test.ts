@@ -297,7 +297,7 @@ describe('setback', () => {
     expect(reserve(w, { ...rule, faktor: 0.01 })).toBeCloseTo(3.5)
   })
   it('counts a cellar wall of which one end shows above the ground', () => {
-    // Falls from west (103 m) to east (98 m): the floor above the cellar lies at 100 m.
+    // Falls from west (101 m) to east (99 m): the floor above the cellar lies at 100 m.
     const w = at(0, -18, (h, p) => {
       p.gelaende_hoehenpunkte = [[-20, -20, 105], [30, -20, 95], [30, 30, 95], [-20, 30, 105]]
       const cellar = { ...h.geschosse[0], id: 'kg', name: 'Keller', hoehe_ok: -3, umriss: [[0, -1.5], [10, -1.5], [10, 8], [0, 8]], waende: [], oeffnungen: [], treppen: [] }

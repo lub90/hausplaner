@@ -21,7 +21,7 @@ Wohnflächenverordnung (WoFlV) does it. No estimate: what the model does not kno
   heating room, garage).
 - **Terraces** (§ 4 no. 4): area × share; one quarter unless `terrassen_anteil` in `projekt.json` says otherwise, at most one
   half. `wohnflaeche: false` takes a terrace out. Counting terraces that overlap each other (less than 2 m apart in height)
-  or lie in the house: unclear.
+  or lie in the house (a storey takes some of the 2 m above them): unclear.
 - **Footprint of the house**: outlines of all storeys united, as in the rules. Never mixed with the area of the rooms.
 - Storey and house: sums. One unclear part makes the sum unclear. Unclear too: storey without rooms, rooms that overlap or
   reach out of the storey.

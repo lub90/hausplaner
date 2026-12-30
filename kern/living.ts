@@ -57,9 +57,9 @@ function zone(house: House, storey: Storey, height: number): 'all' | 'none' | Ve
   return roofZone(house, storey.hoehe_ok + height)
 }
 
-/** Only the outlines whose surrounding rectangle meets that of the room; the others cannot cut it. */
-function near(room: Vec2[], outlines: Vec2[][]): Vec2[][] {
-  const a = bounds(room)
+/** Only the outlines whose surrounding rectangle meets that of the first; the others cannot cut it. */
+function near(first: Vec2[], outlines: Vec2[][]): Vec2[][] {
+  const a = bounds(first)
   return outlines.filter((outline) => {
     const b = bounds(outline)
     return a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY
@@ -106,13 +106,18 @@ function storeyAreas(house: House, storey: Storey): StoreyAreas {
   }
 }
 
-/** Whether the terrace is drawn into the house: the storey at its height has rooms or walls there. */
+/** Whether a storey, from the underside of its slab to that of the next, takes the room to stand on the terrace. */
 function insideHouse(house: House, terrace: Terrace): boolean {
-  const storey = house.geschosse.findLast((g) => g.hoehe_ok - g.deckenstaerke <= terrace.hoehe_ok) ?? house.geschosse[0]!
-  const { dach } = house
-  // A terrace may lie on a flat roof.
-  if (dach?.form === 'flachdach' && dach.geschoss === storey.id && terrace.hoehe_ok >= storey.hoehe_ok + dach.kniestock) return false
-  return areaInside([terrace.umriss], storey.umriss) > SLIP
+  const { dach, geschosse } = house
+  const level = terrace.hoehe_ok
+  return geschosse.some((storey) => {
+    const next = storeyAbove(house, storey)
+    // A terrace may lie on a flat roof.
+    const flat = dach?.form === 'flachdach' && dach.geschoss === storey.id ? storey.hoehe_ok + dach.kniestock : Infinity
+    const top = next ? next.hoehe_ok - next.deckenstaerke : flat
+    if (level >= top || level + HIGH <= storey.hoehe_ok - storey.deckenstaerke) return false
+    return areaInside(near(terrace.umriss, [storey.umriss]), terrace.umriss) > SLIP
+  })
 }
 
 /** Why a terrace that counts must not be added as drawn. */
@@ -120,7 +125,7 @@ function terraceReason(house: House, terrace: Terrace): string | null {
   if (insideHouse(house, terrace)) return labels.terraceInside(terrace.name)
   const { terrassen } = house.aussen
   const other = terrassen.find(
-    (t) => t !== terrace && t.wohnflaeche && Math.abs(t.hoehe_ok - terrace.hoehe_ok) < HIGH && areaInside([t.umriss], terrace.umriss) > SLIP,
+    (t) => t !== terrace && t.wohnflaeche && Math.abs(t.hoehe_ok - terrace.hoehe_ok) < HIGH && areaInside(near(terrace.umriss, [t.umriss]), terrace.umriss) > SLIP,
   )
   if (!other) return null
   // The same words from both sides.

@@ -199,10 +199,20 @@ describe('storey and house', () => {
     const all = areas(second({ umriss: over }))
     expect(all).toMatchObject({ living: null, floor: expect.closeTo(139.12, 6), reasons: [expect.stringMatching(/Terrasse.*Zweite.*überdecken/)] })
     expect(areas(second({ umriss: over, hoehe_ok: 1.9 })).living).toBeNull()
-    expect(areas(second({ umriss: over, hoehe_ok: 3 })).reasons).toEqual([])
+    expect(areas(second({ umriss: over, hoehe_ok: 2 })).reasons).toEqual([])
     expect(areas(second({ umriss: over, wohnflaeche: false }))).toMatchObject({ reasons: [], living: expect.closeTo(129.6587, 3) })
     expect(areas(terrace({ umriss: [[2, -4], [6, -4], [6, 6], [2, 6]] }))).toMatchObject({ living: null, reasons: [expect.stringMatching(/Terrasse.*im Haus/)] })
     expect(areas(terrace({ umriss: [[2, -4], [6, -4], [6, 6], [2, 6]], hoehe_ok: -1 })).living).toBeNull()
+  })
+  it('is unclear for a terrace just below a floor, also beside a smaller cellar', () => {
+    const beside = (hoehe_ok: number) => areas((h) => {
+      terrace({ umriss: [[6, 1], [9, 1], [9, 4], [6, 4]], hoehe_ok })(h)
+      h.geschosse[0].deckenstaerke = 0.2
+      h.geschosse.unshift({ id: 'kg', name: 'Keller', hoehe_ok: -2.8, deckenstaerke: 0.2, umriss: [[0, 0], [5, 0], [5, 8], [0, 8]] })
+    }).reasons.filter((r) => /Terrasse/.test(r))
+    for (const level of [0, -0.19, -0.25, -2.1]) expect(beside(level), String(level)).toHaveLength(1)
+    // 2.1 m of air below the slab: a covered terrace.
+    expect(beside(-2.3)).toEqual([])
   })
   it('counts a terrace on the roof of a lower storey or on a flat roof', () => {
     const setBack = (h: any) => {
