@@ -145,6 +145,36 @@ describe('drawing', () => {
     expect(strip20(9.85, (raw) => { raw.geschosse[0]!.oeffnungen = [{ id: 'f', wand: 'eg-o', art: 'fenster', abstand: 3, breite: 1, hoehe: 1.2, bruestung: 0.9 }] })).toBe(1)
     expect(strip20(2.5, (raw) => { raw.geschosse[0]!.moebel = [furniture('Schrank', [2.5, 4])] })).toBe(1)
   })
+  it('counts the size of a room and of a stair without room', () => {
+    // Only one text fits on a page this small, and the furniture is not on it.
+    const tiny = (change: (raw: Raw) => void) => {
+      const m = model((raw) => {
+        Object.assign(raw.geschosse[0]!, { raeume: [], oeffnungen: [], treppen: [] })
+        change(raw)
+      })
+      return drawPlan(m, { scale: 100, x: 10 - 400, y: 10 + 650 }, { ...options, size: [20, 20] }).hidden
+    }
+    expect(tiny(() => {})).toBe(0)
+    expect(tiny((raw) => { raw.geschosse[0]!.raeume = [{ id: 'r', name: 'Bad', umriss: [[3, 5.5], [5, 5.5], [5, 7.5], [3, 7.5]] }] })).toBe(1)
+    expect(tiny((raw) => { raw.geschosse[0]!.treppen = [{ id: 't', von: [2, 6.5], bis: [6, 6.5], breite: 1, steigungen: 16, nach: 'dg' }] })).toBe(1)
+  })
+  it('looks for places for a limited number of texts, but for enough', () => {
+    const m = model((raw) => { raw.geschosse[0]!.moebel = Array.from({ length: 500 }, (_, i) => furniture(`T${i}`, [0.5 + (i % 25) * 0.37, 0.5 + Math.floor(i / 25) * 0.36], { breite: 0.3, tiefe: 0.3 })) })
+    const written = textsOf(drawPlan(m, fit(m.plan.box, [8000, 6000]), { ...options, size: [8000, 6000], allFurniture: true }).shapes, 'furniture').filter((t) => t.startsWith('T')).length
+    expect(written).toBeGreaterThan(100)
+    expect(written).toBeLessThanOrEqual(400)
+  })
+  it('keeps the name of furniture whose size has no room', () => {
+    const m = model((raw) => { raw.geschosse[0]!.moebel = [furniture('Regal', [3, 3])] })
+    // Two lines are higher than this page, one is not.
+    const { shapes, hidden } = drawPlan(m, { scale: 100, x: -200, y: 312 }, { ...options, size: [200, 24] })
+    expect([textsOf(shapes, 'furniture'), hidden]).toEqual([['Regal'], 1])
+  })
+  it('gives no size to a stair that lies hidden under another', () => {
+    const m = model()
+    const { shapes, hidden } = draw({ ...m, plan: { ...m.plan, stairs: m.plan.stairs.map((s) => ({ ...s, covered: true })) } })
+    expect([textsOf(shapes, 'stair'), paths(shapes, 'stair'), paths(shapes, 'covered').length, hidden]).toEqual([[], [], 1, 0])
+  })
   it('draws nothing that lies outside the page', () => {
     const m = model((raw) => { raw.geschosse[0]!.moebel = [furniture('Schrank', [3, 2])] })
     expect(draw(m, { allFurniture: true }, { scale: 100, x: 5000, y: 5000 }).shapes.filter((s) => s.look !== 'sign')).toEqual([])
@@ -164,7 +194,7 @@ describe('drawing', () => {
   })
   it('draws the scale bar as long as it says', () => {
     const m = model()
-    for (const factor of [1, 3, 0.3]) {
+    for (const factor of [1, 3, 0.3, 18]) {
       const view = zoom(fit(m.plan.box, size), factor, [700, 500])
       const { shapes } = draw(m, {}, view)
       const bar = paths(shapes, 'sign')[1]!
