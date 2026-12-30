@@ -1,0 +1,145 @@
+import { execFile } from 'node:child_process'
+import { readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import type { House, Plot, Project } from '../kern/schema.ts'
+import { parseHouse, parsePlot, parseProject, type Result } from '../kern/validate.ts'
+import { texts } from './texts.ts'
+
+const MAX_BYTES = 5 * 1024 * 1024
+const PROJECT_FILE = 'projekt.json'
+
+export interface FileProblem {
+  file: string
+  messages: string[]
+}
+
+/** What the browser gets. Holds the last valid state of every file, plus what is wrong now. */
+export interface AppState {
+  version: number
+  name: string | null
+  plot: Plot | null
+  variants: { id: string; house: House | null }[]
+  activeVariant: string | null
+  problems: FileProblem[]
+  warnings: string[]
+}
+
+const isInside = (root: string, path: string) => {
+  const rel = relative(root, path)
+  return rel === '' || (!isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`))
+}
+
+const errorCode = (error: unknown) => (error as NodeJS.ErrnoException).code
+
+/** Resolves a reference from a project file; refuses anything outside the project, also through links. */
+async function resolveInside(root: string, reference: string): Promise<string> {
+  const realRoot = await realpath(root)
+  const path = resolve(realRoot, reference)
+  if (!isInside(realRoot, path)) throw new Error(texts.outside)
+  const real = await realpath(path)
+  if (!isInside(realRoot, real)) throw new Error(texts.outside)
+  return real
+}
+
+async function readProjectFile(root: string, reference: string): Promise<Result<string>> {
+  try {
+    const path = await resolveInside(root, reference)
+    if ((await stat(path)).size > MAX_BYTES) return { ok: false, errors: [texts.tooLarge] }
+    return { ok: true, value: await readFile(path, 'utf8') }
+  } catch (error) {
+    const code = errorCode(error)
+    if (code === 'ENOENT') return { ok: false, errors: [texts.missingFile] }
+    return { ok: false, errors: [code ? texts.unreadable(code) : (error as Error).message] }
+  }
+}
+
+function hasPushLock(root: string): Promise<boolean> {
+  return new Promise((done) => {
+    execFile('git', ['-C', root, 'config', '--get', 'core.hooksPath'], { windowsHide: true }, (error, stdout) =>
+      done(!error && stdout.trim() !== ''),
+    )
+  })
+}
+
+export class ProjectStore {
+  readonly root: string
+  #project: Project | null = null
+  #plot: Plot | null = null
+  #houses = new Map<string, House | null>()
+  #state: AppState = {
+    version: 0,
+    name: null,
+    plot: null,
+    variants: [],
+    activeVariant: null,
+    problems: [],
+    warnings: [],
+  }
+  #queue: Promise<void> = Promise.resolve()
+
+  constructor(root: string) {
+    this.root = resolve(root)
+  }
+
+  get state(): AppState {
+    return this.#state
+  }
+
+  /** Reads all files again. Calls run one after another. */
+  reload(): Promise<void> {
+    this.#queue = this.#queue.then(() => this.#load())
+    return this.#queue
+  }
+
+  async #load() {
+    const problems: FileProblem[] = []
+    const read = async <T>(file: string, parse: (text: string) => Result<T>, last: T | null): Promise<T | null> => {
+      const text = await readProjectFile(this.root, file)
+      const result = text.ok ? parse(text.value) : text
+      if (result.ok) return result.value
+      problems.push({ file, messages: result.errors })
+      return last
+    }
+
+    const project = (this.#project = await read(PROJECT_FILE, parseProject, this.#project))
+    if (project) {
+      this.#plot = await read(project.grundstueck, parsePlot, this.#plot)
+      const { names, problem } = await this.#variantNames(project.varianten)
+      if (problem) problems.push(problem)
+      for (const name of names) {
+        const file = `${project.varianten}/${name}/haus.json`
+        this.#houses.set(name, await read(file, parseHouse, this.#houses.get(name) ?? null))
+      }
+      // A removed variant folder is a decision, not a mistake.
+      if (!problem) for (const name of [...this.#houses.keys()]) if (!names.includes(name)) this.#houses.delete(name)
+      if (project.aktive_variante !== null && !this.#houses.has(project.aktive_variante)) {
+        problems.push({ file: PROJECT_FILE, messages: [texts.activeVariantMissing(project.aktive_variante)] })
+      }
+    }
+
+    const warnings = project?.vertraulich !== false && !(await hasPushLock(this.root)) ? [texts.noPushLock] : []
+    const variants = [...this.#houses].map(([id, house]) => ({ id, house })).sort((a, b) => a.id.localeCompare(b.id))
+    const wanted = project?.aktive_variante
+    this.#state = {
+      version: this.#state.version + 1,
+      name: project?.name ?? null,
+      plot: this.#plot,
+      variants,
+      activeVariant: variants.some((v) => v.id === wanted) ? wanted! : (variants[0]?.id ?? null),
+      problems,
+      warnings,
+    }
+  }
+
+  async #variantNames(folder: string): Promise<{ names: string[]; problem?: FileProblem }> {
+    try {
+      const path = await resolveInside(this.root, folder)
+      const entries = await readdir(path, { withFileTypes: true })
+      return { names: entries.filter((e) => e.isDirectory() && !e.name.startsWith('.')).map((e) => e.name) }
+    } catch (error) {
+      const code = errorCode(error)
+      const message = code === 'ENOENT' ? texts.missingFile : code ? texts.unreadable(code) : (error as Error).message
+      return { names: [], problem: { file: join(folder), messages: [message] } }
+    }
+  }
+}
