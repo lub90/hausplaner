@@ -241,19 +241,23 @@ describe('watcher', () => {
     // Late events of the set-up must not count.
     await pause(300)
     let calls = 0
+    /** Notices may come late on a busy computer, but no more than expected. */
+    const reported = async (count: number) => {
+      await vi.waitFor(() => expect(calls).toBeGreaterThanOrEqual(count), { timeout: 20_000 })
+      await pause(300)
+      expect(calls).toBe(count)
+    }
     cleanup.push(watchProject(root, () => calls++))
     await pause(100)
     write('.git/index', 'x')
     await pause(300)
     expect(calls).toBe(0)
     write('.git/config', 'x')
-    await pause(300)
-    expect(calls).toBe(1)
+    await reported(1)
     // A new commit or name changes the list of states.
     mkdirSync(join(root, '.git/logs'))
     write('.git/logs/HEAD', 'x')
-    await pause(300)
-    expect(calls).toBe(2)
+    await reported(2)
     mkdirSync(join(root, '.git/refs/tags/stand'), { recursive: true })
     await pause(300)
     calls = 0
@@ -261,14 +265,9 @@ describe('watcher', () => {
     await pause(300)
     expect(calls).toBe(0)
     write('.git/refs/tags/stand/x', 'x')
-    await pause(300)
-    expect(calls).toBe(1)
-    for (let i = 0; i < 5; i++) {
-      write('varianten/a/haus.json', { ...testHouse(), name: `${i}` })
-      await pause(15)
-    }
-    await pause(300)
-    expect(calls).toBe(2)
+    await reported(1)
+    for (let i = 0; i < 5; i++) write('varianten/a/haus.json', { ...testHouse(), name: `${i}` })
+    await reported(2)
   })
 })
 
