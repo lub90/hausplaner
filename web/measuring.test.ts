@@ -90,8 +90,11 @@ describe('keys', () => {
     expect(keyFor(key('x'), true)).toBeNull()
   })
   it('leaves text fields alone', () => {
-    const field = { closest: (selector: string) => (selector.includes('textarea') ? {} : null) }
-    for (const name of ['m', 'Delete', 'Escape']) expect(keyFor(key(name, { target: field }), true)).toBeNull()
+    const inside = (tag: string) => ({ closest: (selector: string) => (selector.split(', ').includes(tag) ? {} : null) })
+    for (const tag of ['input', 'select', 'textarea']) {
+      for (const name of ['m', 'Delete', 'Escape']) expect(keyFor(key(name, { target: inside(tag) }), true), tag).toBeNull()
+    }
+    expect(keyFor(key('m', { target: inside('canvas') }), true)).toBe('toggle')
   })
 })
 
@@ -119,9 +122,12 @@ describe('clicks into the view', () => {
     expect(click(0, false)).toMatchObject({ taps: [], captured: 1 })
   })
   it('sets no point after dragging, which turns the view', () => {
-    const { taps, heading } = click(50, true)
+    const { taps, heading } = click(5, true)
     expect(taps).toEqual([])
     expect(heading).not.toBe(0)
+  })
+  it('forgives a hand that trembles', () => {
+    expect(click(4, true).taps).toHaveLength(1)
   })
 })
 
@@ -135,11 +141,13 @@ describe('the tool in the test house', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   /** The viewer stands in the ground floor and looks north; walls inside at 0.3 and 7.7. */
-  function start() {
-    const [p, h] = [parsePlot(JSON.stringify(testPlot())), parseHouse(JSON.stringify(testHouse()))]
+  function start({ left = 0, top = 0, furniture = [] as object[] } = {}) {
+    const house = testHouse()
+    Object.assign(house.geschosse[0]!, { moebel: furniture })
+    const [p, h] = [parsePlot(JSON.stringify(testPlot())), parseHouse(JSON.stringify(house))]
     if (!p.ok || !h.ok) throw new Error('test data')
     const built = () => buildScene(createWorld(p.value, h.value), null, {}, new Looks(null, {}, new TextureStore()))
-    const size = { clientWidth: 800, clientHeight: 600, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }) }
+    const size = { clientWidth: 800, clientHeight: 600, getBoundingClientRect: () => ({ left, top, width: 800, height: 600 }) }
     const canvas = Object.assign(new EventTarget(), size) as unknown as HTMLCanvasElement
     const camera = new THREE.PerspectiveCamera(60, 800 / 600, 0.05, 600)
     camera.rotation.order = 'YXZ'
@@ -154,7 +162,13 @@ describe('the tool in the test house', () => {
       return count
     }
     const turn = (degrees: number) => (camera.rotation.y = (degrees * Math.PI) / 180)
-    return { tool, canvas, turn, lines, built, changed }
+    const move = (x: number, y: number) => canvas.dispatchEvent(Object.assign(new Event('pointermove'), { clientX: x, clientY: y }))
+    const sprites = () => {
+      const found: THREE.Sprite[] = []
+      scene.traverse((part) => part instanceof THREE.Sprite && found.push(part))
+      return found
+    }
+    return { tool, canvas, camera, move, turn, lines, sprites, built, changed }
   }
 
   it('measures from wall to wall while the viewer turns in between', () => {
@@ -211,5 +225,77 @@ describe('the tool in the test house', () => {
     turn(0)
     tool.tap(400, 300)
     expect(tool.count).toBe(1)
+  })
+
+  /** Two measurements from wall to wall. */
+  function twice(started: ReturnType<typeof start>) {
+    const { tool, turn } = started
+    tool.switch(true)
+    for (const side of [0, 180, 0, 180]) {
+      turn(side)
+      tool.tap(side ? 380 : 420, 300)
+    }
+    started.changed.mockClear()
+    return started
+  }
+  it('removes the last one, then all, also from the picture', () => {
+    const { tool, lines, changed } = twice(start())
+    expect([tool.count, lines()]).toEqual([2, 2])
+    tool.removeLast()
+    expect([tool.count, lines(), changed.mock.calls.length]).toEqual([1, 1, 1])
+    tool.tap(300, 300)
+    tool.clear()
+    tool.frame()
+    // Nothing follows the pointer either.
+    expect([tool.count, lines()]).toEqual([0, 0])
+    tool.removeLast()
+    expect(tool.count).toBe(0)
+  })
+
+  it('goes through the pointer, wherever the view lies in the window', () => {
+    for (const [left, top] of [[0, 0], [100, 50]] as const) {
+      const { tool, move, sprites } = start({ left, top })
+      tool.switch(true)
+      // 100 pixels up and 60 to the right: 7.7 m wall at 3.7 m, 60 degrees over 600 pixels.
+      move(left + 460, top + 200)
+      tool.frame()
+      const metre = (2 * Math.tan(Math.PI / 6) * 3.7) / 600
+      const [mark] = sprites()
+      expect(mark!.position.toArray()).toEqual([expect.closeTo(8 + 60 * metre, 3), expect.closeTo(101.5 + 100 * metre, 3), expect.closeTo(-7.7, 3)])
+    }
+  })
+  it('snaps to an edge a few pixels beside the pointer', () => {
+    // A narrow block whose left edge is at x = 7.9, 1.2 m in front of the viewer.
+    const { tool, move, sprites } = start({ furniture: [{ id: 'm', name: 'Block', art: 'block', ort: [8.2, 5.5], breite: 0.6, tiefe: 0.6, hoehe: 2.2 }] })
+    tool.switch(true)
+    const edge = 400 - (0.1 / 1.2) * (300 / Math.tan(Math.PI / 6))
+    const at = (x: number) => {
+      move(x, 300)
+      tool.frame()
+      return sprites()[0]!.position.toArray()
+    }
+    expect(at(edge - 6)).toEqual([expect.closeTo(7.9, 4), expect.anything(), expect.closeTo(-5.2, 4)])
+    expect(at(edge - 20)[2]).toBeCloseTo(-7.7, 3)
+  })
+  it('hides mark and running line when the pointer leaves the view, except for the start', () => {
+    const { tool, canvas, move, sprites } = start()
+    tool.switch(true)
+    move(400, 300)
+    tool.frame()
+    expect(sprites()).toHaveLength(1)
+    canvas.dispatchEvent(new Event('pointerleave'))
+    tool.frame()
+    expect(sprites()).toHaveLength(0)
+  })
+  it('gives texts their size at once, and hides those behind walls', () => {
+    const { tool, camera, sprites } = twice(start())
+    tool.switch(false)
+    tool.frame()
+    const pixel = reachOf(60, 600, 1)
+    expect(sprites().map((s) => Math.round(s.scale.y / pixel)).sort((a, b) => a - b)).toEqual([9, 9, 9, 9, 26, 26])
+    expect(sprites().every((s) => s.visible)).toBe(true)
+    camera.position.copy(toView([-5, 4, 101.5]))
+    tool.frame()
+    expect(sprites().some((s) => s.visible)).toBe(false)
   })
 })

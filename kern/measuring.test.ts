@@ -33,8 +33,11 @@ describe('snaps', () => {
   it('finds an edge that begins behind the viewer', () => {
     const [first] = snaps(ray, wall, [[[-4, 0.1, 0], [4, 0.1, 0]]], null, reach)
     expect(first).toEqual({ kind: 'corner', point: [4, 0.1, 0] })
-    const [through] = snaps(ray, wall, [[[-4, 0.1, 0.1], [8, 0.1, -0.1]]], null, reach)
-    expect(through!.point[0]).toBeGreaterThan(0)
+    // Beside the ray at (0.1, 0.24 x - 0.76): seen from 0 that is least at x = 3.2215.
+    const [behind, ahead]: [Vec3, Vec3] = [[-1, 0.1, -1], [4, 0.1, 0.2]]
+    for (const edge of [[behind, ahead], [ahead, behind]] as [Vec3, Vec3][]) {
+      expect(snaps(ray, wall, [edge], null, reach)).toEqual([{ kind: 'edge', point: [expect.closeTo(3.2215, 3), expect.closeTo(0.1, 9), expect.closeTo(0.0132, 3)] }])
+    }
   })
   it('prefers a corner to its edges', () => {
     const corner: Vec3 = [4, 0.1, 0.1]
@@ -76,6 +79,11 @@ describe('snaps', () => {
     expect(from([-2, 0, 0], [-1, 0, 0])).toEqual([])
     expect(from([4, 1, 0], [0, -1, 0])).toEqual([])
     expect(from([-2, 0.5, 0], [1, 0, 0])).toEqual([])
+  })
+  it('finds none on a surface that runs almost along the line', () => {
+    const start: Surface = { point: [-2, 0.1, 0], normal: [1, 0, 0] }
+    const leaning = (slope: number) => snaps(ray, { point: [4, 0.1, 0], normal: [-slope, Math.sqrt(1 - slope * slope), 0] }, [], start, reach).length
+    expect([leaning(0.19), leaning(0.21)]).toEqual([0, 1])
   })
   it('finds no right angle on the first surface itself', () => {
     expect(snaps(ray, wall, [], { point: [4, 0.1, 0], normal: [-1, 0, 0] }, reach)).toEqual([])
