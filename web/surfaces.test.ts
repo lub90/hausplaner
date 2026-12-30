@@ -73,9 +73,10 @@ describe('what the pointer meets', () => {
   })
   it('meets the ground of a step only within its outline, and there not the ground around it', () => {
     const square = (x: number, height: number) => [[x, 10, height], [x + 4, 10, height], [x + 4, 14, height], [x, 14, height]]
-    const surfaces = build((_, p) => (p.gelaende_stufen = [{ id: 'tief', umriss: square(12, 98.7) }, { id: 'hoch', umriss: square(20, 101) }]))
+    const surfaces = build((_, p) => (p.gelaende_stufen = [{ id: 'tief', umriss: square(12, 98.7) }, { id: 'hoch', umriss: square(20.2, 101) }]))
     const height = (x: number) => model(surfaces.hit(ray([x, 12.1, 105], [x, 12.101, 90]))!.point)[2]
-    expect([14, 18, 22].map(height)).toEqual(near([98.7, 99.7, 101]))
+    // At 20.1 the grid of the step goes on, but not the step.
+    expect([14, 18, 20.1, 22].map(height)).toEqual([98.7, 99.7, 99.7, 101].map((z) => expect.closeTo(z, 4)))
   })
   it('turns the normal towards the viewer on a surface seen from its back', () => {
     // A thin fence has one face for both sides.

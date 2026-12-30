@@ -287,6 +287,19 @@ describe('the tool in the test house', () => {
     tool.frame()
     expect(sprites()).toHaveLength(0)
   })
+  it('shows a new measurement right after the click, although nothing moves', () => {
+    const { tool, move, turn, sprites } = start()
+    tool.switch(true)
+    tool.tap(400, 300)
+    turn(180)
+    move(380, 300)
+    tool.frame()
+    tool.tap(380, 300)
+    tool.frame()
+    const pixel = reachOf(60, 600, 1)
+    // Text, both ends and the mark under the pointer.
+    expect(sprites().map((s) => Math.round(s.scale.y / pixel)).sort((a, b) => a - b)).toEqual([9, 9, 13, 26])
+  })
   it('gives texts their size at once, and hides those behind walls', () => {
     const { tool, camera, sprites } = twice(start())
     tool.switch(false)
