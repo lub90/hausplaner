@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect } from 'vitest'
 import { house, it } from './testproject.ts'
@@ -35,6 +35,27 @@ describe.concurrent('repositories in an unusual state', () => {
     }
     kit.run('add', '.')
     await expect(states.save('a')).rejects.toThrow(/Zusammenführung/)
+  })
+
+  it('does not start the program a project names as its file monitor', async ({ kit }) => {
+    const { states } = await kit.twoStates()
+    kit.run('config', 'core.fsmonitor', 'touch gestartet #')
+    await states.list('a')
+    expect(existsSync(join(kit.root, 'gestartet'))).toBe(false)
+    // Plain git does start it, so the check above means something.
+    kit.run('status')
+    expect(existsSync(join(kit.root, 'gestartet'))).toBe(true)
+  })
+
+  it('refuses a house that is only a link, because git would save the link alone', async ({ kit, skip }) => {
+    rmSync(join(kit.root, 'varianten/a/haus.json'))
+    kit.write('echt.json', house('echt'))
+    try {
+      symlinkSync(join(kit.root, 'echt.json'), join(kit.root, 'varianten/a/haus.json'))
+    } catch {
+      skip('links need extra rights on this computer')
+    }
+    await expect((await kit.open()).save('a')).rejects.toThrow(/Verknüpfung/)
   })
 
   it('refuses while no branch is checked out, because the state would get lost', async ({ kit }) => {
