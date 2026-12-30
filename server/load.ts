@@ -6,7 +6,7 @@ import type { House, Plot, Project } from '../kern/schema.ts'
 import { parseHouse, parsePlot, parseProject, type Result } from '../kern/validate.ts'
 import { texts } from './texts.ts'
 
-const MAX_BYTES = 5 * 1024 * 1024
+export const MAX_BYTES = 5 * 1024 * 1024
 const PROJECT_FILE = 'projekt.json'
 
 export interface FileProblem {
@@ -96,6 +96,19 @@ export class ProjectStore {
 
   get state(): AppState {
     return this.#state
+  }
+
+  /** Folder of a known variant, relative to the project, with forward slashes. */
+  async folderOf(variant: string): Promise<string | null> {
+    if (!this.#project || !this.#houses.has(variant)) return null
+    const folder = await resolveInside(this.root, `${this.#project.varianten}/${variant}`)
+    return relative(await realpath(this.root), folder).split(sep).join('/')
+  }
+
+  /** The variant's house as it is on disk now. */
+  async readHouse(variant: string): Promise<Result<House>> {
+    const text = await readProjectFile(this.root, `${this.#project?.varianten}/${variant}/haus.json`)
+    return text.ok ? parseHouse(text.value) : text
   }
 
   /** Reads all files again. Calls run one after another. */
