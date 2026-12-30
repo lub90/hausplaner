@@ -222,10 +222,32 @@ describe('lamps', () => {
       wand: [9.58, 9.7, 4.85, 5.15, 101.6, 101.85], 'bad assumed': [2.1, 2.5, 2.1, 2.5, 102.6, 102.7],
     })
   })
-  it('are part of the light map', () => {
-    const { built, soil } = build({ single: true, house: (h) => Object.assign(h.geschosse[0], { lampen, treppen: [] }) })
-    chartsOf(built.group, 0.5, soil)
-    built.group.traverse((part) => { if (part instanceof THREE.Mesh && part.userData.lamp) expect(part.geometry.getAttribute('uv1')).toBeDefined() })
+  const meshes = (group: THREE.Object3D) => {
+    const found: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = []
+    group.traverse((part) => void (part instanceof THREE.Mesh && part.userData.lamp && found.push(part)))
+    return found
+  }
+  it('are round with a light shade and a dark foot, on the wall a turned box', () => {
+    const { built } = build({ house: (h) => Object.assign(h.geschosse[0], { lampen: [lampen[0], { ...lampen[1], ort: [5, 4], drehung: 30, breite: 0.4 }] }) })
+    const [shade, foot, box] = meshes(built.group) as [THREE.Mesh<any, any>, THREE.Mesh<any, any>, THREE.Mesh<any, any>]
+    expect([shade.material.color.g > 0.8, foot.material.color.g < 0.2, box.material]).toEqual([true, true, shade.material])
+    const points = (part: THREE.Mesh) => {
+      const at = part.geometry.getAttribute('position')
+      return Array.from({ length: at.count }, (_, i) => part.localToWorld(new THREE.Vector3().fromBufferAttribute(at, i))).map(({ x, z }): Vec2 => [x, -z])
+    }
+    expect(new Set(points(box).map((p) => p.map((v) => v.toFixed(3)).join())).size).toBe(4)
+    expect(points(shade).length).toBeGreaterThan(24)
+    // Its front left corner, see kern/lamps.test.ts.
+    expect(Math.min(...points(box).map(([x, y]) => Math.hypot(x - 4.88679, y - 3.79608)))).toBeLessThan(1e-4)
+  })
+  it('have surfaces of their own in the light map, so that they hold back light', () => {
+    const surfaces = (own: object[]) => {
+      const { built, soil } = build({ single: true, house: (h) => Object.assign(h.geschosse[0], { lampen: own, treppen: [] }) })
+      return { parts: meshes(built.group).length, charts: chartsOf(built.group, 0.5, soil).charts.length }
+    }
+    const [without, wall] = [surfaces([]), surfaces([lampen[1]!])]
+    expect(wall).toEqual({ parts: 1, charts: without.charts + 6 })
+    expect(surfaces(lampen).parts).toBe(3)
   })
 })
 

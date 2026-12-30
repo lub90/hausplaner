@@ -1,4 +1,4 @@
-import { areaInside, areaOutside, areaWithout, unionArea } from './area.ts'
+import { areaInside, areaOutside, areaWithout, near, unionArea } from './area.ts'
 import { flights, stairAreas, stairwells, storeyAbove, wallStrips } from './house.ts'
 import { bounds, signedArea, type Vec2 } from './plane.ts'
 import { roofZone } from './roof.ts'
@@ -59,15 +59,6 @@ function zone(house: House, storey: Storey, height: number): 'all' | 'none' | Ve
   const above = storeyAbove(house, storey)
   if (above) return above.hoehe_ok - above.deckenstaerke - storey.hoehe_ok >= height - 1e-9 ? 'all' : 'none'
   return roofZone(house, storey.hoehe_ok + height)
-}
-
-/** Only the outlines whose surrounding rectangle meets that of the first; the others cannot cut it. */
-function near(first: Vec2[], outlines: Vec2[][]): Vec2[][] {
-  const a = bounds(first)
-  return outlines.filter((outline) => {
-    const b = bounds(outline)
-    return a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY
-  })
 }
 
 function storeyAreas(house: House, storey: Storey): StoreyAreas {

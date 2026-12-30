@@ -173,6 +173,8 @@ const furniture = z.strictObject({
 
 export const LAMPS = ['decke', 'pendel', 'spot', 'wand', 'stehlampe', 'tischlampe'] as const
 
+const lampSize = z.number().min(0.01).max(20)
+
 const lamp = z.strictObject({
   id,
   name: z.string(),
@@ -185,8 +187,8 @@ const lamp = z.strictObject({
   drehung: z.number().min(-360).max(360).default(0),
   /** Lowest point; left out, it hangs at the ceiling or has the usual height of its kind. */
   unterkante: level.min(0).optional(),
-  breite: size.optional(),
-  hoehe: size.optional(),
+  breite: lampSize.optional(),
+  hoehe: lampSize.optional(),
 })
 
 export const PATTERNS = ['glatt', 'dielen', 'fliesen', 'ziegel'] as const

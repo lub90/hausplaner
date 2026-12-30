@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { floorHints, floorLevels } from '../kern/floors.ts'
 import { hints } from '../kern/hints.ts'
+import { lampNotes } from '../kern/lamps.ts'
 import { houseToWorld } from '../kern/house.ts'
 import type { Vec2 } from '../kern/plane.ts'
 import { visit } from '../kern/visit.ts'
@@ -21,6 +22,8 @@ it('lets a visitor walk through the example house', async () => {
   const world = createWorld(plot!, house)
   expect(hints(world)).toEqual([])
   expect(floorHints(house)).toEqual([])
+  // Every room has a lamp of its own.
+  expect(lampNotes(house)).toEqual([])
   expect(floorLevels(house)[0]!.rooms[0]).toMatchObject({ id: 'wohnen', finished: 0, shell: expect.closeTo(-0.2, 9) })
   const results = Object.fromEntries(checkRules(world, store.state.rules, points).map((r) => [r.id, r.outcome]))
   // One of each result, so that the example shows what they look like.

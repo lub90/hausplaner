@@ -35,11 +35,19 @@ describe('format', () => {
   it.each([
     ['kind', { art: 'kerze' }, /art/], ['no light', { lumen: 0 }, /lumen/], ['too much light', { lumen: 100_001 }, /lumen/], ['light missing', { lumen: undefined }, /lumen/],
     ['colour of light too low', { kelvin: 999 }, /kelvin/], ['colour of light too high', { kelvin: 10_001 }, /kelvin/],
-    ['below the floor', { unterkante: -0.1 }, /unterkante/], ['no width', { breite: 0 }, /breite/], ['unknown field', { watt: 5 }, /watt/],
+    ['below the floor', { unterkante: -0.1 }, /unterkante/], ['no width', { breite: 0.009 }, /breite/], ['no height', { hoehe: 0 }, /hoehe/], ['too wide', { breite: 20.1 }, /breite/], ['too high', { hoehe: 20.1 }, /hoehe/],
+    ['more than a turn', { drehung: 361 }, /drehung/], ['no place', { ort: undefined }, /ort/], ['half a place', { ort: [1] }, /ort/], ['unknown field', { watt: 5 }, /watt/],
     ['id of another part', { id: 'treppe' }, /treppe/],
   ])('refuses %s', (_, change, message) => {
     const result = parseHouse(raw(ground(lamp(change))))
     expect(result.ok ? '' : result.errors.join()).toMatch(message)
+  })
+  it.each([{ kelvin: 1000 }, { kelvin: 10_000 }, { lumen: 100_000 }, { unterkante: 0 }, { breite: 0.01, hoehe: 0.01 }, { breite: 20, hoehe: 20 }, { drehung: -360 }])('takes %j', (change) => {
+    expect(placed(change).lamp).toMatchObject(change)
+  })
+  it('refuses the same id twice', () => {
+    const result = parseHouse(raw(ground(lamp(), lamp())))
+    expect(result.ok ? '' : result.errors.join()).toMatch(/„l“/)
   })
   it('allows 200 lamps in a storey', () => {
     const many = (n: number) => parseHouse(raw(ground(...Array.from({ length: n }, (_, i) => lamp({ id: `l${i}` }))))).ok
@@ -86,6 +94,10 @@ it('stands in front of its wall, turned like furniture', () => {
   expect(placed({ art: 'wand', ort: [7, 7.7] }).at).toEqual([expect.closeTo(7, 9), expect.closeTo(7.64, 9)])
   expect(placed({ art: 'wand', ort: [9.7, 3], drehung: -90 }).at).toEqual([expect.closeTo(9.64, 9), expect.closeTo(3, 9)])
   expect(placed({ art: 'decke', drehung: 45 }).at).toEqual([7, 3])
+  // Turned by 30°: half a depth of 0.06 m towards (sin 30°, -cos 30°), front left corner first.
+  const slanted = placed({ art: 'wand', ort: [5, 4], drehung: 30, breite: 0.4 })
+  expect(slanted.at).toEqual([expect.closeTo(5.03, 6), expect.closeTo(3.94804, 5)])
+  expect(slanted.outline[0]).toEqual([expect.closeTo(4.88679, 5), expect.closeTo(3.79608, 5)])
 })
 
 describe('rooms without a lamp', () => {
@@ -100,6 +112,14 @@ describe('rooms without a lamp', () => {
     expect(found!.top).toBeCloseTo(2.7, 9)
     expect(lampNotes(house)).toEqual([expect.stringContaining('Raum west')])
   })
+  it('get the same whichever way round they are drawn', () => {
+    expect(lampsOf(build(rooms({ ...west, umriss: west.umriss.toReversed() })))[0]!.lamp.lumen).toBe(3000)
+  })
+  it('are named together, and a lamp outside of them does not help', () => {
+    const house = build((h) => { rooms(west)(h); h.geschosse[1].raeume = [room('oben', [0.3, 0.3], [9.7, 7.7])]; ground(lamp())(h) })
+    expect(lampNotes(house)).toEqual([expect.stringContaining('Raum west, Raum oben.')])
+    expect(lampsOf(house).map((l) => l.room)).toEqual([undefined, 'west', 'oben'])
+  })
   it('get none when they have one, also on the wall', () => {
     const house = (...lampen: object[]) => build((h) => { rooms(west, east)(h); ground(...lampen)(h) })
     const assumed = (h: ReturnType<typeof house>) => lampsOf(h).flatMap((l) => l.room ?? [])
@@ -111,11 +131,11 @@ describe('rooms without a lamp', () => {
     expect(lampsOf(build((h) => { rooms(east)(h); attic(lamp())(h) })).flatMap((l) => l.room ?? [])).toEqual(['ost'])
   })
   it('get it neither below nor above the opening of a stair', () => {
-    // The stair takes y 5.5 to 6.5; the room is widest right there without it.
+    // The stair takes y 5.5 to 6.5; the wider strip beside it is the one up to 7.7, whose middle is 7.1.
     const hall = room('diele', [1.5, 4.5], [6.5, 7.7])
     for (const level of [0, 1]) {
       const [found] = lampsOf(build((h) => (h.geschosse[level].raeume = [hall])))
-      expect(found!.at[1] < 5.5 || found!.at[1] > 6.5 || found!.at[0] < 2 || found!.at[0] > 6).toBe(true)
+      expect(Math.abs(found!.at[1] - 7.1)).toBeLessThan(0.06)
     }
   })
   it('get it beside a wall that crosses them', () => {
@@ -156,6 +176,18 @@ describe('hints', () => {
     expect(about(ground(lamp({ unterkante: 2.65 })))).toEqual([expect.stringMatching(/„l“.*2,70 m/)])
     expect(about(attic(lamp({ art: 'stehlampe', ort: [5, 0.6] })))).toEqual([expect.stringMatching(/„l“.*Dach/)])
   })
+  it('allow 2 cm, for lamps placed by eye', () => {
+    // The wall begins at x = 9.7; half a lamp is 0.2 m.
+    expect(about(ground(lamp({ ort: [9.51, 3] })))).toEqual([])
+    expect(about(ground(lamp({ ort: [9.53, 3] })))).toHaveLength(1)
+    // Small ones are not lost in that.
+    expect(about(ground(lamp({ ort: [9.85, 3], breite: 0.01 })))).toHaveLength(1)
+  })
+  it('know no ceiling above the top storey without a roof', () => {
+    const tall = lamp({ art: 'stehlampe', hoehe: 2.8 })
+    expect(about((h) => { attic(tall)(h); h.dach = null })).toEqual([])
+    expect(about((h) => { ground(tall)(h); h.dach = null })).toHaveLength(1)
+  })
   it('name a ceiling lamp below the opening of a stair, but no lamp that stands there', () => {
     expect(about(ground(lamp({ ort: [4, 6] })))).toEqual([expect.stringMatching(/„l“.*„treppe“/)])
     expect(about(ground(lamp({ ort: [4, 6], art: 'tischlampe' })))).toEqual([])
@@ -164,13 +196,19 @@ describe('hints', () => {
 
 it('are compared with everything that belongs to them', () => {
   const compare = (after: object[], before: object[] = [lamp()]) => compareHouses(build(ground(...before)), build(ground(...after)))
-  expect(compare([lamp({ ort: [7, 4], drehung: 90 })])).toMatchObject([{ kind: 'Lampe', id: 'l', name: 'Lampe', storey: 'Erdgeschoss', change: 'moved' }])
+  expect(compare([lamp({ ort: [7, 4], drehung: 90 })])).toMatchObject([{ kind: 'Lampe', id: 'l', name: 'Lampe', storey: 'Erdgeschoss', change: 'moved', fields: [{ label: 'Mitte' }, { label: 'Drehung', before: '0,00°', after: '90,00°' }] }])
+  expect(compare([lamp({ drehung: 90 })])).toMatchObject([{ change: 'moved', fields: [{ label: 'Drehung' }] }])
+  expect(compare([lamp({ breite: 0.6 })])).toMatchObject([{ change: 'changed', fields: [{ label: 'Breite', before: '0,40 m', after: '0,60 m' }] }])
+  expect(compare([lamp({ art: 'wand', unterkante: 1.5 })], [lamp({ art: 'wand' })])).toMatchObject([{ change: 'changed', fields: [{ label: 'Unterkante', before: 'übliche Höhe', after: '1,50 m' }] }])
   expect(compare([lamp({ lumen: 800, kelvin: 4000, art: 'pendel', unterkante: 1.5 })])).toMatchObject([{ change: 'changed', fields: [
     { label: 'Art', before: 'Deckenlampe', after: 'Pendelleuchte' }, { label: 'Helligkeit', before: '1000 lm', after: '800 lm' }, { label: 'Lichtfarbe', before: '3000 K', after: '4000 K' },
     { label: 'Höhe', before: '0,10 m', after: '0,25 m' }, { label: 'Unterkante', before: 'an der Decke', after: '1,50 m' },
   ] }])
   expect(compare([])).toMatchObject([{ change: 'removed', id: 'l' }])
   expect(compare([lamp()], [])).toMatchObject([{ change: 'added', id: 'l' }])
+  // Assumed lamps are not part of the project.
+  const dark = compareHouses(build(() => {}), build((h) => (h.geschosse[0].raeume = [room('west', [0.3, 0.3], [4.3, 5.3])])))
+  expect(dark.map((d) => d.kind)).toEqual(['Raum'])
   // The usual size, written out, is no change.
   expect(compare([lamp({ breite: 0.4, hoehe: 0.1, kelvin: 3000 })])).toEqual([])
 })

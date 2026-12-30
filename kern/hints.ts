@@ -3,7 +3,7 @@ import { furnitureOutline, passageZone } from './furniture.ts'
 import {
   flights, houseToWorld, isPassage, openableWalls, platforms, stairRuns, stairsFromBelow, stairwell, storeyAbove, wallHeight, wallOutlines, wallShapes,
 } from './house.ts'
-import { hangs, placeLamp } from './lamps.ts'
+import { hangs, lampSize, placeLamp } from './lamps.ts'
 import { along, contains, distance, strip, type Vec2 } from './plane.ts'
 import type { House, Storey, Wall } from './schema.ts'
 import { texts } from './texts.ts'
@@ -24,8 +24,6 @@ const DOOR_DEPTH = 0.6
 const FLAT = 0.05
 /** Overlaps smaller than this many square metres are rounding. */
 const SMALL = 1e-5
-/** The same for lamps, which are placed by eye: 2 cm along a small one. */
-const TINY = 0.002
 
 const samples = (a: Vec2, b: Vec2): Vec2[] => {
   const parts = Math.max(1, Math.ceil(distance(a, b) / SAMPLE))
@@ -184,12 +182,16 @@ function lampHints(house: House): string[] {
     const above = storeyAbove(house, storey)
     const openings = above ? stairsFromBelow(house, above).map(({ stair }) => ({ id: stair.id, outline: stairwell(stair) })) : []
     const roofed = above !== undefined || house.dach !== null
-    return storey.lampen.map((lamp) => placeLamp(house, storey, lamp)).flatMap(({ lamp, at, outline, top, free }) => [
-      ...walls.filter((w) => areaInside([outline], w.outline) > TINY).map(({ wall }) => texts.lampInWall(lamp.id, wall.id)),
-      ...(areaOutside([outline], storey.umriss) > TINY ? [texts.lampOutside(lamp.id)] : []),
-      ...(roofed && top > free + TOLERANCE ? [texts.lampTooHigh(lamp.id, free)] : []),
-      ...(hangs(lamp) ? openings.filter((o) => contains(o.outline, at)).map((o) => texts.lampWithoutCeiling(lamp.id, o.id)) : []),
-    ])
+    return storey.lampen.map((lamp) => placeLamp(house, storey, lamp)).flatMap(({ lamp, at, outline, top, free }) => {
+      const { width, depth } = lampSize(lamp)
+      const most = Math.min(width * TOLERANCE, (width * depth) / 2)
+      return [
+        ...walls.filter((w) => areaInside([outline], w.outline) > most).map(({ wall }) => texts.lampInWall(lamp.id, wall.id)),
+        ...(areaOutside([outline], storey.umriss) > most ? [texts.lampOutside(lamp.id)] : []),
+        ...(roofed && top > free + TOLERANCE ? [texts.lampTooHigh(lamp.id, free)] : []),
+        ...(hangs(lamp) ? openings.filter((o) => contains(o.outline, at)).map((o) => texts.lampWithoutCeiling(lamp.id, o.id)) : []),
+      ]
+    })
   })
 }
 
