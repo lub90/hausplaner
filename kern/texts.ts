@@ -24,6 +24,16 @@ export const texts = {
   roofSlope: 'Sattel- und Walmdach brauchen eine Neigung größer als 0.',
   hipRidge: 'Beim Walmdach muss der First entlang der längeren Seite laufen.',
   noArea: (what: string) => `Der Umriss von „${what}“ hat keine Fläche.`,
+  outlineWithoutWall: (storey: string, a: number[], b: number[]) =>
+    `${storey}: Die Außenkante von (${a.join('; ')}) bis (${b.join('; ')}) ist teilweise ohne Wand.`,
+  wallInStair: (wall: string, stair: string) => `Wand „${wall}“ steht in der Treppe „${stair}“.`,
+  tightStair: (stair: string, end: 'unten' | 'oben', free: number) =>
+    `Treppe „${stair}“ ${end}: nur ${format(free)} m bis zur Wand.`,
+  roomInWall: (room: string, wall: string) => `Raum „${room}“ ragt in die Wand „${wall}“.`,
+  doorStep: (door: string, difference: number) =>
+    `Tür „${door}“: Draußen liegt der Boden ${format(Math.abs(difference))} m ${difference < 0 ? 'unter' : 'über'} dem Fußboden.`,
+  stairFoot: (stair: string, gap: number) =>
+    `Außentreppe „${stair}“ beginnt ${format(Math.abs(gap))} m ${gap < 0 ? 'unter' : 'über'} dem Gelände.`,
   terrainInLine: 'Die Höhenpunkte liegen auf einer Linie und ergeben kein Gelände.',
 }
 

@@ -8,25 +8,38 @@ Anleitung für Claude. Der Nutzer beschreibt eine Änderung in eigenen Worten, d
 2. `haus.json` und `notiz.md` der Variante lesen. Das Format steht in [projektformat.md](projektformat.md).
 3. Bei Unklarheiten zuerst fragen, zum Beispiel welches Fenster gemeint ist oder welche Seite fest bleibt. Kleine Lücken mit einer Annahme füllen und sie nennen.
 4. Nur ändern, was verlangt ist. Vorhandene `id` behalten, neue Bauteile bekommen eine neue, sprechende `id`.
-5. Prüfen, im Ordner des Programms: `npm run pruefen -- --projekt <Projektordner>`. Fehler beheben, bevor du antwortest.
-6. Annahmen in `notiz.md` eintragen. Kurz antworten: was sich geändert hat, mit alten und neuen Maßen, und was dadurch auffällt.
+5. Prüfen, im Ordner des Programms: `npm run pruefen -- --projekt <Projektordner>`. Fehler beheben, bevor du antwortest. Hinweise beheben oder in der Antwort nennen. Die Prüfung findet nicht alles: Danach die Tabelle unten selbst durchgehen und die geänderten Werte im Bericht mit dem Wunsch vergleichen. Bei mehreren Wünschen nach jedem speichern und prüfen.
+6. Annahmen in `notiz.md` unter `## Annahmen` ergänzen, überholte ersetzen. Kurz antworten: was sich geändert hat, mit alten und neuen Maßen, und was dadurch auffällt.
 
 Committen nur, wenn der Nutzer es will oder die CLAUDE.md des Projekts es vorsieht. Nie pushen.
 
 ## Richtungen
 
-In `haus.json` gelten Hauskoordinaten. „Osten“ oder „zur Straße“ meint das Grundstück: `lage.drehung` beachten. Bei Drehung 0 zeigt x nach Osten und y nach Norden, bei 90 zeigt x nach Norden.
+In `haus.json` gelten Hauskoordinaten. „Osten“ oder „zur Straße“ meint das Grundstück: `lage.drehung` beachten. Bei Drehung 0 zeigt x nach Osten und y nach Norden, bei 90 zeigt x nach Norden. Im Uhrzeigersinn drehen heißt `drehung` verkleinern.
+
+Eine „Westseite“ ist die Hausseite, die am ehesten nach Westen schaut. Liegt die Drehung nahe 45 Grad, nachfragen.
+
+Links und rechts gelten, wie der Nutzer davorsteht. Von innen auf eine Wand gesehen:
+
+| Wand an der Hausseite | links ist |
+|---|---|
+| y klein (bei Drehung 0 Süden) | +x |
+| y groß (Norden) | −x |
+| x klein (Westen) | −y |
+| x groß (Osten) | +y |
+
+Von außen ist es umgekehrt. `abstand` wächst in Richtung `von` → `bis`.
 
 ## Was zusammen geändert werden muss
 
 | Wunsch | Ändern |
 |---|---|
-| Haus verschieben, drehen, anheben | nur `lage`. Die Drehung geht um `bezugspunkt`: soll die Hausmitte bleiben, den Bezugspunkt mitrechnen. Beim Anheben `hoehe_von` der Außentreppen anpassen, damit sie am Gelände beginnen |
-| Haus vergrößern oder verkleinern | `umriss` aller Geschosse, Außenwände, anstoßende Innenwände, Räume, Terrassen und Außentreppen. Wandstärken, Türen und Treppen behalten ihre Maße |
+| Haus verschieben, drehen, anheben | Vom Haus nur `lage`. Danach `hoehe_von` der Außentreppen an das Gelände anpassen, die Prüfung nennt die Höhe am Fuß. Steigungshöhe nachrechnen. Die Drehung geht um `bezugspunkt`. Soll die Mitte m des Umrisses bleiben: neuer Bezugspunkt = alter + D(alt)·m − D(neu)·m, mit D(a)·(x, y) = (x·cos a − y·sin a, x·sin a + y·cos a) |
+| Haus vergrößern oder verkleinern | `umriss` aller Geschosse, Außenwände, anstoßende Innenwände, Räume. Terrassen und Außentreppen nur, wenn sie an der versetzten Seite liegen. Rückt der Punkt `von` einer Wand, den `abstand` aller ihrer Öffnungen anpassen. Die übrigen Koordinaten bleiben, negative Werte sind erlaubt. Wandstärken, Türen und Treppen behalten ihre Maße |
 | Innenwand versetzen | `von` und `bis` der Wand, Enden anstoßender Wände, `umriss` der Räume auf beiden Seiten. Beginnt eine Wand an anderer Stelle, verschiebt sich auch der `abstand` ihrer Öffnungen |
 | Öffnung versetzen | `abstand`, gemessen ab `von` der Wand |
 | Geschosshöhe ändern | `hoehe_ok` des Geschosses darüber und aller weiteren. Steigungshöhe der Treppen prüfen, etwa 17 bis 19 cm |
-| Treppe versetzen | `von`, `bis`. Oben und unten Platz zum Austreten lassen, in beiden Geschossen auf Wände achten |
+| Treppe versetzen | `von`, `bis`. Oben und unten mindestens 0,8 m bis zur Wand lassen, in beiden Geschossen auf Wände achten |
 | Neue Variante | Ordner der alten kopieren, `name` und `notiz.md` anpassen |
 
 Außenwände liegen mit ihrer Achse eine halbe Wandstärke innerhalb des Umrisses.

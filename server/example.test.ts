@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { hints } from '../kern/hints.ts'
 import { houseToWorld } from '../kern/house.ts'
 import type { Vec2 } from '../kern/plane.ts'
 import { createWorld, startPose } from '../kern/walk.ts'
@@ -13,6 +14,7 @@ it('lets a visitor walk through the example house', async () => {
 
   const house = variants[0]!.house!
   const world = createWorld(plot!, house)
+  expect(hints(world)).toEqual([])
   let at = world.settle(startPose(world))
   const walkTo = (local: Vec2) => {
     const [x, y] = houseToWorld(house.lage, local)
@@ -35,7 +37,7 @@ it('lets a visitor walk through the example house', async () => {
   expect(walkTo([9.85, 3])).toBeCloseTo(2.9) // east room
   expect(walkTo([9.85, 5.65])).toBeCloseTo(2.9)
   expect(walkTo([3.9, 5.65])).toBeCloseTo(0) // down again
-  expect(walkTo([4.75, 3])).toBeCloseTo(0) // living room
+  expect(walkTo([3.92, 3])).toBeCloseTo(0) // living room
   expect(walkTo([7.2, 1.5])).toBeCloseTo(0)
   expect(walkTo([7.2, -2])).toBeCloseTo(-0.02) // terrace
   expect(walkTo([7, -7.5])).toBeLessThan(-1.5) // garden

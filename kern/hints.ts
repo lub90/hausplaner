@@ -1,0 +1,143 @@
+import { houseToWorld, stairRuns, wallShapes } from './house.ts'
+import { along, contains, distance, strip, type Vec2 } from './plane.ts'
+import type { House, Opening, Storey, Wall } from './schema.ts'
+import { texts } from './texts.ts'
+import type { World } from './walk.ts'
+
+// Things that are possible but usually forgotten follow-up changes. They never block a design.
+
+const SAMPLE = 0.05
+const TOLERANCE = 0.02
+/** Free depth wanted before and behind a stair. */
+const LANDING = 0.8
+const GROUND_GAP = 0.25
+const DOOR_STEP = 0.6
+
+const samples = (a: Vec2, b: Vec2): Vec2[] => {
+  const parts = Math.max(1, Math.ceil(distance(a, b) / SAMPLE))
+  return Array.from({ length: parts }, (_, i) => along(a, b, (i + 0.5) / parts))
+}
+
+const isPassage = (o: Opening) => o.art !== 'fenster' && o.bruestung === 0
+
+/** Whether p lies in the solid part of the wall, at least `depth` below its surface. */
+function inWall(storey: Storey, wall: Wall, p: Vec2, depth = 0): boolean {
+  const length = distance(wall.von, wall.bis)
+  const [ux, uy] = [(wall.bis[0] - wall.von[0]) / length, (wall.bis[1] - wall.von[1]) / length]
+  const [dx, dy] = [p[0] - wall.von[0], p[1] - wall.von[1]]
+  const s = dx * ux + dy * uy
+  if (s < 0 || s > length || Math.abs(dy * ux - dx * uy) > wall.staerke / 2 - depth) return false
+  return !storey.oeffnungen.some((o) => o.wand === wall.id && isPassage(o) && s > o.abstand && s < o.abstand + o.breite)
+}
+
+function outlineHints(house: House): string[] {
+  const shapes = wallShapes(house)
+  return house.geschosse.flatMap((storey) => {
+    if (!storey.waende.length) return []
+    const strips = shapes
+      .filter((w) => w.storey === storey)
+      .map(({ wall, length, before, after }) =>
+        strip(
+          along(wall.von, wall.bis, -(before + TOLERANCE) / length),
+          along(wall.von, wall.bis, 1 + (after + TOLERANCE) / length),
+          wall.staerke + 2 * TOLERANCE,
+        ),
+      )
+    return storey.umriss.flatMap((a, i) => {
+      const b = storey.umriss[(i + 1) % storey.umriss.length]!
+      const bare = samples(a, b).filter((p) => !strips.some((s) => contains(s, p))).length * SAMPLE
+      return bare > 0.3 ? [texts.outlineWithoutWall(storey.name, a, b)] : []
+    })
+  })
+}
+
+function stairHints(house: House): string[] {
+  return house.geschosse.flatMap((storey) =>
+    storey.treppen.flatMap((stair) => {
+      const upper = house.geschosse.find((g) => g.id === stair.nach)!
+      const area = strip(stair.von, stair.bis, stair.breite - 2 * TOLERANCE)
+      const crossing = [storey, upper].flatMap((level) =>
+        level.waende
+          .filter((wall) => samples(wall.von, wall.bis).some((p) => contains(area, p) && inWall(level, wall, p)))
+          .map((wall) => texts.wallInStair(wall.id, stair.id)),
+      )
+      if (crossing.length) return crossing
+
+      const length = distance(stair.von, stair.bis)
+      const free = (level: Storey, from: Vec2, to: Vec2) => {
+        for (let d = 1e-6; d < LANDING; d += 0.01) {
+          const p = along(from, to, 1 + d / length)
+          if (level.waende.some((wall) => inWall(level, wall, p))) return d
+        }
+        return LANDING
+      }
+      const below = free(storey, stair.bis, stair.von)
+      const above = free(upper, stair.von, stair.bis)
+      return [
+        ...(below < LANDING - 0.01 ? [texts.tightStair(stair.id, 'unten', below)] : []),
+        ...(above < LANDING - 0.01 ? [texts.tightStair(stair.id, 'oben', above)] : []),
+      ]
+    }),
+  )
+}
+
+function roomHints(house: House): string[] {
+  return house.geschosse.flatMap((storey) =>
+    storey.raeume.flatMap((room) => {
+      const edge = room.umriss.flatMap((a, i) => samples(a, room.umriss[(i + 1) % room.umriss.length]!))
+      return storey.waende
+        // A few samples may lie in the end of a joining wall.
+        .filter((wall) => edge.filter((p) => inWall(storey, wall, p, TOLERANCE)).length * SAMPLE > wall.staerke + 0.1)
+        .map((wall) => texts.roomInWall(room.id, wall.id))
+    }),
+  )
+}
+
+function doorHints(world: World, house: House): string[] {
+  return house.geschosse.flatMap((storey) =>
+    storey.oeffnungen.filter(isPassage).flatMap((door) => {
+      const wall = storey.waende.find((w) => w.id === door.wand)!
+      const length = distance(wall.von, wall.bis)
+      const middle = along(wall.von, wall.bis, (door.abstand + door.breite / 2) / length)
+      const reach = wall.staerke / 2 + 0.4
+      const normal: Vec2 = [((wall.bis[1] - wall.von[1]) / length) * reach, ((wall.von[0] - wall.bis[0]) / length) * reach]
+      const outside = ([[middle[0] + normal[0], middle[1] + normal[1]], [middle[0] - normal[0], middle[1] - normal[1]]] as Vec2[]).find(
+        (p) => !contains(storey.umriss, p),
+      )
+      if (!outside) return []
+      const floor = house.lage.ok_eg_nn + storey.hoehe_ok
+      const [x, y] = houseToWorld(house.lage, outside)
+      const difference = world.settle({ x, y, feet: floor }).feet - floor
+      return Math.abs(difference) > DOOR_STEP ? [texts.doorStep(door.id, difference)] : []
+    }),
+  )
+}
+
+/** Outside stairs with their lower end and the ground there, both above the finished ground floor. */
+export function stairFeet(world: World): { id: string; bottom: number; ground: number }[] {
+  const { house, terrain } = world
+  if (!house) return []
+  return stairRuns(house)
+    .filter((s) => s.outside)
+    .map((s) => ({ id: s.id, bottom: s.bottom, ground: terrain(houseToWorld(house.lage, s.von)) - house.lage.ok_eg_nn }))
+}
+
+export function hints(world: World): string[] {
+  const { house } = world
+  if (!house) return []
+  // A stair that starts on a terrace has no ground at its foot.
+  const onTerrace = (id: string) => {
+    const stair = house.aussen.treppen.find((s) => s.id === id)!
+    return house.aussen.terrassen.some((t) => contains(t.umriss, stair.von))
+  }
+  return [
+    ...outlineHints(house),
+    ...stairHints(house),
+    ...roomHints(house),
+    ...doorHints(world, house),
+    ...stairFeet(world)
+      .filter((s) => Math.abs(s.bottom - s.ground) > GROUND_GAP && !onTerrace(s.id))
+      .map((s) => texts.stairFoot(s.id, s.bottom - s.ground)),
+  ]
+}
+
