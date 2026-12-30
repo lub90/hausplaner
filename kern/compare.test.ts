@@ -83,6 +83,21 @@ describe('comparison', () => {
     expect(compareHouses(before, renamed)[0]!.fields).toEqual([{ label: 'Name', before: 'Wohnen', after: 'Salon' }, form])
   })
 
+  it('notices one more corner, and a new form at another place', () => {
+    const shape = (points: number[][]) => build((h) => (h.geschosse[0].raeume[0].umriss = points))
+    const three = [[0.3, 0.3], [5, 0.3], [5, 7.7]]
+    expect(compareHouses(shape(three), shape([...three, [0.3, 7.7]]))).toMatchObject([{ id: 'wohnen', change: 'changed' }])
+    const corner = [[0.3, 0.3], [4, 0.3], [4, 6.7], [3, 6.7], [3, 7.7], [0.3, 7.7]]
+    const mirrored = [[0.4, 0.3], [4.1, 0.3], [4.1, 7.7], [1.4, 7.7], [1.4, 6.7], [0.4, 6.7]]
+    expect(compareHouses(shape(corner), shape(mirrored))[0]).toMatchObject({ change: 'changed', fields: [{ label: 'Kleinste Ecke' }, { label: 'Form' }] })
+  })
+
+  it('leaves out values that differ by less than half a millimetre next to a real change', () => {
+    expect(compare((h) => (h.geschosse[0].raeume[0].umriss = [[0.3004, 0.3], [4, 0.3], [4, 7.7], [0.3004, 7.7]]))[0]!.fields.map((f) => f.label)).toEqual([
+      'Fläche des Umrisses', 'Außenmaße x × y',
+    ])
+  })
+
   it('reports a notch with the new area', () => {
     const notch = [[0.3, 0.3], [5, 0.3], [5, 7.7], [2.3, 7.7], [2.3, 6.7], [1.3, 6.7], [1.3, 7.7], [0.3, 7.7]]
     expect(compare((h) => (h.geschosse[0].raeume[0].umriss = notch))).toMatchObject([
@@ -131,7 +146,11 @@ describe('comparison', () => {
       ['removed', 'Fenster', 'fenster'],
       ['removed', 'Dach', 'dach'],
     ])
-    expect(list[0]!.fields).toContainEqual({ label: 'Länge', before: null, after: '7,40 m' })
+    expect(list[0]!.fields).toEqual([
+      { label: 'Länge', before: null, after: '7,40 m' }, { label: 'Stärke', before: null, after: '0,10 m' },
+      { label: 'Tragend', before: null, after: 'unbekannt' }, { label: 'Anfang', before: null, after: '(5,00; 0,30)' },
+      { label: 'Ende', before: null, after: '(5,00; 7,70)' },
+    ])
     expect(list[1]!.fields).toContainEqual({ label: 'Breite', before: '1,50 m', after: null })
   })
 

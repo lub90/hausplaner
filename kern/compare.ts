@@ -80,7 +80,7 @@ function outlineProperties(outline: Vec2[]): Property[] {
 function outlineFields(was: Vec2[], now: Vec2[]): { fields: Field[]; moved: boolean } {
   if (sameOutline(was, now)) return { fields: [], moved: true }
   const [before, after] = [outlineProperties(was), outlineProperties(now)]
-  const fields = after.flatMap((p, i) => (p.text === before[i]!.text ? [] : [{ label: p.label, before: before[i]!.text, after: p.text }]))
+  const fields = after.flatMap((p, i) => (p.text === before[i]!.text || same(p.value, before[i]!.value) ? [] : [{ label: p.label, before: before[i]!.text, after: p.text }]))
   const [from, to] = [bounds(was), bounds(now)]
   const shifted = was.map(([x, y]): Vec2 => [x + to.minX - from.minX, y + to.minY - from.minY])
   if (sameOutline(shifted, now)) return { fields: fields.filter((f) => f.label === labels.corner), moved: true }
