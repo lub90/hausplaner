@@ -71,12 +71,16 @@ export class TestProject {
     writeFileSync(join(this.root, '.git/hooks', name), `#!/bin/sh\n${script}\n`)
     chmodSync(join(this.root, '.git/hooks', name), 0o755)
   }
-  /** Damages the repository: git cannot read this file of a state any more. */
+  /** Damages the repository: git cannot read this file of a state any more, unless the current state has it too and saves it again. */
   removeObject(revision: string) {
-    const hash = this.run('rev-parse', revision)
-    const file = join(this.root, '.git/objects', hash.slice(0, 2), hash.slice(2))
+    const file = join(this.root, this.objectFile(revision))
     chmodSync(file, 0o666)
     rmSync(file)
+  }
+  /** Where git keeps this file of a state, seen from the project's folder. */
+  objectFile(revision: string) {
+    const hash = this.run('rev-parse', revision)
+    return `.git/objects/${hash.slice(0, 2)}/${hash.slice(2)}`
   }
   async open() {
     const store = new ProjectStore(this.root)
