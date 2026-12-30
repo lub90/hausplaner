@@ -10,6 +10,8 @@ export interface ViewedState {
   commit: string
   label: string
   house: House
+  /** One of the two sides of a comparison. */
+  comparing?: 0 | 1
 }
 
 export const stateLabel = (state: SavedState) => state.names[0] ?? texts.date(state.date)
@@ -53,7 +55,7 @@ export function statesPanel(variant: () => string | null, viewed: () => ViewedSt
   const row = (id: string, state: SavedState) =>
     el(
       'li',
-      { className: viewed()?.commit === state.commit ? 'current' : '' },
+      { className: viewed()?.commit === state.commit && viewed()?.variant === id ? 'current' : '' },
       el('strong', { textContent: state.names.join(', ') || texts.unnamed }),
       el('span', { textContent: texts.date(state.date) }),
       el('small', { textContent: state.message }),

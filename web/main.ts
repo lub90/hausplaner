@@ -4,6 +4,7 @@ import { bounds } from '../kern/plane.ts'
 import { createWorld, startPose, type Position, type World } from '../kern/walk.ts'
 import type { Plot } from '../kern/schema.ts'
 import type { AppState } from '../server/load.ts'
+import { comparePanel } from './compare.ts'
 import { Controls, stride } from './controls.ts'
 import { button, byId } from './dom.ts'
 import { Panels } from './panels.ts'
@@ -94,8 +95,10 @@ function goToEntrance() {
 function show() {
   if (!state) return
   const ids = state.variants.map((v) => v.id)
-  if (chosen === null || !ids.includes(chosen)) chosen = state.activeVariant
-  if (viewed && viewed.variant !== chosen) viewed = null
+  if (chosen === null || !ids.includes(chosen)) {
+    chosen = state.activeVariant
+    viewed = null
+  }
   byId('project').textContent = state.name ?? ''
   document.title = state.name ? `${state.name} · Hausplaner` : 'Hausplaner'
   variantList.replaceChildren(
@@ -147,7 +150,7 @@ function showNotes() {
   if (!connected) notes.push(note('error', texts.disconnected))
   if (drawingError) notes.push(note('error', texts.drawing, [drawingError]))
   if (viewed) {
-    const box = note('warning', texts.viewing(viewed.label))
+    const box = note('warning', viewed.comparing === undefined ? texts.viewing(viewed.label) : texts.comparing(viewed.label))
     box.append(button(texts.backToNow, () => view(null)))
     notes.push(box)
   }
@@ -159,14 +162,22 @@ function showNotes() {
   byId('notes').replaceChildren(...notes)
 }
 
+/** Where the viewer stood before the last switch, and where the other house put them. */
+let switched: { from: Position; to: Position } | null = null
+
 function view(old: ViewedState | null) {
   viewed = old
+  const from = at
+  // Switching back without a step in between returns to exactly the same floor.
+  if (switched && at === switched.to) at = switched.from
   show()
+  switched = from && at ? { from, to: at } : null
   panels.refresh()
 }
 
 const panels = new Panels()
 panels.add(statesPanel(() => chosen, () => viewed, view))
+panels.add(comparePanel({ state: () => state, variant: () => chosen, view, viewed: () => viewed }))
 
 let loading: Promise<void> = Promise.resolve()
 function load() {
@@ -205,6 +216,7 @@ function frame(now: number) {
 
 variantList.addEventListener('change', () => {
   chosen = variantList.value
+  viewed = null
   show()
   panels.refresh()
   canvas.focus()

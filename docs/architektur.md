@@ -32,7 +32,7 @@ Start mit einem Projektordner: `npm start -- --projekt ../mein-projekt`
 - **Stand:** ein Commit im Projekt. Benannte Stände sind git-Tags `stand/<name>`.
 - **Vergleich:** zwei beliebige Paare aus Variante und Stand. Alte Stände liest der Server mit `git show`, ohne den Arbeitsordner zu verändern.
 
-Verglichen werden Maße, Räume, Flächen und Regelergebnisse. In 3D schaltet man am selben Standort zwischen beiden um.
+Verglichen werden Lage, Maße und Räume, Flächen und Regelergebnisse folgen. `kern/compare.ts` ordnet die Bauteile nach Art und `id` zu, die Seite rechnet selbst. Öffnungen zählen nach ihrem Ort im Haus, nicht nach dem Abstand auf der Wand. Ist die aktuelle Datei oder ein alter Stand ungültig, gibt es eine Meldung statt eines Vergleichs. In 3D schaltet man am selben Standort zwischen beiden um.
 
 Beim Speichern nimmt das Programm nur die Dateien der betroffenen Variante in den Commit. Wiederherstellen erzeugt einen neuen Commit, die Geschichte wird nie umgeschrieben. Ungespeicherte Änderungen kommen vorher in einen eigenen Commit.
 

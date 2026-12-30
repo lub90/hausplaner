@@ -6,6 +6,8 @@ export interface Panel {
   body: HTMLElement
   /** Called when the panel is opened, and after every change while it is open. */
   refresh(): unknown
+  /** Called when the panel is closed or another one is opened. */
+  close?(): unknown
 }
 
 /** Buttons in the bar; at most one panel is open at a time. */
@@ -22,7 +24,9 @@ export class Panels {
   }
 
   show(panel: Panel | null) {
+    const last = this.#open
     this.#open = panel
+    if (last && last !== panel) last.close?.()
     for (const p of this.#panels) p.toggle.setAttribute('aria-expanded', String(p.panel === panel))
     const box = byId('panel')
     box.hidden = panel === null

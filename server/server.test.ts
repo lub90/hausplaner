@@ -63,11 +63,11 @@ describe('store', () => {
     const store = await load()
     write('varianten/a/haus.json', content)
     await store.reload()
-    expect(store.state.variants[0]!.house!.name).toBe('Testhaus')
+    expect(store.state.variants[0]).toMatchObject({ current: false, house: { name: 'Testhaus' } })
     expect(store.state.problems).toEqual([{ file: 'varianten/a/haus.json', messages: [expect.stringMatching(message)], kept: true }])
     write('varianten/a/haus.json', { ...testHouse(), name: 'Neu' })
     await store.reload()
-    expect(store.state.variants[0]!.house!.name).toBe('Neu')
+    expect(store.state.variants[0]).toMatchObject({ current: true, house: { name: 'Neu' } })
     expect(store.state.problems).toEqual([])
   })
 

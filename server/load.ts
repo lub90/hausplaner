@@ -21,7 +21,8 @@ export interface AppState {
   version: number
   name: string | null
   plot: Plot | null
-  variants: { id: string; house: House | null }[]
+  /** `current` is false while an earlier valid house stands in for a file that is invalid now. */
+  variants: { id: string; house: House | null; current: boolean }[]
   activeVariant: string | null
   problems: FileProblem[]
   warnings: string[]
@@ -137,14 +138,19 @@ export class ProjectStore {
       return last
     }
 
+    let readable = false
+    const outdated = new Set<string>()
     const project = (this.#project = await read(PROJECT_FILE, parseProject, this.#project))
     if (project) {
       this.#plot = await read(project.grundstueck, parsePlot, this.#plot)
       const { names, problem } = await this.#variantNames(project.varianten)
+      readable = !problem
       if (problem) problems.push(problem)
       for (const name of names) {
         const file = `${project.varianten}/${name}/haus.json`
+        const before = problems.length
         this.#houses.set(name, await read(file, parseHouse, this.#houses.get(name) ?? null))
+        if (problems.length > before) outdated.add(name)
       }
       // A removed variant folder is a decision, not a mistake.
       if (!problem) for (const name of [...this.#houses.keys()]) if (!names.includes(name)) this.#houses.delete(name)
@@ -154,7 +160,7 @@ export class ProjectStore {
     }
 
     const warnings = project?.vertraulich !== false && !(await hasPushLock(this.root)) ? [texts.noPushLock] : []
-    const variants = [...this.#houses].map(([id, house]) => ({ id, house })).sort((a, b) => a.id.localeCompare(b.id))
+    const variants = [...this.#houses].map(([id, house]) => ({ id, house, current: house !== null && !outdated.has(id) && readable })).sort((a, b) => a.id.localeCompare(b.id))
     const wanted = project?.aktive_variante
     this.#state = {
       version: this.#state.version + 1,

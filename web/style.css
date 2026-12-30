@@ -35,3 +35,13 @@ button, select, input, textarea { font: inherit; padding: 3px 8px; }
 .states li { display: grid; gap: 2px; padding: 8px; border-radius: 6px; background: rgb(255 255 255 / 6%); }
 .states li.current { outline: 2px solid var(--warning); }
 .states small { opacity: 0.75; }
+.states li.added { border-left: 4px solid #8fd694; }
+.states li.removed { border-left: 4px solid var(--error); }
+.states li.moved { border-left: 4px solid #8ec5ff; }
+.states li.changed { border-left: 4px solid var(--warning); }
+#panel dl { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; margin: 4px 0 0; }
+#panel dd { margin: 0; font-variant-numeric: tabular-nums; }
+#panel dt { opacity: 0.75; }
+#panel .row { margin-bottom: 6px; align-items: center; }
+.row select { flex: 1; min-width: 0; }
+[aria-pressed='true'] { outline: 2px solid var(--warning); }
