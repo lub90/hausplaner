@@ -34,6 +34,7 @@ const flags = (profile: string) => [
   '--disable-sync',
   '--disable-background-networking',
   '--disable-component-update',
+  '--disable-breakpad',
   // The page needs this computer only; nothing else is reachable.
   '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1',
   '--no-proxy-server',
@@ -63,7 +64,13 @@ export class Browser {
   constructor(program: string, first: string[] = [], patience = PATIENCE) {
     this.#patience = patience
     this.#profile = mkdtempSync(join(tmpdir(), 'hausplaner-browser-'))
-    this.#process = spawn(program, [...first, ...flags(this.#profile)], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], windowsHide: true })
+    try {
+      this.#process = spawn(program, [...first, ...flags(this.#profile)], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], windowsHide: true })
+    } catch (error) {
+      // Not a program at all: Windows says so at once.
+      this.#forget()
+      throw new Error(texts.browserNoStart((error as Error).message))
+    }
     this.#ended = new Promise((done) => {
       const end = () => {
         this.#over = true
@@ -145,6 +152,20 @@ export class Browser {
     await this.#ended
     clearTimeout(timer)
     // Helpers of the browser may hold files for a moment longer.
+    this.#forget()
+  }
+
+  /** The same at once, for a program that is about to end. */
+  abandon() {
+    this.#process.kill()
+    try {
+      this.#forget()
+    } catch {
+      // Still held by the ending browser; nothing more can be done here.
+    }
+  }
+
+  #forget() {
     rmSync(this.#profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
 }

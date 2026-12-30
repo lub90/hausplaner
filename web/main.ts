@@ -1,11 +1,11 @@
 import * as THREE from 'three'
 import { placeName } from '../kern/place.ts'
-import { parseViewpoint, poseFor } from '../kern/viewpoint.ts'
 import { createWorld, startPose, type Pose, type Position, type World } from '../kern/walk.ts'
 import type { Location } from '../kern/notes.ts'
 import { placeHere, visit } from '../kern/visit.ts'
 import type { Plot } from '../kern/schema.ts'
 import type { AppState } from '../server/load.ts'
+import { Address, lightMark } from './address.ts'
 import { advicePanel } from './advice.ts'
 import { comparePanel } from './compare.ts'
 import { Controls, stride } from './controls.ts'
@@ -37,7 +37,6 @@ entrance.textContent = texts.entrance
 let state: AppState | null = null
 let connected = true
 let drawingError: string | null = null
-let viewpointError: string | null = null
 let chosen: string | null = null
 /** An old state shown instead of the current one. */
 let viewed: ViewedState | null = null
@@ -88,7 +87,7 @@ function light() {
 
 function showProgress(progress: Progress) {
   // For `npm run bild`.
-  document.body.dataset.licht = String(progress.kind === 'failed' ? -1 : progress.kind === 'done' ? 1 : progress.share)
+  document.body.dataset.licht = lightMark(progress)
   lights.progress(progress)
   const badge = byId('light')
   badge.hidden = progress.kind === 'done'
@@ -107,32 +106,26 @@ function stand(pose: Pose) {
   controls.pitch = 0
 }
 
-/** Goes to the viewpoint in the address, if there is one (docs/architekt-mit-claude.md). */
-function followAddress() {
-  const address = location.hash
-  viewpointError = address.length > 1 ? goTo(address.slice(1)) : null
-  // For `npm run bild`, which waits for its viewpoint.
-  Object.assign(document.body.dataset, { ansicht: address, fehler: viewpointError ?? '' })
-  showNotes()
-}
+const address = new Address({
+  hash: () => location.hash,
+  variants: () => state?.variants.map((v) => v.id) ?? [],
+  shown: () => (viewed ? null : chosen),
+  choose,
+  world: () => world,
+  stand(view) {
+    stand(view)
+    controls.pitch = view.pitch
+  },
+  marks: document.body.dataset,
+  changed: showNotes,
+})
 
-/** Returns what is wrong with the viewpoint. */
-function goTo(text: string): string | null {
-  const read = parseViewpoint(text)
-  if (!read.ok) return read.errors.join(' ')
-  const { variant } = read.value
-  if (variant !== null && (variant !== chosen || viewed)) {
-    if (!state?.variants.some((v) => v.id === variant)) return texts.variantUnknown(variant)
-    chosen = variant
-    viewed = null
-    show()
-    panels.refresh()
-  }
-  const view = world && poseFor(world, read.value)
-  if (!view) return texts.placeMissing
-  stand(view)
-  controls.pitch = view.pitch
-  return null
+/** Shows the current state of a variant. */
+function choose(variant: string) {
+  chosen = variant
+  viewed = null
+  show()
+  panels.refresh()
 }
 
 /** Shows the current state; the viewer stays where they are. */
@@ -205,7 +198,7 @@ function note(kind: 'error' | 'warning', title: string, lines: string[] = []) {
 function showNotes() {
   const notes: HTMLElement[] = []
   if (!connected) notes.push(note('error', texts.disconnected))
-  if (viewpointError) notes.push(note('warning', viewpointError))
+  if (address.error) notes.push(note('warning', address.error))
   if (drawingError) notes.push(note('error', texts.drawing, [drawingError]))
   if (viewed) {
     const box = note('warning', viewed.comparing === undefined ? texts.viewing(viewed.label) : texts.comparing(viewed.label))
@@ -250,7 +243,6 @@ panels.add(advicePanel({ house: currentHouse, world: () => world, visit: places.
 panels.add(pointsPanel(places))
 panels.add(talksPanel(places))
 
-let arrived = false
 let loading: Promise<void> = Promise.resolve()
 function load(): Promise<void> {
   // One after another, so an older answer never replaces a newer one.
@@ -267,11 +259,7 @@ function load(): Promise<void> {
     }
     show()
     panels.refresh()
-    // Only once: later changes of the project leave the viewer where they are.
-    if (!arrived && world) {
-      arrived = true
-      followAddress()
-    }
+    address.arrive()
   })
   return loading
 }
@@ -297,10 +285,7 @@ function frame(now: number) {
 }
 
 variantList.addEventListener('change', () => {
-  chosen = variantList.value
-  viewed = null
-  show()
-  panels.refresh()
+  choose(variantList.value)
   canvas.focus()
 })
 entrance.addEventListener('click', () => {
@@ -313,7 +298,7 @@ if (renderer) {
   // Sends a message on connecting and after every change.
   const events = new EventSource('/api/ereignisse')
   events.onmessage = () => void load()
-  addEventListener('hashchange', followAddress)
+  addEventListener('hashchange', () => address.follow())
   events.onerror = () => {
     connected = false
     showNotes()

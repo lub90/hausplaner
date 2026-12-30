@@ -26,16 +26,18 @@ look of the house, and keeps facts and taste apart. No chat in the program.
 | `variante` | variant to show |
 
 Exactly one place. Unknown entries and values out of range are refused with a message, never guessed. The page applies the
-viewpoint when it opens and when the address changes; afterwards one walks on as usual.
+viewpoint when it opens and when the address changes (`web/address.ts`); afterwards one walks on as usual.
 
-## Pictures (`server/picture-command.ts`, `server/browser.ts`)
+## Pictures (`server/picture-command.ts`, `server/pictures.ts`, `server/browser.ts`)
 
 - `npm run bild -- --projekt <folder> [--variante <folder>] [--ansicht "<viewpoint>"]... [--ordner <folder>] [--warten <seconds>]`.
   Without `--ansicht`: the house from its four sides. All viewpoints are checked before a browser starts.
 - Runs the normal server on a free port and an installed Edge, Chrome or Chromium without a window, steered through a pipe.
   No new package, no open debugging port, a profile of its own that is deleted afterwards, no connection except to 127.0.0.1.
 - Waits for the calculated light, at most 60 seconds, and says how far it got. The light stays for all pictures of a run.
-- Pictures go to a new temporary folder or to `--ordner`; a folder inside this repository is refused, because it is public.
+- Pictures go to a new temporary folder or to `--ordner`; a folder inside this repository, also another
+  checkout of it, is refused, because it is public. The command asks to delete a temporary folder.
+- Real browsers are tested on request only (`server/browser.e2e.test.ts`, `HAUSPLANER_E2E=1`).
 
 ## Approaches considered
 

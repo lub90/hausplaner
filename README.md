@@ -26,6 +26,8 @@ Dann die angezeigte Adresse im Browser öffnen. Gehen mit W, A, S, D, umsehen mi
 
 Ideen mit Claude Code besprechen, mit Blick auf Regeln, Maße und Aussehen: [docs/architekt-mit-claude.md](docs/architekt-mit-claude.md). Zum Beispiel Claude Code im Projektordner öffnen und schreiben: „Lies docs/architekt-mit-claude.md im Ordner des Hausplaners. Ich überlege, die Küche nach Osten zu legen.“
 
+Claude Code schickt dabei gelesene Projektdateien und angesehene Bilder an seinen Anbieter, auch Umgebungsfotos, die in den Bildern zu sehen sind.
+
 Entwürfe mit Claude Code ändern: [docs/aendern-mit-claude.md](docs/aendern-mit-claude.md), bewerten: [docs/bewerten-mit-claude.md](docs/bewerten-mit-claude.md).
 
 ## Mehr

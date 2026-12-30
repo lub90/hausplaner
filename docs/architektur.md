@@ -65,6 +65,7 @@ Der Berater ist eine Anleitung für Claude Code (`docs/architekt-mit-claude.md`)
 
 - `kern/viewpoint.ts` liest eine Ansicht als Text und findet den Standplatz. Die Seite nutzt ihn für den Teil der Adresse nach `#`.
 - `npm run bild` startet den gewöhnlichen Server auf einem freien Port und einen installierten Edge oder Chrome ohne Fenster. `server/browser.ts` steuert ihn über eine Pipe (Chrome DevTools Protocol), nicht über einen offenen Port, mit eigenem Profil, das danach gelöscht wird. Kein zusätzliches Paket.
+- `server/pictures.ts` nimmt die Bilder auf, `web/address.ts` folgt der Adresse. Beides ist ohne Browser getestet; mit echtem Browser prüft `server/browser.e2e.test.ts`, nur auf Wunsch.
 - Ob Ort und Licht fertig sind, meldet die Seite in `data-ansicht`, `data-fehler` und `data-licht`.
 
 ## Fußböden

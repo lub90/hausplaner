@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { houseToWorld, worldToHouse } from './house.ts'
+import { houseToWorld, OPEN_WALL_HEIGHT, worldToHouse } from './house.ts'
 import { contains, distance, type Vec2 } from './plane.ts'
 import { testHouse, testPlot } from './testhouse.ts'
 import { parseHouse, parsePlot } from './validate.ts'
 import { parseViewpoint, poseFor, type Viewpoint } from './viewpoint.ts'
+import { inside, visit } from './visit.ts'
 import { createWorld } from './walk.ts'
 
 function world(change: (h: ReturnType<typeof testHouse>, p: ReturnType<typeof testPlot>) => void = () => {}) {
@@ -35,6 +36,7 @@ describe('reading', () => {
     ['aussen=oben', 'aussen'], ['punkt=1', 'punkt'], ['punkt=1,x', 'punkt'], ['punkt=1,2,3', 'punkt'], ['punkt=,', 'punkt'], ['punkt=1e9,2', 'punkt'],
     ['bauteil=x&blick=361', 'blick'], ['bauteil=x&blick=-1', 'blick'], ['bauteil=x&blick=', 'blick'], ['bauteil=x&blick=NaN', 'blick'], ['bauteil=x&neigung=86', 'neigung'], ['bauteil=x&neigung=-86', 'neigung'],
     ['bauteil=x&farbe=1', 'farbe'], ['bauteil=x&bauteil=y', 'bauteil'], [`bauteil=${'x'.repeat(501)}`, 'bauteil'],
+    ['aussen=constructor', 'aussen'], ['aussen=__proto__', 'aussen'], ['punkt=1000.1,0', 'punkt'], ['punkt=0,-1000.1', 'punkt'],
   ])('refuses „%s“', (text, word) => {
     const result = parseViewpoint(text)
     expect(result).toEqual({ ok: false, errors: [expect.stringContaining(word)] })
@@ -43,6 +45,14 @@ describe('reading', () => {
   it('takes the limits themselves', () => {
     expect(read('bauteil=x&blick=360&neigung=85')).toMatchObject({ compass: 360, pitch: 85 })
     expect(read('bauteil=x&blick=0&neigung=-85')).toMatchObject({ compass: 0, pitch: -85 })
+    expect(read('punkt=1000,-1000').place).toEqual({ punkt: [1000, -1000] })
+    expect(read(`bauteil=${'x'.repeat(500)}`).place).toEqual({ bauteil: 'x'.repeat(500) })
+    expect(read('variante=&bauteil=x').variant).toBeNull()
+  })
+
+  it('repeats only the start of an unknown entry', () => {
+    const result = parseViewpoint(`${'y'.repeat(200)}=1&bauteil=x`)
+    expect(result).toEqual({ ok: false, errors: [expect.stringContaining(`„${'y'.repeat(50)}“`)] })
   })
 })
 
@@ -50,7 +60,7 @@ describe('the house from outside', () => {
   const centre: Vec2 = [5, 4]
   // Headings count from east, counterclockwise.
   it.each([
-    ['nord', [0, 1], 270], ['ost', [1, 0], 180], ['sued', [0, -1], 90], ['west', [-1, 0], 0], ['nordost', [1, 1], 225], ['suedwest', [-1, -1], 45],
+    ['nord', [0, 1], 270], ['ost', [1, 0], 180], ['sued', [0, -1], 90], ['west', [-1, 0], 0], ['nordost', [1, 1], 225], ['suedwest', [-1, -1], 45], ['suedost', [1, -1], 135], ['nordwest', [-1, 1], 315],
   ] as const)('is seen from %s', (aussen, [dx, dy], heading) => {
     const pose = poseFor(world((_, p) => (p.nachbargebaeude = [])), read(`aussen=${aussen}`))!
     expect(turned(pose.heading)).toBeCloseTo(heading)
@@ -84,6 +94,7 @@ describe('the house from outside', () => {
       p.gelaende_hoehenpunkte = [[-20, -20, south], [30, -20, south], [30, 30, 100], [-20, 30, 100]]
     })
     expect(poseFor(slope(85), read('aussen=sued'))!.pitch).toBeGreaterThan(poseFor(slope(99), read('aussen=sued'))!.pitch)
+    expect(poseFor(slope(99), read('aussen=sued'))!.pitch).toBeGreaterThan(0)
     expect(poseFor(slope(130), read('aussen=sued'))!.pitch).toBeLessThan(0)
   })
 
@@ -93,6 +104,23 @@ describe('the house from outside', () => {
     // Ridge: 4 m knee wall edge + 4 m × tan 30° + roof 0.3 / cos 30° over a floor at 100 m; the ground lies at 99.7 m.
     const up = (height: number, y: number) => (Math.atan2(height - pose.feet - 1.65, y - pose.y) * 180) / Math.PI
     expect(pose.pitch).toBeCloseTo((up(99.7, 0) + up(104 + (4 + 0.6) / Math.sqrt(3), 4)) / 2, 5)
+  })
+
+  it('stands 11 m away if it can, and as near as 3.5 m if it must', () => {
+    expect(poseFor(world((_, p) => (p.nachbargebaeude = [])), read('aussen=sued'))!.y).toBeCloseTo(-11)
+    const wall = (from: number) => world((_, p) => (p.nachbargebaeude = [{ name: 'N', grundriss: [[0, -30], [10, -30], [10, from], [0, from]], hoehe_m: 6 }]))
+    expect(poseFor(wall(-4.5), read('aussen=sued'))!.y).toBeCloseTo(-3.5)
+  })
+
+  it('takes the walls for the height of a house without a roof', () => {
+    const w = world((h, p) => {
+      delete h.dach
+      p.nachbargebaeude = []
+    })
+    const pose = poseFor(w, read('aussen=sued'))!
+    const up = (height: number, y: number) => (Math.atan2(height - pose.feet - 1.65, y - pose.y) * 180) / Math.PI
+    // Upper floor at 103 m, open walls 2.5 m high.
+    expect(pose.pitch).toBeCloseTo((up(99.7, 0) + up(103 + OPEN_WALL_HEIGHT, 4)) / 2, 5)
   })
 
   it('needs a house', () => {
@@ -115,6 +143,57 @@ describe('a room', () => {
     expect(turned(pose.heading)).toBeCloseTo(turned(toMiddle))
     expect(pose.feet).toBeCloseTo(100)
     expect(pose.pitch).toBe(0)
+  })
+
+  it('is seen towards a point inside it, also when it is angled and the house is turned', () => {
+    const angled: Vec2[] = [[0.3, 0.3], [9.7, 0.3], [9.7, 2], [2, 2], [2, 7.7], [0.3, 7.7]]
+    const w = world((h) => {
+      h.lage.drehung = 30
+      h.geschosse[0]!.treppen = []
+      h.geschosse[0]!.raeume![0]!.umriss = angled
+    })
+    const pose = poseFor(w, read('bauteil=raum'))!
+    const [x, y] = local(w, pose)
+    const goal = inside(angled)
+    expect(contains(angled, goal) && contains(angled, [x, y])).toBe(true)
+    expect(turned(pose.heading)).toBeCloseTo(turned((Math.atan2(goal[1] - y, goal[0] - x) * 180) / Math.PI + 30))
+  })
+
+  it('is seen from inside, also where the way from a corner to the middle leaves the room', () => {
+    // Two arms; from the inner corner of the right one the middle lies across the gap.
+    const arms: Vec2[] = [[0.3, 0.3], [9.7, 0.3], [9.7, 7.5], [8.5, 7.5], [8.5, 1.5], [4, 1.5], [4, 3.5], [0.3, 3.5]]
+    const w = world((h) => (h.geschosse[0]!.raeume![0]!.umriss = arms))
+    expect(contains(arms, local(w, poseFor(w, read('bauteil=raum&blick=170'))!))).toBe(true)
+  })
+
+  /** Blocks of this size in all four corners of the room. */
+  const corners = (width: number, depth: number) => world((h) => {
+    const at = [[0.3 + width / 2, 0.3 + depth / 2], [9.7 - width / 2, 0.3 + depth / 2], [9.7 - width / 2, 5 - depth / 2], [0.3 + width / 2, 5 - depth / 2]]
+    h.geschosse[0]!.moebel = at.map((ort, i) => ({ id: `b${i}`, name: 'Block', art: 'block' as const, breite: width, tiefe: depth, hoehe: 2, ort: ort as Vec2 }))
+  })
+
+  it('is seen from farther inside when the corners are taken', () => {
+    const w = corners(1.6, 1.6)
+    const spot = local(w, poseFor(w, read('bauteil=raum'))!)
+    expect(Math.min(...[[0.3, 0.3], [9.7, 0.3], [9.7, 5], [0.3, 5]].map((c) => distance(c as Vec2, spot)))).toBeCloseTo(2.4)
+  })
+
+  it('is seen from its middle when no corner is left, and not at all when it is full', () => {
+    const w = corners(3, 2.1)
+    const place = { bauteil: 'raum' }
+    expect(visit(w, place)).not.toBeNull()
+    expect(poseFor(w, read('bauteil=raum'))).toMatchObject(visit(w, place)!)
+    const full = world((h) => (h.geschosse[0]!.moebel = [{ id: 'b', name: 'Block', art: 'block', breite: 9.4, tiefe: 4.7, hoehe: 2, ort: [5, 2.65] }]))
+    expect(poseFor(full, read('bauteil=raum'))).toBeNull()
+  })
+
+  it('is never seen from below its floor', () => {
+    // The left half of the room lies beside the house, where the ground is a metre lower.
+    const w = world((h, p) => {
+      p.gelaende_hoehenpunkte = p.gelaende_hoehenpunkte.map(([x, y]) => [x, y, 98.5] as [number, number, number])
+      h.geschosse[0]!.raeume![0]!.umriss = [[-6, 1], [4, 1], [4, 5], [-6, 5]]
+    })
+    expect(poseFor(w, read('bauteil=raum&blick=90'))!.feet).toBeCloseTo(100)
   })
 
   it('is seen from the far side of the direction asked for', () => {
