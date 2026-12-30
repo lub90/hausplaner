@@ -121,7 +121,7 @@ export const houseSchema = z.strictObject({
         id,
         name: z.string(),
         /** From top to bottom. `rohbau`: part of the shell, such as the slab. */
-        schichten: z.array(z.strictObject({ material: z.string(), dicke: size, rohbau: z.boolean().default(false) })).min(1),
+        schichten: z.array(z.strictObject({ material: z.string(), dicke: size, rohbau: z.boolean().default(false) })).min(1).max(50),
       }),
     )
     .default([]),

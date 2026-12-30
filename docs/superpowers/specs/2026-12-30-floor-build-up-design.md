@@ -16,18 +16,19 @@ and the shell floor (top of the raw slab). What the model does not say is unclea
 ## Formulas (`kern/floors.ts`)
 
 - Finished height = `hoehe_ok`.
-- With a marked layer: shell height = finished height minus all layers above the first marked one. Layers below it (for
-  example insulation under a ground slab) do not matter.
-- Without a marked layer: all layers lie on the slab, the rest of `deckenstaerke` is the slab. Shell height = finished
-  height minus all layers.
-- Unclear: no build-up; build-up thicker than `deckenstaerke`; no marked layer and nothing left for a slab.
+- Shell height = finished height minus all layers above the first marked one.
+- `deckenstaerke` is compared with the layers down to the last marked one; those below it (for example insulation under a
+  ground slab) are extra.
+- Unclear: no build-up; no marked layer (a slab may be listed without a mark, and guessing would show a wrong height);
+  build-up thicker than `deckenstaerke`.
 - Thicker means more than 0.5 mm, so that sums of decimals do not matter.
 
 ## Where it shows
 
 - Panel "Fußböden": per storey and room the heights (relative to the finished ground floor and above sea level) and the
   layers with material and thickness.
-- `npm run pruefen`: a hint for each build-up that is thicker than the floor it is used in.
+- `npm run pruefen`: hints for build-ups that are thicker than the floor they are used in, have no marked layer, or
+  list the slab first (order the wrong way round?). The panel shows the same.
 - Comparison: layers were compared already, now with the mark.
 
 A build-up that is too thick is reported but does not make the file invalid: it is a usual step while designing.

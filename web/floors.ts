@@ -1,4 +1,4 @@
-import { floorLevels, thickFloors, type FloorLevel } from '../kern/floors.ts'
+import { floorLevels, floorHints, type FloorLevel } from '../kern/floors.ts'
 import type { House } from '../kern/schema.ts'
 import { exact, signed } from '../kern/texts.ts'
 import { el } from './dom.ts'
@@ -46,7 +46,7 @@ export function floorsPanel(chosen: () => House | null): Panel {
       if (!house) return body.replaceChildren(line(texts.noFloors))
       body.replaceChildren(
         line(texts.heightsNote),
-        ...thickFloors(house).map((message) => line(message, 'message error')),
+        ...floorHints(house).map((message) => line(message, 'message error')),
         ...floorLevels(house).flatMap(({ name, rooms }) => [
           el('h3', { textContent: name }),
           ...(rooms.length ? rooms.map((r) => room(r, house.lage.ok_eg_nn)) : [line(texts.noRoomsHere)]),

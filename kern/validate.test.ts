@@ -57,6 +57,14 @@ describe('house errors', () => {
     ['outline without area', (h) => (h.geschosse[0].umriss = [[0, 0], [1, 0], [2, 0]]), /keine Fläche/],
   ])('%s', (_, change, message) => expect(errors(change)).toMatch(message))
 
+  it('refuses layers that would give a wrong shell height', () => {
+    const layers = (schichten: unknown) => errors((h) => (h.bodenaufbauten = [{ id: 'b', name: 'B', schichten }]))
+    const layer = { material: 'Beton', dicke: 0.2, rohbau: true }
+    expect(layers(Array(50).fill(layer))).toBe('')
+    for (const wrong of [[], Array(51).fill(layer), [{ ...layer, rohbau: 'false' }], [{ ...layer, rohbau: 1 }], [{ ...layer, dicke: 0 }], [{ ...layer, dicke: -0.1 }]]) {
+      expect(layers(wrong)).toMatch(/schichten/)
+    }
+  })
   it('refuses outlines whose sides cross', () => {
     const bow = [[0, 0], [10, 8], [10, 0], [0, 6]]
     expect(errors((h) => (h.geschosse[0].umriss = bow))).toMatch(/eg.*überschneidet/)

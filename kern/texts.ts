@@ -112,7 +112,9 @@ export const texts = {
   floors: {
     noFloor: 'Für den Raum ist kein Bodenaufbau angegeben.',
     tooThick: 'Der Bodenaufbau ist dicker als der ganze Boden (deckenstaerke).',
-    noSlab: 'Die Schichten füllen den ganzen Boden. Welche davon ist der Rohbau (rohbau: true)?',
+    noSlab: 'Keine Schicht ist als Rohbau gekennzeichnet (rohbau: true).',
+    slabMissing: (floor: string) => `Bodenaufbau „${floor}“: Keine Schicht ist als Rohbau gekennzeichnet (rohbau: true), deshalb ist die Höhe des Rohfußbodens unbekannt.`,
+    slabOnTop: (floor: string) => `Bodenaufbau „${floor}“: Ganz oben liegt der Rohbau. Sind die Schichten von oben nach unten aufgezählt?`,
     thicker: (storey: string, floor: string, thickness: string, slab: string) =>
       `${storey}: Der Bodenaufbau „${floor}“ ist mit ${thickness} m dicker als der ganze Boden (deckenstaerke ${slab} m).`,
   },

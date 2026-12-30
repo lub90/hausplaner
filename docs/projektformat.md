@@ -66,10 +66,9 @@ Unklar ist die Wohnfläche, wenn das oberste Geschoss kein Dach hat, das Geschos
 Alle Höhen in `haus.json` meinen den **fertigen** Fußboden. Die Höhe des **Rohfußbodens** (Oberkante Rohdecke) rechnet das Programm aus dem Bodenaufbau (`kern/floors.ts`) und zeigt beide getrennt:
 
 - Rohfußboden = `hoehe_ok` minus alle Schichten über der ersten mit `rohbau: true`.
-- Ist keine Schicht so gekennzeichnet, liegen alle auf der Rohdecke, und der Rest der `deckenstaerke` ist die Rohdecke.
-- Unbekannt ist er ohne Bodenaufbau, bei einem Aufbau dicker als `deckenstaerke`, und wenn die Schichten den ganzen Boden füllen, aber keine als Rohbau gekennzeichnet ist.
+- Unbekannt ist er ohne Bodenaufbau, wenn keine Schicht als Rohbau gekennzeichnet ist, und bei einem Aufbau dicker als `deckenstaerke`.
 
-Ist ein Aufbau dicker als `deckenstaerke`, gibt es einen Hinweis. Die lichte Rohbauhöhe nennt das Programm nicht, weil `deckenstaerke` eine Deckenbekleidung nicht getrennt angibt.
+`deckenstaerke` reicht bis zur Unterkante der Rohdecke. Schichten unter der letzten mit `rohbau: true`, etwa Dämmung unter der Bodenplatte, zählen dabei nicht mit. Hinweise gibt es bei einem zu dicken Aufbau, bei fehlender Kennzeichnung und wenn der Rohbau ganz oben steht. Die lichte Rohbauhöhe nennt das Programm nicht, weil `deckenstaerke` eine Deckenbekleidung nicht getrennt angibt.
 
 ## Regeln
 

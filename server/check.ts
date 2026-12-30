@@ -1,7 +1,7 @@
 import { hints, stairFeet } from '../kern/hints.ts'
 import { houseToWorld } from '../kern/house.ts'
 import { areaText, livingAreas } from '../kern/living.ts'
-import { thickFloors } from '../kern/floors.ts'
+import { floorHints } from '../kern/floors.ts'
 import { checkState } from '../kern/rules.ts'
 import { format } from '../kern/texts.ts'
 import { createWorld } from '../kern/walk.ts'
@@ -27,7 +27,7 @@ try {
     print(texts.areas(areaText(areas.living), areaText(areas.floor), areaText(areas.footprint)))
     for (const reason of areas.reasons) print(texts.unclear(reason))
     for (const note of areas.storeys.flatMap((s) => s.notes)) print(texts.hint(note))
-    for (const message of thickFloors(house)) print(texts.hint(message))
+    for (const message of floorHints(house)) print(texts.hint(message))
     if (!plot) continue
     const world = createWorld(plot, house)
     const ground = house.geschosse[0]!.umriss.map((p) => world.terrain(houseToWorld(house.lage, p)))

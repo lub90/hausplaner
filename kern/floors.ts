@@ -28,13 +28,15 @@ export interface FloorLevel {
 
 const total = (layers: BuildUp['schichten']) => layers.reduce((all, l) => all + l.dicke, 0)
 const buildUpOf = (house: House, id: string | undefined) => house.bodenaufbauten.find((b) => b.id === id)
-const tooThick = (storey: Storey, layers: BuildUp['schichten']) => total(layers) > storey.deckenstaerke + EPS
+/** `deckenstaerke` ends at the underside of the slab; insulation below a ground slab is extra. */
+const downToSlab = (layers: BuildUp['schichten']) => total(layers.slice(0, layers.findLastIndex((l) => l.rohbau) + 1 || layers.length))
+const tooThick = (storey: Storey, layers: BuildUp['schichten']) => downToSlab(layers) > storey.deckenstaerke + EPS
 
 function shellHeight(storey: Storey, layers: BuildUp['schichten']): { shell: number | null; reason: string | null } {
   if (tooThick(storey, layers)) return { shell: null, reason: labels.tooThick }
   const slab = layers.findIndex((l) => l.rohbau)
-  if (slab < 0 && total(layers) > storey.deckenstaerke - EPS) return { shell: null, reason: labels.noSlab }
-  return { shell: storey.hoehe_ok - total(slab < 0 ? layers : layers.slice(0, slab)), reason: null }
+  if (slab < 0) return { shell: null, reason: labels.noSlab }
+  return { shell: storey.hoehe_ok - total(layers.slice(0, slab)), reason: null }
 }
 
 export function floorLevels(house: House): { id: string; name: string; rooms: FloorLevel[] }[] {
@@ -50,11 +52,19 @@ export function floorLevels(house: House): { id: string; name: string; rooms: Fl
   }))
 }
 
-/** Build-ups that do not fit into the floor of a storey that uses them. */
-export function thickFloors(house: House): string[] {
-  return house.geschosse.flatMap((storey) =>
+/** What is wrong or doubtful about the build-ups that rooms use. */
+export function floorHints(house: House): string[] {
+  const used = (b: BuildUp, storeys: Storey[]) => storeys.some((g) => g.raeume.some((r) => r.bodenaufbau === b.id))
+  const thick = house.geschosse.flatMap((storey) =>
     house.bodenaufbauten
-      .filter((b) => storey.raeume.some((r) => r.bodenaufbau === b.id) && tooThick(storey, b.schichten))
-      .map((b) => labels.thicker(storey.name, b.name, exact(total(b.schichten)), exact(storey.deckenstaerke))),
+      .filter((b) => used(b, [storey]) && tooThick(storey, b.schichten))
+      .map((b) => labels.thicker(storey.name, b.name, exact(downToSlab(b.schichten)), exact(storey.deckenstaerke))),
   )
+  const doubtful = house.bodenaufbauten
+    .filter((b) => used(b, house.geschosse))
+    .flatMap(({ name, schichten }) => {
+      if (!schichten.some((l) => l.rohbau)) return [labels.slabMissing(name)]
+      return schichten[0]!.rohbau && schichten.some((l) => !l.rohbau) ? [labels.slabOnTop(name)] : []
+    })
+  return [...thick, ...doubtful]
 }
