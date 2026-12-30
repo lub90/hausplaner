@@ -5,3 +5,5 @@ Begehbares 3D-Modell für Hausentwürfe im Browser. Entwürfe liegen als Textdat
 Stand: Konzept, noch kein Code. Aufbau in [docs/architektur.md](docs/architektur.md), Datenformat in [docs/projektformat.md](docs/projektformat.md).
 
 Das Programm ist nur zum Entwerfen und Ausprobieren gedacht. Es ersetzt weder Architekt noch Statiker noch eine Prüfung durch die Baubehörde.
+
+Lizenz: [MIT](LICENSE)

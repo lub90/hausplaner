@@ -14,7 +14,7 @@ Allgemeines Programm zum Entwerfen und Begehen von Häusern. Oberfläche und Ant
 - Für Tests und Demo ein frei erfundenes Projekt unter `beispiele/musterhaus/` anlegen.
 - Echte Projekte liegen in eigenen, privaten Ordnern neben diesem Repository.
 - Kein Haus, kein Grundstück und kein Bebauungsplan fest im Code. Alles kommt aus dem Projekt.
-- Vor der ersten Veröffentlichung mit Lukas eine Lizenz festlegen.
+- Lizenz: MIT (`LICENSE`).
 
 ## Arbeitsweise
 
