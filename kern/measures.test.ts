@@ -411,4 +411,29 @@ describe('outbuildings, dormers and overhangs', () => {
     expect(raised(0)).toEqual({ name: 'gaube', value: expect.closeTo(3 - 0.5 * 5.9) })
     expect(raised(0.5)).toEqual({ name: 'gaube', value: expect.closeTo(3.5 - 0.5 * 5.9) })
   })
+  it('knows eaves and gables of a roof whose ridge runs along y', () => {
+    const w = build((h) => Object.assign(h.dach, { firstrichtung: 'y', ueberstand_giebel: [0.7, 0] }))
+    expect(outlines(w.house!, 'dach')![0]).toEqual([[-0.5, -0.7], [10.5, -0.7], [10.5, 8], [-0.5, 8]].map((p) => p.map((v) => expect.closeTo(v))))
+  })
+  it('is unclear when a gable reaches out further than the rule allows', () => {
+    const reaching = (gable: number) => setback(build((h) => (h.dach.ueberstand_giebel = [0, gable])))
+    expect(reaching(1.6)).toMatchObject({ value: null, reason: expect.stringMatching(/Dachüberstand.*1,50 m/) })
+    expect(reaching(1.5).value).not.toBeNull()
+  })
+  it('measures an outbuilding up to the top of its roof', () => {
+    const high = build((h, p) => {
+      h.aussen = { nebengebaeude: [{ ...garage, hoehe: 6, dachstaerke: 0.4 }] }
+      p.grundstueck.grenze = [[-20, -20], [20, -20], [20, 30], [-20, 30]]
+    })
+    // 6.4 m above the floor are 6.7 m above the ground; 5 m are free.
+    expect(setback(high).outside).toEqual({ name: 'Garage', value: expect.closeTo(5 - 0.5 * 6.7) })
+  })
+  it('does not take the back of a dormer, which lies in the roof, for a wall', () => {
+    const w = build((h, p) => {
+      h.dach.gauben = [{ id: 'gaube', seite: 'klein', abstand: 3, breite: 4, zurueck: 0.5, hoehe: 2.3, wandstaerke: 0.2 }]
+      p.grundstueck.grenze = [[-20, -20], [30, -20], [30, 10], [-20, 10]]
+    })
+    // The boundary is closest behind the house, but the front with its 20.5 m decides.
+    expect(setback(w).outside).toEqual({ name: 'gaube', value: expect.closeTo(20.5 - 0.5 * 5.9) })
+  })
 })

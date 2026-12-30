@@ -290,8 +290,11 @@ describe('a storey under a roof with a dormer', () => {
     expect(area(plan(1).walls)).toBeCloseTo(10.44, 4)
     expect(plan(1).walls).toHaveLength(2)
   })
-  it('shows the walls of the dormer where the roof is lower than the cut, with a gap for its window', () => {
-    const low = (h: any) => (h.dach.kniestock = 0)
+  it.each([false, true])('shows the walls of the dormer where the roof is lower than the cut, with a gap for its window, front on the floor: %s', (bis_boden) => {
+    const low = (h: any) => {
+      h.dach.kniestock = 0
+      h.dach.gauben?.forEach((g: any) => (g.bis_boden = bis_boden))
+    }
     // The roof is 1 m high at 1.732 m. Front of 4 × 0.2 m at 0.5 m, cheeks from 0.7 m to there.
     const solid = area(attic([], low).walls) - area(plan(1, low).walls)
     expect(solid).toBeCloseTo(4 * 0.2 + 2 * 0.2 * (Math.sqrt(3) - 0.7), 3)
@@ -300,10 +303,14 @@ describe('a storey under a roof with a dormer', () => {
     expect(open.openings.find((o) => o.id === 'blick')).toMatchObject({ ends: [[expect.closeTo(4), expect.closeTo(0.6)], [expect.closeTo(6), expect.closeTo(0.6)]], cut: true })
   })
   it('draws a stair with a landing as flights with equal steps', () => {
-    const { stairs } = plan(0, (h) => {
+    const { stairs, rooms } = plan(0, (h) => {
+      h.geschosse[0].raeume = [room('eck', [[4, 3.5], [7, 3.5], [7, 6.5], [4, 6.5]])]
       Object.assign(h.geschosse[0].treppen[0], { von: [2, 6], bis: [4, 6], steigungen: 8, podeste: [{ umriss: [[4, 4.5], [5, 4.5], [5, 6.5], [4, 6.5]], von: [4, 5], bis: [2, 5], steigungen: 8 }] })
     })
     expect(stairs.map((s) => [s.id, s.steps, s.landing?.length ?? 0])).toEqual([['treppe', 8, 0], ['treppe', 8, 4]])
+    // Room of 3 × 3 m with the landing in one corner: the largest free circle has a radius of 1 m.
+    expect(rooms[0]!.radius).toBeCloseTo(1, 1)
+    expect(rooms[0]!.at[0]).toBeCloseTo(6, 1)
     for (const s of stairs) expect([s.rise, s.run]).toEqual([expect.closeTo(3 / 16), expect.closeTo(0.25)])
   })
 })

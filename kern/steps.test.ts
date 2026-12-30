@@ -134,12 +134,12 @@ describe('steps in the terrain', () => {
     expect(south.length).toBeGreaterThan(5)
     for (const { corners, uv } of south) expect(uv.map((p) => p[0])).toEqual(corners.map((c) => expect.closeTo(c[0])))
   })
-  it('takes edges that nearly meet as one, without a wall up to the natural ground between them', () => {
+  // Corners rounded to millimetres leave gaps like these.
+  it.each([0.00001, 0.0005, 0.00099])('takes edges %d m apart as one, without a wall up to the natural ground between them', (gap) => {
     const flat = (id: string, x0: number, x1: number, z: number) => ({ id, umriss: [[x0, 0, z], [x1, 0, z], [x1, 4, z], [x0, 4, z]] })
-    // Corners rounded to millimetres leave gaps like this one of half a millimetre.
     const between = (...steps: object[]) => stepFaces(createGround(plot(...steps))!).flatMap((s) => s.faces)
       .filter((f) => f.corners.every((c) => Math.abs(c[0] - 5) < 0.01)).flatMap((f) => f.corners.map((c) => c[2]))
-    const [a, b, level] = [flat('a', 0, 5, 97), flat('b', 5.0005, 9, 98), flat('c', 5.0005, 9, 97)]
+    const [a, b, level] = [flat('a', 0, 5, 97), flat('b', 5 + gap, 9, 98), flat('c', 5 + gap, 9, 97)]
     for (const heights of [between(a, b), between(b, a)]) expect([Math.min(...heights), Math.max(...heights)]).toEqual([expect.closeTo(97), expect.closeTo(98)])
     expect([...between(a, level), ...between(level, a)]).toEqual([])
   })
