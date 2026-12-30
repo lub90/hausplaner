@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect } from 'vitest'
-import { git } from './git.ts'
+import { describe, expect, vi } from 'vitest'
+import { environment, git } from './git.ts'
 import { house, it, type TestProject } from './testproject.ts'
 
 describe.concurrent('without an own repository', () => {
@@ -24,6 +24,15 @@ it('cannot push or set up a remote', async ({ kit }) => {
   for (const command of ['push', 'remote', 'fetch', 'config', 'reset', 'show', 'check-ref-format']) {
     await expect(git(kit.root, command as 'log', [])).rejects.toThrow(/nicht vorgesehen/)
   }
+})
+
+it('passes on nothing that points to another repository', ({ onTestFinished }) => {
+  const names = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_NAMESPACE']
+  onTestFinished(() => void vi.unstubAllEnvs())
+  for (const name of names) vi.stubEnv(name, 'x')
+  vi.stubEnv('ANDERES', 'x')
+  expect(Object.keys(environment()).filter((key) => names.includes(key))).toEqual([])
+  expect(environment()).toMatchObject({ ANDERES: 'x' })
 })
 
 describe.concurrent('command', () => {

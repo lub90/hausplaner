@@ -21,7 +21,7 @@ export class GitError extends Error {
   }
 }
 
-function environment() {
+export function environment() {
   // No lazy fetch: looking at a state must not reach the network.
   const env = { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GIT_LITERAL_PATHSPECS: '1', GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1' }
   // Set when started from a hook; they would point to another repository.
@@ -35,8 +35,9 @@ function environment() {
 export async function git(root: string, command: GitCommand, args: string[]): Promise<string> {
   if (!COMMANDS.includes(command)) throw new Error(texts.gitCommand(command))
   return new Promise((done, fail) => {
-    // No fsmonitor, no signatures: listing states must not start a program named in the project's git settings.
-    const settings = ['i18n.logOutputEncoding=UTF-8', 'core.quotepath=false', 'core.fsmonitor=false', 'log.showSignature=false']
+    // No fsmonitor, no signature checks: listing states must not start a program named in the project's git settings.
+    // No ignoreStat: `add` would tell git to overlook the files it has just saved.
+    const settings = ['i18n.logOutputEncoding=UTF-8', 'core.quotepath=false', 'core.fsmonitor=false', 'log.showSignature=false', 'core.ignoreStat=false']
     const all = ['-C', root, ...settings.flatMap((s) => ['-c', s]), command, ...args]
     const options = { windowsHide: true, maxBuffer: MAX_OUTPUT, timeout: TIMEOUT_MS, env: environment() }
     execFile('git', all, options, (error, stdout, stderr) => {

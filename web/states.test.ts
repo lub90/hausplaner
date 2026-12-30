@@ -107,7 +107,7 @@ it('keeps the view and shows the message when restoring fails', async () => {
 })
 
 it('saves with the trimmed name, once, and empties the field', async () => {
-  const { panel, body, name, message } = open()
+  const { panel, body, name, message, rows } = open()
   await panel.refresh()
   name.value = ' Neu '
   let finish!: () => void
@@ -115,8 +115,10 @@ it('saves with the trimmed name, once, and empties the field', async () => {
   const first = body.button(texts.save).click()
   await body.button(texts.save).click()
   expect(body.attributes.has('inert')).toBe(true)
+  calls.states.mockResolvedValue({ states: [state('a3', 'Neu')], unsaved: false })
   finish()
   await first
+  expect(rows().map((r) => r.all('strong')[0]!.textContent)).toEqual(['Neu'])
   expect(calls.save).toHaveBeenCalledExactlyOnceWith('a', 'Neu')
   expect(name.value).toBe('')
   expect(message.textContent).toBe(texts.saved(true, 'Neu'))
@@ -137,4 +139,55 @@ it('takes rows of another variant away at once, and ignores answers that come to
   answers[0]!({ states: [state('alt', 'alt')], unsaved: false })
   await slow
   expect(rows().map((r) => r.all('strong')[0]!.textContent)).toEqual(['neu'])
+})
+
+it('keeps a name that was refused, and takes the mark of the error away after the next success', async () => {
+  const { panel, name, message, body } = open()
+  await panel.refresh()
+  name.value = 'Erster'
+  calls.save.mockRejectedValueOnce(new Error('Den Namen gibt es schon.'))
+  await body.button(texts.save).click()
+  expect([name.value, message.textContent, message.classList.contains('error')]).toEqual(['Erster', 'Den Namen gibt es schon.', true])
+  calls.save.mockResolvedValue({ created: true, commit: 'a3', name: 'Erster' })
+  await body.button(texts.save).click()
+  expect(message.classList.contains('error')).toBe(false)
+})
+
+it('saves with the enter key only', async () => {
+  const { panel, name } = open()
+  await panel.refresh()
+  calls.save.mockResolvedValue({ created: true, commit: 'a3', name: null })
+  const press = name.listeners.get('keydown')!
+  press({ key: 'a' })
+  expect(calls.save).not.toHaveBeenCalled()
+  press({ key: 'Enter' })
+  expect(calls.save).toHaveBeenCalledOnce()
+})
+
+it('shows why there is no list instead of old rows', async () => {
+  calls.states.mockResolvedValueOnce({ states: [state('a1')], unsaved: true })
+  const { panel, rows, body } = open()
+  await panel.refresh()
+  calls.states.mockRejectedValueOnce(new Error('kein Repository'))
+  await panel.refresh()
+  expect(rows().map((r) => [r.textContent, r.className])).toEqual([['kein Repository', 'error']])
+  expect(body.all('p').find((p) => p.textContent === texts.unsaved)!.hidden).toBe(true)
+})
+
+it('ignores an error that comes after a newer answer', async () => {
+  const { panel, rows } = open()
+  let fail!: (error: Error) => void
+  calls.states.mockReturnValueOnce(new Promise((_, no) => { fail = no }))
+  const slow = panel.refresh()
+  await panel.refresh()
+  fail(new Error('zu spät'))
+  await slow
+  expect(rows()).toHaveLength(2)
+})
+
+it('marks no row while the same commit is viewed for another variant', async () => {
+  const { page, panel, rows } = open()
+  page.viewed = { variant: 'b', commit: 'a1', label: 'x', house: house('alt') }
+  await panel.refresh()
+  expect(rows().map((r) => r.className)).toEqual(['', ''])
 })

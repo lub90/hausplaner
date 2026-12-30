@@ -19,11 +19,28 @@ describe.concurrent('repositories in an unusual state', () => {
     expect(kit.run('status', '--porcelain')).toBe('')
     expect((await states.list('a')).unsaved).toBe(true)
     expect(await states.current('a')).toBeNull()
-    for (const write of [() => states.save('a', 'x'), () => states.restore('a', first)]) await expect(write()).rejects.toThrow(/neu\.md[^]*--no-/)
+    for (const write of [() => states.save('a', 'x'), () => states.restore('a', first)]) await expect(write()).rejects.toThrow(`git update-index ${flag.replace('--', '--no-')} "varianten/a/neu.md"`)
     expect(kit.read('varianten/a/neu.md')).toBe('wichtig')
     expect(kit.run('tag')).toBe('stand/eins')
     kit.run('update-index', flag.replace('--', '--no-'), 'varianten/a/neu.md')
     expect(await states.restore('a', first)).toEqual({ changed: true, backup: expect.any(String) })
+  })
+
+  it('offers no command to copy when a shell would read more than a name in it', async ({ kit }) => {
+    const states = await kit.open()
+    kit.write('varianten/a/$(x).md', 'eins')
+    await states.save('a')
+    kit.run('update-index', '--skip-worktree', 'varianten/a/$(x).md')
+    const message = await states.save('a').catch((error: Error) => error.message)
+    expect(message).toContain('varianten/a/$(x).md')
+    expect(message).toContain('--no-skip-worktree')
+    expect(message).not.toContain('"')
+  })
+
+  it('does not let a setting make git overlook what it has just saved', async ({ kit }) => {
+    kit.run('config', 'core.ignoreStat', 'true')
+    const { states, first } = await kit.twoStates()
+    expect(await states.restore('a', first)).toEqual({ changed: true, backup: null })
   })
 
   it('does not mind an overlooked file of another variant', async ({ kit }) => {

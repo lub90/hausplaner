@@ -59,7 +59,7 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | A state is reported as saved but does not hold the house (ignored or overlooked file, link, repository inside the variant) | refused before saving (`server/states-guards.test.ts`) |
 | Restoring stops halfway and leaves a mixture of old and new files | return to the backup commit, which the message names (`server/states-restore.test.ts`) |
 | Saving during a merge hides conflicts, or on no branch gets lost | refused (`server/states-guards.test.ts`) |
-| Git settings in a project folder start a program or reach the network | `core.fsmonitor`, `log.showSignature` and fetching missing objects are switched off (`server/states-guards.test.ts`); filters run when states are listed or saved, hooks when they are saved: only open project folders from people you trust |
+| Git settings in a project folder start a program or reach the network | `core.fsmonitor`, `log.showSignature` and fetching missing objects (needs git 2.45 or newer) are switched off (`server/states-guards.test.ts`); filters run when states are listed or saved, hooks and a signing program (`commit.gpgSign`, `tag.gpgSign`) when they are saved: only open project folders from people you trust |
 | Access from the network | binding to 127.0.0.1 |
 | Path traversal to files outside the page | normalised path must stay in `dist/` |
 | Project reference leaves the folder | realpath check on loading, for images again on every request |

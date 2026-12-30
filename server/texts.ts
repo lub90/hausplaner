@@ -77,7 +77,8 @@ export const texts = {
   linkInside: 'Im Ordner der Variante liegt eine Verknüpfung. git speichert nur die Verknüpfung, nicht den Inhalt. Bitte durch die echte Datei ersetzen.',
   houseIgnored: 'git ignoriert haus.json dieser Variante, deshalb lässt sie sich nicht speichern. Bitte die Datei .gitignore im Projekt anpassen.',
   overlooked: (file: string, option: string) =>
-    `git übersieht Änderungen an ${file}, weil es so eingestellt ist. Sie würden nicht gesichert. Bitte im Projektordner aufheben: git update-index ${option} "${file}"`,
+    // A command to copy only with a name that no shell takes for more than a name.
+    `git übersieht Änderungen an ${file}, weil es so eingestellt ist. Sie würden nicht gesichert. Bitte im Projektordner aufheben: ${/^[\p{L}\p{N} _./-]+$/u.test(file) ? `git update-index ${option} "${file}"` : `git update-index mit ${option} und dieser Datei`}`,
   otherSpelling: (file: string) => `git kennt diesen Ordner in anderer Schreibweise: ${file}. Bitte den Ordner wieder so benennen.`,
   changedMeanwhile: 'Die Variante hat sich gerade geändert. Es wurde nichts wiederhergestellt, bitte noch einmal versuchen.',
   restoreFailed: (detail: string, undone: boolean, commit: string) =>
