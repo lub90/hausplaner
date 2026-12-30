@@ -1,5 +1,6 @@
-import { houseToWorld, OPEN_WALL_HEIGHT } from './house.ts'
+import { houseToWorld, OPEN_WALL_HEIGHT, wallHeight, worldToHouse } from './house.ts'
 import type { Location } from './notes.ts'
+import { storeyAt } from './place.ts'
 import { bounds, contains, crossing, distance, edges, type Vec2 } from './plane.ts'
 import { roofSkin } from './roof.ts'
 import { texts } from './texts.ts'
@@ -17,10 +18,12 @@ const LONGEST = 500
 const FARTHEST = 1000
 const STEEPEST = 85
 /** Free ground in front of the house, the best distance first. */
-const BEFORE = [9, 11, 7, 13, 5, 3.5]
+const BEFORE = [11, 13, 9, 7, 5, 3.5]
 /** From a corner of a room towards its middle. */
-const FROM_CORNER = [0.6, 0.9, 1.3]
+const FROM_CORNER = [0.6, 0.9, 1.3, 1.8, 2.4]
 const EYES = 1.65
+/** Clear height needed to stand; walking also leads under lower slopes, where the eyes would be above the roof. */
+const HEADROOM = 1.8
 const FLOOR_GAP = 0.35
 
 export interface Viewpoint {
@@ -94,8 +97,10 @@ function outsideView(world: World, side: SideName): View | null {
     const at = world.settle({ x: spot[0], y: spot[1], feet: terrain(spot) })
     const behind = neighbours.some((n) => contains(n.outline, spot) || edges(n.outline).some(([a, b]) => crossing(spot, centre, a, b) !== null))
     if (behind || world.blocked(at)) continue
-    const goal = house.lage.ok_eg_nn + height / 2
-    return { ...at, heading: towards(spot, centre), pitch: (Math.atan2(goal - at.feet - EYES, before) * 180) / Math.PI }
+    // The middle between the foot of the house and its ridge, as they appear from here.
+    const up = (level: number, away: number) => (Math.atan2(level - at.feet - EYES, away) * 180) / Math.PI
+    const foot = terrain([centre[0] + out[0] * reach, centre[1] + out[1] * reach])
+    return { ...at, heading: towards(spot, centre), pitch: (up(foot, before) + up(house.lage.ok_eg_nn + height, before + reach)) / 2 }
   }
   return null
 }
@@ -119,7 +124,7 @@ function roomView(world: World, id: string, heading: number | null): Pose | null
       .sort((a, b) => worth(b) - worth(a)),
   )
   for (const spot of spots) {
-    if (!contains(umriss, spot)) continue
+    if (!contains(umriss, spot) || wallHeight(house, storey, spot) < HEADROOM) continue
     const [x, y] = houseToWorld(house.lage, spot)
     const at = world.settle({ x, y, feet })
     if (Math.abs(at.feet - feet) > FLOOR_GAP || world.blocked(at)) continue
@@ -133,6 +138,8 @@ export function poseFor(world: World, { place, compass, pitch }: Viewpoint): Vie
   const heading = compass === null ? null : 90 - compass
   const found: Pose | null = 'aussen' in place ? outsideView(world, place.aussen) : 'bauteil' in place ? (roomView(world, place.bauteil, heading) ?? visit(world, place)) : visit(world, place)
   if (!found) return null
+  const storey = storeyAt(world, found)
+  if (storey && wallHeight(world.house!, storey, worldToHouse(world.house!.lage, [found.x, found.y])) < HEADROOM) return null
   const own = 'pitch' in found ? (found as View).pitch : 0
   return { ...found, heading: heading ?? found.heading, pitch: pitch ?? Math.max(-STEEPEST, Math.min(STEEPEST, own)) }
 }

@@ -87,6 +87,14 @@ describe('the house from outside', () => {
     expect(poseFor(slope(130), read('aussen=sued'))!.pitch).toBeLessThan(0)
   })
 
+  it('has the house in the middle of the picture, from the ground to the ridge', () => {
+    const w = world((_, p) => (p.nachbargebaeude = []))
+    const pose = poseFor(w, read('aussen=sued'))!
+    // Ridge: 4 m knee wall edge + 4 m × tan 30° + roof 0.3 / cos 30° over a floor at 100 m; the ground lies at 99.7 m.
+    const up = (height: number, y: number) => (Math.atan2(height - pose.feet - 1.65, y - pose.y) * 180) / Math.PI
+    expect(pose.pitch).toBeCloseTo((up(99.7, 0) + up(104 + (4 + 0.6) / Math.sqrt(3), 4)) / 2, 5)
+  })
+
   it('needs a house', () => {
     const { plot } = world()
     expect(poseFor(createWorld(plot, null), read('aussen=sued'))).toBeNull()
@@ -117,6 +125,17 @@ describe('a room', () => {
     expect(local(w, pose)[1]).toBeLessThan(1.5)
     const east = poseFor(world(), read('bauteil=raum&blick=90'))!
     expect([turned(east.heading), east.x < 1.5]).toEqual([0, true])
+  })
+
+  it('is never seen from above the roof', () => {
+    const w = world((h) => (h.geschosse[1]!.raeume = [{ id: 'oben', name: 'Oben', umriss: [[0.3, 0.3], [9.7, 0.3], [9.7, 7.7], [0.3, 7.7]] }]))
+    for (const blick of ['', '&blick=0', '&blick=180', '&blick=270']) {
+      const [, y] = local(w, poseFor(w, read(`bauteil=oben${blick}`))!)
+      // 1.8 m are reached 1.39 m from the eaves.
+      expect(Math.min(y, 8 - y)).toBeGreaterThan(1.38)
+    }
+    expect(poseFor(w, read('geschoss=dg&punkt=5,0.8'))).toBeNull()
+    expect(poseFor(w, read('geschoss=dg&punkt=5,2'))).not.toBeNull()
   })
 
   it('avoids corners taken by furniture', () => {

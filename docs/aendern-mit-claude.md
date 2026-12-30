@@ -70,7 +70,7 @@ Außenwände liegen mit ihrer Achse eine halbe Wandstärke innerhalb des Umrisse
 
 Nach jeder Änderung an Räumen, Wänden oder Dach nennt `npm run pruefen` Wohnfläche und Raumfläche. Neue Räume bekommen einen Umriss, sonst fehlen sie in der Summe. Ob ein Raum als Wohnfläche zählt (`wohnflaeche`), im Zweifel nachfragen.
 
-Fragt der Nutzer, was an einem Entwurf auffällt oder besser ginge: [bewerten-mit-claude.md](bewerten-mit-claude.md).
+Will der Nutzer Ideen nur besprechen, nichts ändern: [architekt-mit-claude.md](architekt-mit-claude.md). Fragt der Nutzer, was an einem Entwurf auffällt oder besser ginge: [bewerten-mit-claude.md](bewerten-mit-claude.md).
 
 ## Umgebung
 

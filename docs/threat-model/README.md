@@ -21,6 +21,7 @@ variants with git.
 
 - Browser to server (HTTP on 127.0.0.1)
 - Project files to server (validated on load; images checked again on every request)
+- `npm run bild` to a browser it starts itself (pipe), and to the folder for the pictures
 - Server to git (path of the push hook; saving, listing, reading and restoring states)
 
 ## Security invariants
@@ -75,6 +76,10 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Missing or contradictory data gives a wrong floor or living area | unclear with a reason: top storey without a roof, rooms the storey above does not cover, storey without rooms, rooms or terraces that overlap or lie wrong; a note for parts without a room; share of terraces at most one half (`kern/living.test.ts`, `server/rules.test.ts`) |
 | Missing or contradictory layers give a wrong shell height, or it is taken for the finished one | both heights are named separately; unknown with a reason: no build-up, no layer marked as shell, build-up thicker than the floor (`kern/floors.test.ts`, `server/rules.test.ts`) |
 | A rule of thumb is taken for building law, or a missing value for a good one | advice has its own panel and command, names its limits as rules of thumb and never says permitted or sound; what the model lacks is named as open, also a storey without rooms or with rooms that overlap (`kern/advice.test.ts`, `server/advice.test.ts`; panel: no test) |
+| A foreign page links to the local page with a viewpoint of its choice | it only moves the view: fixed entries with limits, shown as text, nothing is written or sent (`kern/viewpoint.test.ts`) |
+| Another program joins in while `npm run bild` steers the browser, or its stored data is left behind | pipe instead of a debugging port; own profile, removed afterwards (`server/browser.test.ts`). A profile stays when the command itself is killed |
+| The browser of `npm run bild` contacts other servers | all names but 127.0.0.1 lead nowhere, no proxy, no background requests (`server/browser.test.ts`), CSP of the page |
+| Pictures of a real project end up in this public repository | the command refuses a folder inside the program, also through links (`server/picture.test.ts`); else a temporary folder |
 | A foreign page fetches a floor plan | same checks as for the model: Host, `Sec-Fetch-Site`, CORP (`server/http-states.test.ts`) |
 | A floor plan ends up in this public repository | the server writes no file, `*.pdf` is ignored here, the plan says "Vertraulich" unless the project sets `vertraulich` to false, the page warns |
 | A plan is off scale or shows another state than it says | exact scale or a message; the file asks viewers not to fit the page, the plan carries a scale bar and "100 %"; house read from the commit that is named; no plan while the file is invalid (`server/pdf.test.ts`, `server/http-states.test.ts`) |

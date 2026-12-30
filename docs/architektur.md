@@ -59,6 +59,14 @@ Formeln stehen fest im Programm (`kern/measures.ts`), Grenzwerte nur in Dateien:
 
 `kern/advice.ts` misst Aufteilung, Tageslicht, Stauraum und Kostentreiber und vergleicht mit festen Faustwerten. Seite und `npm run beraten` nutzen dasselbe, `npm run pruefen` und die Regeln wissen nichts davon. Das Urteil überlässt das Programm Claude Code nach `docs/bewerten-mit-claude.md`. Tageslicht heißt hier Fenstergröße und Entfernung, nicht die Lichtrechnung der Ansicht.
 
+## Architektenberater und Bilder
+
+Der Berater ist eine Anleitung für Claude Code (`docs/architekt-mit-claude.md`), kein Chat im Programm.
+
+- `kern/viewpoint.ts` liest eine Ansicht als Text und findet den Standplatz. Die Seite nutzt ihn für den Teil der Adresse nach `#`.
+- `npm run bild` startet den gewöhnlichen Server auf einem freien Port und einen installierten Edge oder Chrome ohne Fenster. `server/browser.ts` steuert ihn über eine Pipe (Chrome DevTools Protocol), nicht über einen offenen Port, mit eigenem Profil, das danach gelöscht wird. Kein zusätzliches Paket.
+- Ob Ort und Licht fertig sind, meldet die Seite in `data-ansicht`, `data-fehler` und `data-licht`.
+
 ## Fußböden
 
 `kern/floors.ts` rechnet aus den Schichten die Höhe des Rohfußbodens. In `haus.json` steht nur die fertige Höhe, damit es keine zwei Werte gibt, die sich widersprechen.
