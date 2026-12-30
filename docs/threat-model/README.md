@@ -50,7 +50,7 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 
 ## Accepted risks
 
-- `server/local-processes` (proposed): other programs and users on the same computer can read the model while the
+- `server/local-processes`: other programs and users on the same computer can read the model while the
   server runs. No login, because such programs can usually read the files anyway.
-- `server/project-author` (proposed): whoever can write project files can disturb the display or the server. The files
+- `server/project-author`: whoever can write project files can disturb the display or the server. The files
   come from the user or from Claude Code on their behalf.
