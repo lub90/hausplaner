@@ -19,6 +19,7 @@
     "clipper2-ts": "^3.0.1",
     "dejavu-fonts-ttf": "^2.37.3",
     "delaunator": "^5.1.0",
+    "lucide": "^1.97.0",
     "pdfkit": "^0.21.0",
     "polylabel": "^2.1.0",
     "suncalc": "^2.1.4",
