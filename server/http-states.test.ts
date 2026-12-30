@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { describe, expect } from 'vitest'
+import { describe, expect, vi } from 'vitest'
 import { createAppServer, listen } from './http.ts'
 import { ProjectStore } from './load.ts'
 import { States } from './states.ts'
@@ -20,7 +20,8 @@ async function serve(kit: TestProject) {
   const page = join(kit.base, 'dist')
   mkdirSync(page)
   writeFileSync(join(page, 'index.html'), 'Seite')
-  const { server } = createAppServer(store, page, new States(store))
+  const states = new States(store)
+  const { server } = createAppServer(store, page, states)
   await new Promise<void>((done) => listen(server, 0, done))
   const port = (server.address() as AddressInfo).port
   const send = (path: string, { method = 'GET', headers = {}, body }: Options = {}) =>
@@ -38,7 +39,7 @@ async function serve(kit: TestProject) {
   const own = { Origin: `http://127.0.0.1:${port}`, 'Content-Type': 'application/json' }
   const post = (path: string, data: unknown, headers: Record<string, string> = {}) =>
     send(path, { method: 'POST', headers: { ...own, ...headers }, body: typeof data === 'string' ? data : JSON.stringify(data) })
-  return { server, port, own, send, post }
+  return { server, states, port, own, send, post }
 }
 
 const it = base.extend('app', async ({ kit }, { onCleanup }) => {
@@ -98,6 +99,30 @@ describe.concurrent('protection of writing requests', () => {
     const host = `localhost:${app.port}`
     expect((await app.post(SAVE, { variante: 'a' }, { Host: host, Origin: `http://${host}` })).status).toBe(200)
     expect((await app.post(SAVE, { variante: 'a' }, { Origin: `http://${host}` })).status).toBe(403)
+  })
+
+  it('accepts a body of exactly 64 KB and answers a foreign page before its body arrives', async ({ app }) => {
+    const body = '{"variante":"x"}'
+    expect((await app.post(SAVE, body.padEnd(64 * 1024))).body.error).toMatch(/„x“ gibt es nicht/)
+    expect((await app.post(SAVE, body.padEnd(64 * 1024 + 1))).status).toBe(413)
+    const status = await new Promise((done, fail) => {
+      const headers = { ...app.own, Host: `127.0.0.1:${app.port}`, Origin: 'http://evil.example', 'Content-Length': '50' }
+      const call = request({ host: '127.0.0.1', port: app.port, path: SAVE, method: 'POST', headers }, (response) => {
+        done(response.statusCode)
+        call.destroy()
+      })
+      call.on('error', fail)
+      call.flushHeaders()
+    })
+    expect(status).toBe(403)
+  })
+
+  it('keeps details of an unexpected error out of the answer', async ({ app }) => {
+    const spies = [vi.spyOn(app.states, 'list').mockRejectedValue(new Error('geheim')), vi.spyOn(console, 'error').mockImplementation(() => {})]
+    const { status, body } = await app.send('/api/staende?variante=a')
+    for (const spy of spies) spy.mockRestore()
+    expect(status).toBe(500)
+    expect(JSON.stringify(body)).not.toContain('geheim')
   })
 
   it('refuses a body that is too large', async ({ kit, app }) => {

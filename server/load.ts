@@ -101,8 +101,12 @@ export class ProjectStore {
   /** Folder of a known variant, relative to the project, with forward slashes. */
   async folderOf(variant: string): Promise<string | null> {
     if (!this.#project || !this.#houses.has(variant)) return null
-    const folder = await resolveInside(this.root, `${this.#project.varianten}/${variant}`)
-    return relative(await realpath(this.root), folder).split(sep).join('/')
+    try {
+      const folder = await resolveInside(this.root, `${this.#project.varianten}/${variant}`)
+      return relative(await realpath(this.root), folder).split(sep).join('/')
+    } catch {
+      return null
+    }
   }
 
   /** The variant's house as it is on disk now. */

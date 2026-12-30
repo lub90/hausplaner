@@ -40,7 +40,16 @@ export const texts = {
   stateInvalid: (detail: string) => `Dieser Stand ist nicht mehr gültig: ${detail}`,
   stateName: (max: number) =>
     `Der Name passt nicht. Erlaubt sind Buchstaben, Ziffern, Punkt, Unterstrich und Bindestrich, höchstens ${max} Zeichen, am Anfang ein Buchstabe oder eine Ziffer.`,
-  stateExists: (name: string) => `Den Namen „${name}“ gibt es schon.`,
+  stateExists: (name: string, variant: string | null) => `Den Namen „${name}“ gibt es schon${variant ? ` (Variante „${variant}“)` : ''}.`,
+  savedWithoutName: (detail: string) => `Der Stand ist gespeichert, aber ohne Namen. ${detail}`,
+  noBranch: 'Im Projekt ist gerade kein Branch ausgewählt. Ein neuer Stand ginge dort leicht verloren. Bitte zuerst zu einem Branch wechseln: git switch <Branch>',
+  mergeOpen: 'Im Projekt ist eine Zusammenführung (merge) nicht abgeschlossen. Bitte erst beenden oder abbrechen.',
+  nestedRepository: 'Im Ordner der Variante liegt ein eigenes git-Repository. Seine Dateien würden nicht mitgespeichert. Bitte den Ordner .git dort entfernen oder verschieben.',
+  houseIgnored: 'git ignoriert haus.json dieser Variante, deshalb lässt sie sich nicht speichern. Bitte die Datei .gitignore im Projekt anpassen.',
+  otherSpelling: (file: string) => `git kennt diesen Ordner in anderer Schreibweise: ${file}. Bitte den Ordner wieder so benennen.`,
+  changedMeanwhile: 'Die Variante hat sich gerade geändert. Es wurde nichts wiederhergestellt, bitte noch einmal versuchen.',
+  restoreFailed: (detail: string, undone: boolean, commit: string) =>
+    `Das Wiederherstellen ist fehlgeschlagen. ${undone ? 'Die Variante ist wie vorher.' : 'Die Dateien der Variante sind jetzt gemischt.'} Sicherung des vorherigen Zustands: ${commit}. ${detail}`,
   saveInvalid: (detail: string) => `haus.json ist gerade ungültig und wird deshalb nicht gespeichert: ${detail}`,
   saveMessage: (variant: string, name: string | null) => `Variante ${variant}: ${name ? `Stand „${name}“` : 'Stand gespeichert'}`,
   backupMessage: (variant: string) => `Variante ${variant}: Sicherung vor dem Wiederherstellen`,

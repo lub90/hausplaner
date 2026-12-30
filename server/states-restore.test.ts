@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect } from 'vitest'
 import { house, it } from './testproject.ts'
@@ -66,6 +66,66 @@ describe.concurrent('viewing and restoring', () => {
     await expect(states.restore('a', first)).rejects.toThrow(/alt\.md/)
     expect(kit.read('varianten/a/alt.md')).toBe('eigene Notiz')
     expect(JSON.parse(kit.read('varianten/a/haus.json')).name).toBe('zwei')
+  })
+
+  it('sees through other case and through folders that stand where a file was', async ({ kit }) => {
+    const { states, first } = await kit.twoStates()
+    kit.write('.gitignore', 'ALT.md\n')
+    kit.write('varianten/a/ALT.md', 'eigene Notiz')
+    await expect(states.restore('a', first)).rejects.toThrow(/ALT\.md/)
+    rmSync(join(kit.root, 'varianten/a/ALT.md'))
+    kit.write('.gitignore', '*.tmp\n')
+    mkdirSync(join(kit.root, 'varianten/a/alt.md'))
+    kit.write('varianten/a/alt.md/x.tmp', 'eigene Notiz')
+    await expect(states.restore('a', first)).rejects.toThrow(/x\.tmp/)
+    expect(kit.read('varianten/a/alt.md/x.tmp')).toBe('eigene Notiz')
+  })
+
+  it('brings back a house whose file was deleted', async ({ kit }) => {
+    const states = await kit.open()
+    const { commit } = await states.save('a')
+    rmSync(join(kit.root, 'varianten/a/haus.json'))
+    expect(await states.restore('a', commit)).toEqual({ changed: true, backup: expect.any(String) })
+    expect(JSON.parse(kit.read('varianten/a/haus.json')).name).toBe('eins')
+  })
+
+  it('returns to the state before when a hook refuses the commit, and names the backup', async ({ kit }) => {
+    const { states, first } = await kit.twoStates()
+    kit.write('varianten/a/haus.json', house('drei'))
+    mkdirSync(join(kit.root, '.git/hooks'), { recursive: true })
+    // Lets the backup pass and refuses what follows.
+    kit.write('.git/hooks/commit-msg', '#!/bin/sh\ngrep -q Sicherung "$1"\n')
+    chmodSync(join(kit.root, '.git/hooks/commit-msg'), 0o755)
+    const count = kit.commits()
+    await expect(states.restore('a', first)).rejects.toThrow(/wie vorher[^]*Sicherung/)
+    expect(kit.commits()).toBe(count + 1)
+    expect(kit.run('status', '--porcelain')).toBe('')
+    expect(JSON.parse(kit.read('varianten/a/haus.json')).name).toBe('drei')
+  })
+
+  it('tells about the backup even when the folder already equals the old state', async ({ kit }) => {
+    const { states, first } = await kit.twoStates()
+    kit.write('varianten/a/haus.json', house('eins'))
+    kit.write('varianten/a/alt.md', 'nur im ersten')
+    rmSync(join(kit.root, 'varianten/a/neu.md'))
+    expect(await states.restore('a', first)).toEqual({ changed: false, backup: kit.run('rev-parse', 'HEAD') })
+  })
+
+  it('does not start without a git user, so nothing is half done', async ({ kit }) => {
+    const { states, first } = await kit.twoStates()
+    kit.write('varianten/a/haus.json', house('drei'))
+    kit.run('config', 'user.name', '')
+    await expect(states.restore('a', first)).rejects.toThrow(/kennt deinen Namen/)
+    expect(kit.run('diff', '--cached', '--name-only')).toBe('')
+    expect(JSON.parse(kit.read('varianten/a/haus.json')).name).toBe('drei')
+  })
+
+  it('says that a well-formed but unknown state is unknown, and refuses very large old files', async ({ kit }) => {
+    const { states } = await kit.twoStates()
+    await expect(states.house('a', '0'.repeat(40))).rejects.toThrow(/ist nicht bekannt/)
+    kit.write('varianten/a/haus.json', ' '.repeat(5 * 1024 * 1024 + 1))
+    kit.run('commit', '-qam', 'riesig')
+    await expect(states.house('a', kit.run('rev-parse', 'HEAD'))).rejects.toThrow(/zu groß/)
   })
 
   it('changes nothing when the state is already there', async ({ kit }) => {

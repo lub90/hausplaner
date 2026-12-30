@@ -254,12 +254,21 @@ describe('watcher', () => {
     write('.git/logs/HEAD', 'x')
     await pause(300)
     expect(calls).toBe(2)
+    mkdirSync(join(root, '.git/refs/tags/stand'), { recursive: true })
+    await pause(300)
+    calls = 0
+    write('.git/refs/tags/v1', 'x')
+    await pause(300)
+    expect(calls).toBe(0)
+    write('.git/refs/tags/stand/x', 'x')
+    await pause(300)
+    expect(calls).toBe(1)
     for (let i = 0; i < 5; i++) {
       write('varianten/a/haus.json', { ...testHouse(), name: `${i}` })
       await pause(15)
     }
     await pause(300)
-    expect(calls).toBe(3)
+    expect(calls).toBe(2)
   })
 })
 

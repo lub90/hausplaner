@@ -1,6 +1,8 @@
-import { existsSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect } from 'vitest'
+import { git } from './git.ts'
 import { house, it } from './testproject.ts'
 
 describe.concurrent('saving', () => {
@@ -61,33 +63,35 @@ describe.concurrent('saving', () => {
     expect(kit.commits()).toBe(2)
   })
 
-  it('shows a name only at the variant it was given for, a tag set by hand at all', async ({ kit }) => {
+  it('lists the newest 200 states and every named one', async ({ kit }) => {
+    const branch = kit.run('symbolic-ref', '--short', 'HEAD')
+    const commits = Array.from({ length: 203 }, (_, i) => {
+      const text = JSON.stringify(house(`h${i}`))
+      return `commit refs/heads/${branch}\ncommitter T <t@example.invalid> ${1_700_000_000 + i} +0000\ndata 1\nx\nM 644 inline varianten/a/haus.json\ndata ${Buffer.byteLength(text)}\n${text}\n`
+    })
+    execFileSync('git', ['-C', kit.root, 'fast-import', '--quiet'], { input: commits.join('') })
+    kit.run('tag', 'stand/uralt', 'HEAD~202')
+    const { states } = await (await kit.open()).list('a')
+    expect(states).toHaveLength(201)
+    expect(states.at(-1)!.names).toEqual(['uralt'])
+    expect(states[0]!.commit).toBe(kit.run('rev-parse', 'HEAD'))
+    const dates = states.map((s) => Date.parse(s.date))
+    expect(dates).toEqual(dates.toSorted((a, b) => b - a))
+  })
+
+  it('takes paths literally', async ({ kit }) => {
+    kit.addVariant('[ab]')
     kit.addVariant('b')
-    const states = await kit.open()
-    await states.save('a')
-    await states.save('b', 'nur b')
-    kit.run('tag', 'stand/von-hand')
-    expect((await states.list('a')).states[0]!.names).toEqual(['von-hand'])
-    expect((await states.list('b')).states[0]!.names.sort()).toEqual(['nur-b', 'von-hand'])
-  })
-
-  it('refuses a name that exists, also in other case, and leaves no commit behind', async ({ kit }) => {
-    const states = await kit.open()
-    await states.save('a', 'Fertig')
-    kit.write('varianten/a/haus.json', house('zwei'))
-    await expect(states.save('a', 'fertig')).rejects.toThrow(/gibt es schon/)
-    expect(kit.commits()).toBe(1)
-  })
-
-  it.for(['', '-x', '../x', 'a..b', 'a/b', 'x.lock', 'x.', 'a~1', 'a\nb', 'x'.repeat(61)])('refuses the name %j', async (name, { kit }) => {
-    await expect((await kit.open()).save('a', name)).rejects.toThrow(/Name/)
-    expect(existsSync(join(kit.root, '.git/refs/tags/stand'))).toBe(false)
+    kit.run('add', '.')
+    expect(await git(kit.root, 'ls-files', ['--', 'varianten/[ab]/haus.json'])).toBe('varianten/[ab]/haus.json\n')
   })
 
   it('refuses a house that is not valid now', async ({ kit }) => {
     const states = await kit.open()
     kit.write('varianten/a/haus.json', '{')
     await expect(states.save('a')).rejects.toThrow(/ungültig/)
+    expect(kit.run('status', '--porcelain')).toMatch(/^\?\?/)
+    expect(kit.run('tag')).toBe('')
   })
 
   it('refuses an unknown variant', async ({ kit }) => {
@@ -96,6 +100,7 @@ describe.concurrent('saving', () => {
 
   it('says what to do when git knows no user name', async ({ kit }) => {
     kit.run('config', 'user.name', '')
-    await expect((await kit.open()).save('a')).rejects.toThrow(/user\.name/)
+    await expect((await kit.open()).save('a')).rejects.toThrow(/kennt deinen Namen/)
+    expect(kit.run('status', '--porcelain')).toMatch(/^\?\?/)
   })
 })

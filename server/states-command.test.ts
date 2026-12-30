@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { rmSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect } from 'vitest'
 import { git } from './git.ts'
@@ -27,10 +27,11 @@ it('cannot push or set up a remote', async ({ kit }) => {
 })
 
 describe.concurrent('command', () => {
-  const stand = (kit: TestProject, ...args: string[]) => {
+  const stand = (kit: TestProject, ...args: string[]) => standWith(kit, {}, ...args)
+  const standWith = (kit: TestProject, env: Record<string, string>, ...args: string[]) => {
     const command = [join(import.meta.dirname, 'state-command.ts'), '--projekt', kit.root, ...args]
     return new Promise<{ status: number; output: string }>((done) => {
-      execFile(process.execPath, command, (error, stdout, stderr) => done({ status: Number(error?.code ?? 0), output: stdout + stderr }))
+      execFile(process.execPath, command, { env: { ...process.env, ...env } }, (error, stdout, stderr) => done({ status: Number(error?.code ?? 0), output: stdout + stderr }))
     })
   }
   it('saves, lists and restores', async ({ kit }) => {
@@ -41,6 +42,22 @@ describe.concurrent('command', () => {
     expect(output).toMatch(/Sicherung/)
     expect(status).toBe(0)
     expect(JSON.parse(kit.read('varianten/a/haus.json')).name).toBe('eins')
+  })
+  it('works in the project even when started from a hook of another repository', async ({ kit }) => {
+    const other = join(kit.base, 'anderes')
+    mkdirSync(other)
+    kit.initGit(other)
+    const env = { GIT_DIR: join(other, '.git'), GIT_WORK_TREE: other, GIT_INDEX_FILE: join(other, '.git/index') }
+    expect((await standWith(kit, env, 'speichern', '--name', 'x')).output).toMatch(/gespeichert/)
+    expect(kit.run('tag')).toBe('stand/x')
+    expect(existsSync(join(other, '.git/index'))).toBe(false)
+  })
+  it('says that git is missing', async ({ kit }) => {
+    expect(await standWith(kit, { PATH: '', Path: '' }, 'liste')).toMatchObject({ status: 1, output: expect.stringMatching(/git ist nicht installiert/) })
+  })
+  it('names a broken project file', async ({ kit }) => {
+    kit.write('projekt.json', '{')
+    expect((await stand(kit, 'liste')).output).toMatch(/projekt\.json/)
   })
   it.for([[], ['löschen'], ['wiederherstellen'], ['liste', '--foo'], ['liste', '--variante', 'x']])('refuses %j', async (args, { kit }) => {
     expect((await stand(kit, ...args)).status).toBe(1)

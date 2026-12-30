@@ -1,0 +1,53 @@
+import { mkdirSync, renameSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect } from 'vitest'
+import { house, it } from './testproject.ts'
+
+describe.concurrent('repositories in an unusual state', () => {
+  it('refuses when git ignores the house, instead of reporting a success', async ({ kit }) => {
+    kit.write('.gitignore', 'haus.json\n')
+    kit.write('varianten/a/notiz.md', 'x')
+    await expect((await kit.open()).save('a', 'x')).rejects.toThrow(/ignoriert/)
+    expect(kit.run('ls-files')).toBe('')
+  })
+
+  it.for(['', 'unter/'])('refuses a repository inside the variant (%j)', async (folder, { kit }) => {
+    mkdirSync(join(kit.root, 'varianten/a', folder), { recursive: true })
+    kit.initGit(join(kit.root, 'varianten/a', folder))
+    await expect((await kit.open()).save('a')).rejects.toThrow(/eigenes git-Repository/)
+    expect(kit.run('ls-files')).toBe('')
+  })
+
+  it('leaves an unfinished merge alone', async ({ kit }) => {
+    const { states, first } = await kit.twoStates()
+    const branch = kit.run('symbolic-ref', '--short', 'HEAD')
+    kit.run('switch', '-qc', 'anders')
+    kit.write('varianten/a/haus.json', house('drei'))
+    kit.run('commit', '-qam', 'drei')
+    kit.run('switch', '-q', branch)
+    kit.write('varianten/a/haus.json', house('vier'))
+    kit.run('commit', '-qam', 'vier')
+    expect(() => kit.run('merge', 'anders')).toThrow()
+    kit.write('varianten/a/haus.json', house('gelöst'))
+    for (const write of [() => states.save('a'), () => states.restore('a', first)]) {
+      await expect(write()).rejects.toThrow(/Zusammenführung/)
+      expect(kit.run('status', '--porcelain')).toBe('UU varianten/a/haus.json')
+    }
+    kit.run('add', '.')
+    await expect(states.save('a')).rejects.toThrow(/Zusammenführung/)
+  })
+
+  it('refuses while no branch is checked out, because the state would get lost', async ({ kit }) => {
+    const { states } = await kit.twoStates()
+    kit.run('switch', '-q', '--detach')
+    kit.write('varianten/a/haus.json', house('drei'))
+    await expect(states.save('a')).rejects.toThrow(/Branch/)
+  })
+
+  it.skipIf(process.platform === 'linux')('explains a folder that git knows in another spelling', async ({ kit }) => {
+    await (await kit.open()).save('a')
+    renameSync(join(kit.root, 'varianten/a'), join(kit.root, 'varianten/A'))
+    kit.write('varianten/A/haus.json', house('zwei'))
+    await expect((await kit.open()).save('A', 'x')).rejects.toThrow(/Schreibweise/)
+  })
+})

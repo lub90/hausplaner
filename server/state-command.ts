@@ -15,6 +15,7 @@ async function main() {
   if (!values.projekt || !task || rest.length) throw new UserError(texts.stateUsage)
   const store = new ProjectStore(projectFolder(values.projekt))
   await store.reload()
+  for (const { file, messages } of store.state.problems) for (const m of messages) console.error(texts.bad(file, m))
   const variant = values.variante ?? store.state.activeVariant
   if (variant === null) throw new UserError(texts.noVariants)
   const states = new States(store)

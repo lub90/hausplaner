@@ -38,6 +38,7 @@ Beim Speichern nimmt das Programm nur die Dateien der betroffenen Variante in de
 
 - Der Projektordner muss ein eigenes git-Repository sein. Liegt er nur in einem anderen, speichert das Programm nichts.
 - Die Nachricht eines Tags nennt die Variante. Der Name erscheint nur bei ihr, von Hand gesetzte Tags bei allen.
+- Nur Projektordner von Leuten öffnen, denen du vertraust: Hooks und Einstellungen im `.git` des Projekts laufen beim Speichern mit.
 - Ein alter Stand zeigt das alte Haus auf dem heutigen Grundstück.
 - `server/git.ts` kennt eine feste Liste von git-Befehlen, `server/states.ts` baut darauf Speichern, Liste, Ansehen und Wiederherstellen. Seite und `npm run stand` nutzen dasselbe.
 

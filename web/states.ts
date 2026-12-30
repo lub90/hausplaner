@@ -73,11 +73,16 @@ export function statesPanel(variant: () => string | null, viewed: () => ViewedSt
     )
 
   let asked = 0
+  let listed: string | null = null
   async function refresh() {
     const id = variant()
     const turn = ++asked
-    save.disabled = id === null
-    if (id === null) return list.replaceChildren()
+    // While an old state is shown, saving would mean something else than what is on screen.
+    save.disabled = name.disabled = id === null || viewed() !== null
+    // Rows of another variant must not stay clickable.
+    if (id !== listed) list.replaceChildren()
+    listed = id
+    if (id === null) return
     try {
       const { states, unsaved: open } = await api.states(id)
       // Only the newest answer counts.
