@@ -79,6 +79,10 @@ describe('comparison', () => {
     expect(added!.fields.map((f) => f.label)).toEqual(['Art', 'Breite', 'Tiefe', 'Höhe', 'Unterkante', 'Mitte', 'Drehung', 'Material'])
     expect(compare((h) => (h.geschosse[0].moebel = []))).toMatchObject([{ change: 'removed', id: 'sofa' }])
   })
+  it('takes the same turn in other numbers as the same', () => {
+    expect(compare((h) => (h.geschosse[0].moebel[0].drehung = 270), (h) => (h.geschosse[0].moebel[0].drehung ??= -90))).toEqual([])
+    expect(compare((h) => (h.geschosse[0].moebel[0].drehung = 90), (h) => (h.geschosse[0].moebel[0].drehung ??= -90))).toHaveLength(1)
+  })
   it('shows changed materials and where they are used', () => {
     expect(compare((h) => Object.assign(h.materialien[0], { farbe: '#000000', masse: [2, 0.2], textur: 'holz' }))).toMatchObject([
       { kind: 'Material', id: 'eiche', name: 'Eiche', storey: null, change: 'changed', fields: [{ label: 'Farbe', before: '#b48a5e', after: '#000000' }, { label: 'Muster', before: 'Dielen', after: 'Dielen 2,00 × 0,20 m' }, { label: 'Textur', before: 'ohne', after: 'holz' }] },
@@ -99,6 +103,13 @@ describe('comparison', () => {
     }
     expect(compare((h) => { turn(h); Object.assign(h.geschosse[0].waende[0], { material: undefined, material_links: 'weiss', material_rechts: 'rot' }) }, sides)).toEqual([])
     expect(compare(turn, sides)).toMatchObject([{ kind: 'Wand', change: 'changed', fields: [{ label: 'Material der Seiten' }] }])
+    // Turned a little past upright, its sides stay what they are, and a real swap still shows.
+    const upright = (h: any) => h.geschosse[0].waende.push({ id: 'w', von: [7, 1], bis: [7, 4], staerke: 0.1, material_links: 'rot', material_rechts: 'weiss' })
+    const wall = (h: any) => h.geschosse[0].waende.at(-1)
+    for (const x of [6.999, 7.001]) {
+      expect(compare((h) => (wall(h).bis = [x, 4]), upright)).toMatchObject([{ id: 'w', change: 'moved', fields: [{ label: 'Ende' }] }])
+      expect(compare((h) => Object.assign(wall(h), { bis: [x, 4], material_links: 'weiss', material_rechts: 'rot' }), upright)).toMatchObject([{ change: 'changed', fields: [{ before: 'Rot / Weiß', after: 'Weiß / Rot' }, { label: 'Ende' }] }])
+    }
     expect(compare((h) => (h.geschosse[0].waende[0].material_links = 'weiss'), sides)).toMatchObject([{ id: 'eg-s', fields: [{ before: expect.stringMatching(/Rot/), after: 'Weiß / Weiß' }] }])
   })
 })
@@ -118,6 +129,10 @@ describe('floor by room', () => {
     for (const [p, material] of [[[1, 1], 'weiss'], [[2.5, 1], 'weiss'], [[5, 1], 'rot'], [[8, 6], 'eiche'], [[4.5, 0.15], 'eiche']] as [Vec2, string][]) {
       expect(at(pieces, p).map((f) => f.material), p.join()).toEqual([material])
     }
+  })
+  it('has the material of the storey in a doorway, even where a room reaches into it', () => {
+    const pieces = floor((h) => { h.geschosse[0].boden = 'eiche'; h.geschosse[0].raeume = [{ id: 'r', name: 'R', umriss: [[0, 0], [9, 0], [9, 5], [0, 5]], boden: 'rot' }] })
+    expect([at(pieces, [4.5, 0.15]), at(pieces, [4.5, 2])].map((l) => l.map((p) => p.material))).toEqual([['eiche'], ['rot']])
   })
   it('is not cut at rooms without a material of their own', () => {
     const plain = floor(() => {})

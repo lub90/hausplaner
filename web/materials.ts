@@ -50,34 +50,52 @@ export function patternPicture(muster: Material['muster'], masse?: [number, numb
   return { data, width: COLUMNS, height, size: [length, rowHeight * shifts.length] }
 }
 
-export interface Finish extends Dressed {
-  /** Only the colour, for edges and small things. */
-  plain: THREE.MeshStandardMaterial
+/** The material of the house as three.js needs it. Both forms are made when they are first used. */
+export class Finish {
+  readonly #from: Material
+  readonly #looks: Looks
+  #dressed: Dressed | null = null
+  #plain: THREE.MeshStandardMaterial | null = null
+
+  constructor(from: Material, looks: Looks) {
+    this.#from = from
+    this.#looks = looks
+  }
+
+  /** Only the colour, for edges and furniture. */
+  get plain(): THREE.MeshStandardMaterial {
+    return (this.#plain ??= this.#looks.dress({ farbe: this.#from.farbe }, this.#from.farbe).material)
+  }
+  get material(): THREE.MeshStandardMaterial {
+    return this.#dress().material
+  }
+  /** Metres that the picture covers. */
+  get size(): [number, number] {
+    return this.#dress().size
+  }
+
+  #dress(): Dressed {
+    if (this.#dressed) return this.#dressed
+    const { muster, masse, textur, farbe } = this.#from
+    this.#dressed = this.#looks.dress(this.#from, farbe)
+    const picture = textur === undefined ? patternPicture(muster, masse) : null
+    if (picture) {
+      const map = new THREE.DataTexture(picture.data, picture.width, picture.height)
+      map.wrapS = map.wrapT = THREE.RepeatWrapping
+      map.magFilter = THREE.LinearFilter
+      map.minFilter = THREE.LinearMipmapLinearFilter
+      map.generateMipmaps = true
+      map.anisotropy = 8
+      map.needsUpdate = true
+      this.#dressed.material.map = map
+      this.#dressed.size = picture.size
+    }
+    return this.#dressed
+  }
 }
 
-/** Materials of the house by id, each made when it is first used. */
+/** Materials of the house by id. */
 export function finishes(list: Material[], looks: Looks): (id: string | undefined) => Finish | undefined {
-  const made = new Map<string, Finish>()
-  return (id) => {
-    const material = list.find((m) => m.id === id)
-    if (!material) return undefined
-    let finish = made.get(material.id)
-    if (!finish) {
-      finish = { ...looks.dress(material, material.farbe), plain: looks.dress({ farbe: material.farbe }, material.farbe).material }
-      const picture = material.textur === undefined ? patternPicture(material.muster, material.masse) : null
-      if (picture) {
-        const map = new THREE.DataTexture(picture.data, picture.width, picture.height)
-        map.wrapS = map.wrapT = THREE.RepeatWrapping
-        map.magFilter = THREE.LinearFilter
-        map.minFilter = THREE.LinearMipmapLinearFilter
-        map.generateMipmaps = true
-        map.anisotropy = 8
-        map.needsUpdate = true
-        finish.material.map = map
-        finish.size = picture.size
-      }
-      made.set(material.id, finish)
-    }
-    return finish
-  }
+  const made = new Map(list.map((m) => [m.id, new Finish(m, looks)]))
+  return (id) => (id === undefined ? undefined : made.get(id))
 }

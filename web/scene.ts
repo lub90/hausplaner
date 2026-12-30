@@ -91,6 +91,31 @@ function sides(outline: Vec2[], holes: Vec2[][], depth: number) {
   return geometry
 }
 
+/** The edges of a wall: top, ends and reveals, with the picture upright. Ends that lie in the face of another wall are left out:
+ *  there would be two surfaces in one place. */
+function wallEdges(part: WallShape, others: WallShape[]) {
+  const { wall, length, before, after } = part
+  const { outline, holes } = wallFace(part)
+  const direction = ({ von, bis }: WallShape['wall'], long: number): Vec2 => [(bis[0] - von[0]) / long, (bis[1] - von[1]) / long]
+  const [x, y] = direction(wall, length)
+  const hidden = ([[wall.von, before, -before], [wall.bis, after, length + after]] as const).flatMap(([end, longer, place]) =>
+    others.some((o) => {
+      const [ox, oy] = direction(o.wall, o.length)
+      return o !== part && longer > 0 && Math.abs(o.wall.staerke / 2 - longer) < 1e-6 && Math.abs(x * ox + y * oy) < 1e-3 && [o.wall.von, o.wall.bis].some((p) => distance(p, end) < 1e-3)
+    }) ? [place] : [],
+  )
+  const geometry = sides(outline, holes, wall.staerke)
+  const [position, normal, uv] = ['position', 'normal', 'uv'].map((name) => geometry.getAttribute(name)) as [THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute]
+  const index: number[] = []
+  for (let i = 0; i < position.count; i += 3) {
+    const corners = [i, i + 1, i + 2]
+    if (!hidden.some((place) => corners.every((c) => Math.abs(position.getX(c) - place) < 1e-6))) index.push(...corners)
+  }
+  for (let i = 0; i < position.count; i++) if (Math.abs(normal.getX(i)) > Math.abs(normal.getY(i))) uv.setXY(i, position.getZ(i), position.getY(i))
+  geometry.setIndex(index)
+  return geometry.translate(0, 0, -wall.staerke / 2)
+}
+
 /** A flat piece; it faces up (+z), or down when turned over. */
 function flat({ outline, holes }: Piece, over = false) {
   const geometry = new THREE.ShapeGeometry(shape(outline, holes))
@@ -326,12 +351,17 @@ function walls(house: House, finish: FinishOf) {
   for (const part of shapes) {
     const { wall, storey, openings } = part
     const line = alongLine(wall.von, wall.bis, storey.hoehe_ok)
-    const { outline, holes } = wallFace(part)
-    line.add(finished(sides(outline, holes, wall.staerke).translate(0, 0, -wall.staerke / 2), finish(wall.material), materials.wall))
     const beside = shapes.filter((s) => s.storey === storey)
+    line.add(finished(wallEdges(part, beside), finish(wall.material), materials.wall))
     for (const side of [1, -1] as const) {
       const material = finish((side > 0 ? wall.material_rechts : wall.material_links) ?? wall.material)
-      for (const piece of facePieces(part, side, beside)) line.add(finished(flat(piece, side < 0).translate(0, 0, (side * wall.staerke) / 2), material, materials.wall))
+      for (const piece of facePieces(part, side, beside)) {
+        const face = flat(piece, side < 0).translate(0, 0, (side * wall.staerke) / 2)
+        // From behind, a picture would be mirrored.
+        const uv = face.getAttribute('uv')
+        for (let i = 0; i < uv.count; i++) uv.setX(i, side * uv.getX(i))
+        line.add(finished(face, material, materials.wall))
+      }
     }
 
     for (const o of openings) {

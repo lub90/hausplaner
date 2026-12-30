@@ -44,17 +44,25 @@ interface Part {
   outline?: Vec2[]
   /** The two ends of a wall; its axis has no direction. */
   ends?: [Vec2, Vec2]
+  /** Materials of a wall, left and right as seen from its first end. */
+  sides?: (Named | undefined)[]
+}
+
+interface Named {
+  id: string
+  name: string
 }
 
 const point = ([x, y]: Vec2) => `(${exact(x)}; ${exact(y)})`
 
 const metres = (label: string, value: number): Property => ({ label, value, text: `${exact(value)} m`, place: false })
-const degrees = (label: string, value: number): Property => ({ label, value, text: `${exact(value)}°`, place: false })
+/** The same turn may be written as -90 or 270. */
+const degrees = (label: string, value: number): Property => ({ label, value: ((value % 360) + 360) % 360, text: `${exact(value)}°`, place: false })
 const text = (label: string, value: string): Property => ({ label, value, text: value, place: false })
 const at = (label: string, value: Vec2): Property => ({ label, value, text: point(value), place: true })
 
 /** Something the part refers to: compared by id, shown by name. */
-const reference = (label: string, target: { id: string; name: string } | undefined): Property => ({
+const reference = (label: string, target: Named | undefined): Property => ({
   label, value: target?.id ?? '', text: target?.name ?? labels.none, place: false,
 })
 
@@ -92,26 +100,24 @@ function outlineFields(was: Vec2[], now: Vec2[]): { fields: Field[]; moved: bool
 const endLabels = [labels.start, labels.end]
 const endProperties = (ends: [Vec2, Vec2]) => ends.map((p, i) => at(endLabels[i]!, p))
 
+/** Whether a wall is now drawn from its other end. */
+const turnedRound = ([a, b]: [Vec2, Vec2], ends: [Vec2, Vec2]) => distance(a, ends[1]) + distance(b, ends[0]) < distance(a, ends[0]) + distance(b, ends[1])
+
 function endFields([a, b]: [Vec2, Vec2], ends: [Vec2, Vec2]): Field[] {
-  const straight = distance(a, ends[0]) + distance(b, ends[1])
-  const crossed = distance(a, ends[1]) + distance(b, ends[0])
-  const now = crossed < straight ? [ends[1], ends[0]] : ends
+  const now = turnedRound([a, b], ends) ? [ends[1], ends[0]] : ends
   return [a, b].flatMap((was, i) =>
     samePoint(was, now[i]!) ? [] : [{ label: endLabels[i]!, before: point(was), after: point(now[i]!) }],
   )
 }
 
-/** Drawn in this direction, a wall has its sides in the same order as when drawn the other way. */
-const forwards = ({ von, bis }: Wall) => (Math.abs(von[0] - bis[0]) < EPS ? von[1] < bis[1] : von[0] < bis[0])
+const sideProperty = (sides: Part['sides'] & {}): Property => ({
+  label: labels.sides, value: sides.map((m) => m?.id ?? '').join(' / '), text: sides.map((m) => m?.name ?? labels.none).join(' / '), place: false,
+})
 
 function parts(house: House): Part[] {
   const { lage, dach, aussen } = house
   const material = (id: string | undefined) => house.materialien.find((m) => m.id === id)
-  const sides = (wall: Wall): Property => {
-    const both = [wall.material_links ?? wall.material, wall.material_rechts ?? wall.material].map(material)
-    if (!forwards(wall)) both.reverse()
-    return { label: labels.sides, value: both.map((m) => m?.id ?? '').join(' / '), text: both.map((m) => m?.name ?? labels.none).join(' / '), place: false }
-  }
+  const sides = (wall: Wall) => [wall.material_links ?? wall.material, wall.material_rechts ?? wall.material].map(material)
   const result: Part[] = [
     {
       kind: labels.house, id: 'lage', name: null, storey: null,
@@ -123,7 +129,7 @@ function parts(house: House): Part[] {
     },
   ]
   for (const storey of house.geschosse) {
-    const add = (kind: string, id: string, name: string | null, properties: Property[], shape: Pick<Part, 'outline' | 'ends'> = {}) =>
+    const add = (kind: string, id: string, name: string | null, properties: Property[], shape: Pick<Part, 'outline' | 'ends' | 'sides'> = {}) =>
       result.push({ kind, id, name, storey: storey.name, ...shape, group: kind in openings ? labels.opening : kind, properties: [{ label: labels.storey, value: storey.id, text: storey.name, place: true }, ...properties] })
     result.push({
       kind: labels.storey, id: storey.id, name: storey.name, storey: null,
@@ -141,8 +147,7 @@ function parts(house: House): Part[] {
         metres(labels.length, distance(wall.von, wall.bis)),
         metres(labels.thickness, wall.staerke),
         text(labels.bearing, wall.tragend),
-        sides(wall),
-      ], { ends: [wall.von, wall.bis] })
+      ], { ends: [wall.von, wall.bis], sides: sides(wall) })
     }
     for (const o of storey.oeffnungen) {
       const wall = storey.waende.find((w) => w.id === o.wand)!
@@ -251,13 +256,19 @@ const same = (a: Value, b: Value) =>
 /** Everything about a part that exists on one side only. */
 const describe = (part: Part) => [
   ...part.properties.filter((p) => p.label !== labels.storey),
+  ...(part.sides ? [sideProperty(part.sides)] : []),
   ...(part.outline ? outlineProperties(part.outline) : []),
   ...(part.ends ? endProperties(part.ends) : []),
 ]
 
 function difference(was: Part, now: Part): Difference | null {
   // The same group always has the same properties in the same order.
-  const pairs = now.properties.map((p, i) => ({ p, q: was.properties[i]! })).filter(({ p, q }) => !same(p.value, q.value))
+  const all = now.properties.map((p, i) => ({ p, q: was.properties[i]! }))
+  if (was.sides && now.sides) {
+    const sides = was.ends && now.ends && turnedRound(was.ends, now.ends) ? now.sides.toReversed() : now.sides
+    all.push({ p: sideProperty(sides), q: sideProperty(was.sides) })
+  }
+  const pairs = all.filter(({ p, q }) => !same(p.value, q.value))
   const outline = was.outline && now.outline ? outlineFields(was.outline, now.outline) : { fields: [], moved: true }
   const ends = was.ends && now.ends ? endFields(was.ends, now.ends) : []
   const fields = [

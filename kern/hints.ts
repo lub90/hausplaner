@@ -1,10 +1,10 @@
-import { areaInside, areaOutside, areaWithout } from './area.ts'
+import { areaInside, areaOutside, areaWithout, splitBy } from './area.ts'
 import { furnitureOutline, passageZone } from './furniture.ts'
 import { houseToWorld, isPassage, stairRuns, stairsFromBelow, storeyAbove, wallHeight, wallOutlines, wallShapes } from './house.ts'
 import { along, contains, distance, strip, type Vec2 } from './plane.ts'
 import type { House, Storey, Wall } from './schema.ts'
 import { texts } from './texts.ts'
-import type { World } from './walk.ts'
+import { BODY, type World } from './walk.ts'
 
 // Things that are possible but usually forgotten follow-up changes. They never block a design.
 
@@ -123,7 +123,14 @@ function furnitureHints(house: House): string[] {
   return house.geschosse.flatMap((storey) => {
     if (!storey.moebel.length) return []
     const walls = wallOutlines(house, storey)
-    const doors = storey.oeffnungen.filter(isPassage).map((o) => ({ o, wall: storey.waende.find((w) => w.id === o.wand)! }))
+    const doors = storey.oeffnungen.filter(isPassage).map((o) => {
+      const wall = storey.waende.find((w) => w.id === o.wand)!
+      const zone = (depth: number) => passageZone(wall, o.abstand, o.abstand + o.breite, depth)
+      // What another wall hides from the door is not in its way.
+      const free = splitBy(zone(DOOR_DEPTH), [], walls.filter((w) => w.wall !== wall).map((w) => w.outline))
+        .filter((p) => p.layer === 0 && areaInside([p.outline], zone(0)) > SMALL)
+      return { o, wall, free: free.map((p) => p.outline) }
+    })
     const roofed = storeyAbove(house, storey) !== undefined || house.dach !== null
     return storey.moebel.flatMap((f) => {
       const [outline, inner] = [furnitureOutline(f), furnitureOutline(f, -TOLERANCE)]
@@ -138,10 +145,10 @@ function furnitureHints(house: House): string[] {
           })
           .map(({ wall }) => texts.furnitureInWall(f.id, wall.id)),
         ...doors
-          .filter(({ o, wall }) => top > FLAT && f.unterkante < o.hoehe && areaInside([inner], passageZone(wall, o.abstand, o.abstand + o.breite, DOOR_DEPTH)) > SMALL)
+          .filter(({ o, free }) => top > FLAT && f.unterkante < o.hoehe && areaInside(free, inner) > SMALL)
           .map(({ o }) => texts.furnitureAtDoor(f.id, o.id, DOOR_DEPTH)),
         ...stairsFromBelow(house, storey)
-          .filter(({ stair }) => areaInside([inner], strip(stair.von, stair.bis, stair.breite)) > SMALL)
+          .filter(({ stair }) => f.unterkante < BODY && areaInside([inner], strip(stair.von, stair.bis, stair.breite)) > SMALL)
           .map(({ stair }) => texts.furnitureOverStair(f.id, stair.id)),
         ...(areaOutside([inner], storey.umriss) > SMALL ? [texts.furnitureOutside(f.id)] : []),
         ...(roofed && top > free + TOLERANCE ? [texts.furnitureTooHigh(f.id, free)] : []),

@@ -89,7 +89,7 @@ Jedes Bauteil hat eine feste, im Haus eindeutige `id`. Daran erkennt der Verglei
 Verwendet wird ein Material mit seiner `id`:
 
 - Wand: `material` für alle Seiten. `material_links` und `material_rechts` gehen vor, gesehen von `von` nach `bis`.
-- `boden` eines Geschosses und eines Raums, der Raum geht vor. Türdurchgänge haben den Boden des Geschosses. Überdecken sich Räume, gilt der erste.
+- `boden` eines Geschosses und eines Raums, der Raum geht vor. Türdurchgänge haben den Boden des Geschosses. Überdecken sich Räume, gilt der erste mit eigenem `boden`.
 - `material` von Dach (nur die Oberseite) und Möbeln. Möbel zeigen nur die Farbe. Die `deckung` des Dachs bleibt der Text für die Regeln.
 
 `moebel[]` eines Geschosses, höchstens 500:
@@ -98,7 +98,7 @@ Verwendet wird ein Material mit seiner `id`:
 - `drehung` in Grad gegen den Uhrzeigersinn: bei 0 zeigt die Rückseite nach +y, bei 90 nach −x, bei 180 nach −y, bei −90 nach +x
 - `unterkante` über dem Boden, sonst 0
 
-Breite, Tiefe und Höhe sind genau, die Form darin ist vereinfacht. Möbel versperren den Weg mit ihrem ganzen Rechteck, werfen Schatten und zählen beim Tageslicht mit. Hinweise gibt es, wenn sie in einer Wand oder näher als 0,6 m vor einer Tür stehen, über einem Treppenloch oder außerhalb des Geschosses liegen oder in Decke oder Dach ragen. Grundrisse als PDF zeigen keine Möbel.
+Breite, Tiefe und Höhe sind genau, die Form darin ist vereinfacht. Möbel versperren den Weg mit ihrem ganzen Rechteck, außer sie sind höchstens 0,6 m hoch oder hängen mindestens 1,7 m über dem Boden. Sie werfen Schatten und zählen beim Tageslicht mit. Hinweise gibt es, wenn sie in einer Wand oder näher als 0,6 m vor einer Tür stehen, über einem Treppenloch oder außerhalb des Geschosses liegen oder in Decke oder Dach ragen. Grundrisse als PDF zeigen keine Möbel.
 
 ## Flächen
 

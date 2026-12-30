@@ -65,9 +65,12 @@ export interface LayeredPiece extends Piece {
 export function splitBy(outline: Vec2[], holes: Vec2[][], ...layers: Vec2[][][]): LayeredPiece[] {
   const whole = differenceD(joined([outline]), joined(holes), FillRule.NonZero, PRECISION)
   const from = (rings: PathsD, layer: number) => pieces(rings).map((piece) => ({ ...piece, layer }))
-  const covered = layers.map((cuts, i) => {
-    const mine = intersectD(whole, joined(cuts), FillRule.NonZero, PRECISION)
-    return from(differenceD(mine, joined(layers.slice(0, i).flat()), FillRule.NonZero, PRECISION), i + 1)
+  let rest = whole
+  const covered = layers.flatMap((cuts, i) => {
+    const area = joined(cuts)
+    const mine = intersectD(rest, area, FillRule.NonZero, PRECISION)
+    rest = differenceD(rest, area, FillRule.NonZero, PRECISION)
+    return from(mine, i + 1)
   })
-  return [...from(differenceD(whole, joined(layers.flat()), FillRule.NonZero, PRECISION), 0), ...covered.flat()]
+  return [...from(rest, 0), ...covered]
 }

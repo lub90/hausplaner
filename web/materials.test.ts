@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { PATTERNS, type Material } from '../kern/schema.ts'
 import { Looks, TextureStore } from './looks.ts'
 import { finishes, patternPicture } from './materials.ts'
@@ -49,6 +49,16 @@ describe('finish', () => {
     const get = finishes([material()], looks)
     expect(get('m')).toBe(get('m'))
     expect(get(undefined)).toBeUndefined()
+  })
+  it('draws the pattern only for surfaces that show it, not for furniture', () => {
+    const map = vi.spyOn(THREE.DataTexture.prototype, 'needsUpdate', 'set')
+    const finish = finishes([material({ muster: 'dielen' })], looks)('m')!
+    expect(finish.plain.color.getHexString()).toBe('336699')
+    expect(finish.plain).toBe(finish.plain)
+    expect(map).not.toHaveBeenCalled()
+    expect(finish.material.map).toBeInstanceOf(THREE.DataTexture)
+    expect(finish.plain.map).toBeNull()
+    map.mockRestore()
   })
   it('takes the size of the texture from the project', () => {
     const texture = { id: 't', bild: 't.jpg', breite: 2, hoehe: 3 }
