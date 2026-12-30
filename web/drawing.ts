@@ -58,9 +58,9 @@ export type Shape =
 const MIN_SCALE = 5
 const MAX_SCALE = 1500
 /** Room around the house: for its outer dimensions, and for the bars at the top and at the bottom. */
-const MARGIN = { side: 80, top: 130, bottom: 170 }
-/** Rows of outer dimensions, in pixels from the house. */
-const ROWS = [30, 54]
+const MARGIN = { side: 88, top: 140, bottom: 210 }
+/** Rows of outer dimensions, in pixels from the house. The sizes of openings stand between the house and the first. */
+const ROWS = [38, 62]
 const TEXT = 13
 const SMALL = 11
 /** Longer names never fit. */
@@ -171,7 +171,8 @@ class Drawing {
 
 const around = ([x, y]: Vec2, step: number): Vec2[] => [[x, y], [x, y - step], [x, y + step], [x, y - 2 * step], [x, y + 2 * step], [x - 2 * step, y], [x + 2 * step, y]]
 
-function drawStair(d: Drawing, { outline, treads, walk, covered }: PlanStair) {
+function drawStair(d: Drawing, { outline, landing, treads, walk, covered }: PlanStair) {
+  if (landing) d.path(covered ? 'covered' : 'stair', [landing], true)
   if (covered) return d.path('covered', [outline], true)
   d.path('stair', [outline], true)
   const [a, b] = [d.px(walk[0]), d.px(walk[1])]
@@ -184,7 +185,7 @@ function drawStair(d: Drawing, { outline, treads, walk, covered }: PlanStair) {
 function drawOpenings(d: Drawing, { openings }: FloorPlan) {
   for (const { ends, thickness, art, cut } of openings) {
     const [a, b, c, e] = strip(...ends, thickness) as [Vec2, Vec2, Vec2, Vec2]
-    if (!cut) d.path('raised', [[a, b], [e, c]])
+    if (!cut) d.path('raised', [[a, b, c, e]], true)
     else if (art === 'fenster') d.path('opening', [[a, b], [e, c], [...ends]])
     else if (art === 'tuer') d.path('opening', [[a, b], [e, c]])
   }

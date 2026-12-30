@@ -85,6 +85,7 @@ textarea { width: 100%; resize: vertical; }
 #plan path.wall { fill: #4a4a4a; fill-rule: evenodd; }
 #plan path.low { fill: #fff; fill-rule: evenodd; }
 #plan path.raised, #plan path.covered { stroke-dasharray: 5 4; }
+#plan path.raised { fill: #b9b9b2; }
 #plan path.stair { stroke: #8a8a84; }
 #plan path.furniture { fill: #ece5d8; stroke: #9a8c74; }
 #plan path.chosen { fill: #ffe08a; stroke: #7a5a00; stroke-width: 2; }

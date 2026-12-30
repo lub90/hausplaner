@@ -162,7 +162,7 @@ function draw(plot: Plot) {
 
 /** Only houses with a sloping roof have such lines. */
 function showHeights() {
-  byId('heights-box').hidden = !shown?.heights?.children.length
+  showHeightsBox()
   if (shown?.heights) shown.heights.visible = heights.checked
 }
 
@@ -206,11 +206,17 @@ function view(old: ViewedState | null) {
 const plan = new PlanView(byId('plan'), { house: currentHouse, viewer: () => (world && at ? viewerIn(world, at, controls.heading) : null) })
 const planToggle = byId('plan-toggle')
 
+/** The plan has a switch of its own. */
+function showHeightsBox() {
+  byId('heights-box').hidden = plan.shown || !shown?.heights?.children.length
+}
+
 /** Switches between walking and the floor plan. The viewer stays where they are. */
 function showPlan(on: boolean) {
   if (on) plan.open()
   else plan.close()
   if (on && document.pointerLockElement) document.exitPointerLock()
+  showHeightsBox()
   planToggle.textContent = on ? texts.view3d : texts.plan2d
   byId('help').textContent = on ? texts.planHelp : texts.help
   if (!on) canvas.focus()

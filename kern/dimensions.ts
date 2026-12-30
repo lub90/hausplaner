@@ -3,7 +3,7 @@ import { furnitureOutline } from './furniture.ts'
 import { wallOutlines } from './house.ts'
 import type { FloorPlan } from './plan.ts'
 import { distance, distanceToOutline, edges, type Vec2 } from './plane.ts'
-import { roofUnderside } from './roof.ts'
+import { mainUnderside } from './roof.ts'
 import type { Furniture, House, Storey } from './schema.ts'
 
 // Clear dimensions inside a storey, in metres in house coordinates. Drawing them is up to web/drawing.ts.
@@ -115,17 +115,18 @@ export function clearSpans(house: House, storey: Storey): Span[] {
 
 /** Horizontal distances from the wall surface on the low side of the roof to the lines of equal clear height. */
 export function heightSpans(house: House, storey: Storey, heights: FloorPlan['heights']): (Span & { height: number })[] {
-  const under = roofUnderside(house)
+  // The main roof tells where it goes down, also inside a dormer.
+  const under = mainUnderside(house)
   if (!under || !heights.length) return []
   const { areas } = areasOf(house, storey)
   return heights.flatMap(({ height, line: [a, b] }) => {
     if (distance(a, b) < SLIVER) return []
     const f = frame(Math.atan2(b[1] - a[1], b[0] - a[0]) - Math.PI / 2)
     const [[u, start], [, end]] = [f.to(a), f.to(b)]
-    const beside = (side: number) => under(f.back([u + side * 0.01, (start + end) / 2])) - storey.hoehe_ok
-    const low = beside(-1) < beside(1) ? 'left' : 'right'
-    // At the cheek of a dormer the height jumps: the line there says nothing about the slope.
-    if (height - Math.min(beside(-1), beside(1)) > 0.1) return []
+    const rise = under(f.back([u + 0.01, (start + end) / 2])) - under(f.back([u - 0.01, (start + end) / 2]))
+    // Along the cheek of a dormer the line runs up the slope.
+    if (Math.abs(rise) < SAME) return []
+    const low = rise > 0 ? 'left' : 'right'
     return areas.flatMap((area) => {
       const near = sectionsOf(area, f).flatMap(({ v, left, right }): Section[] => {
         const part: [number, number] = [Math.max(v[0], start), Math.min(v[1], end)]

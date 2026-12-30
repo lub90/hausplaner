@@ -137,6 +137,30 @@ describe('drawing', () => {
     // The house turned a quarter to the left: north lies to its right.
     expect(tip(90)).toEqual([1, 0])
   })
+  it('draws the landing of a stair with two flights', () => {
+    const { shapes } = draw(model((raw) => {
+      const stair = raw.geschosse[0]!.treppen![0]!
+      Object.assign(stair, { bis: [4, 6], steigungen: 8, podeste: [{ umriss: [[4, 5.5], [5, 5.5], [5, 7.5], [4, 7.5]], von: [4, 7], bis: [2, 7], steigungen: 8 }] })
+    }))
+    expect(textsOf(shapes, 'stair')).toHaveLength(2)
+    expect(paths(shapes, 'stair').filter((s) => s.kind === 'path' && s.closed)).toHaveLength(3)
+  })
+  it('shows a window above the cut as an area on the wall, with its size', () => {
+    const m = model((raw) => { raw.geschosse[0]!.oeffnungen!.forEach((o) => Object.assign(o, { art: 'fenster', bruestung: 1.4, hoehe: 0.8 })) })
+    const { shapes } = draw(m)
+    const raised = paths(shapes, 'raised')
+    expect(raised).toHaveLength(m.plan.openings.length)
+    expect(raised.every((s) => s.kind === 'path' && s.closed && s.lines[0]!.length === 4)).toBe(true)
+    // On top of the wall, or it could not be seen.
+    expect(shapes.indexOf(raised[0]!)).toBeGreaterThan(shapes.indexOf(paths(shapes, 'wall')[0]!))
+    expect(textsOf(shapes, 'opening').every((t) => t.includes('BRH 1,40'))).toBe(true)
+    expect(textsOf(shapes, 'opening')).toHaveLength(m.plan.openings.length)
+  })
+  it('leaves the size of an outer opening room beside the outer dimensions', () => {
+    // Furniture inside takes the place on the other side of the wall.
+    const m = model((raw) => { raw.geschosse[0]!.moebel = [furniture('Kommode', [4.5, 0.5], { tiefe: 0.4 }), furniture('Truhe', [7.75, 0.5], { tiefe: 0.4 })] })
+    expect(textsOf(draw(m).shapes, 'opening')).toHaveLength(m.plan.openings.length)
+  })
   it('draws stairs, openings and a storey without anything in it', () => {
     const { shapes } = draw(model())
     expect(paths(shapes, 'stair').length).toBeGreaterThan(1)

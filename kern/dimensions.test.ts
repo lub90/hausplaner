@@ -126,6 +126,18 @@ describe('distances to the lines of clear height', () => {
     const hipped = attic((raw) => { raw.dach!.form = 'walmdach' })
     expect(hipped.filter((s) => s.height === 1).map((s) => s.length)).toEqual(Array(4).fill(expect.closeTo(inset(1))))
   })
+  it('follows a dormer, where the line lies further forward, and measures no cheeks', () => {
+    // 45 degrees: 1 m at 0.5 and 2 m at 1.5 from the outer face; in the dormer 2 m begin at its front wall, at 1.2.
+    const dormer = { id: 'gaube', seite: 'klein' as const, abstand: 3, breite: 4, zurueck: 1, hoehe: 2.5, wandstaerke: 0.2 }
+    const spans = attic((raw) => Object.assign(raw.dach!, { neigung: 45, gauben: [dormer] }))
+    expect(spans.filter((s) => s.height === 1).map((s) => s.length)).toEqual([expect.closeTo(0.2), expect.closeTo(0.2)])
+    const two = spans.filter((s) => s.height === 2)
+    expect(lengths(two)).toEqual([0.9, 1.2, 1.2, 1.2])
+    const inside = two.find((s) => s.length < 1)!
+    expect(inside.from[1]).toBeCloseTo(0.3)
+    expect(inside.from[0]).toBeGreaterThan(3.2)
+    expect(inside.from[0]).toBeLessThan(6.8)
+  })
   it('gives nothing in a storey below another one', () => {
     const house = build()
     expect(heightSpans(house, eg(house), floorPlan(house, eg(house)).heights)).toEqual([])
