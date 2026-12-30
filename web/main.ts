@@ -7,8 +7,9 @@ import type { AppState } from '../server/load.ts'
 import { comparePanel } from './compare.ts'
 import { Controls, stride } from './controls.ts'
 import { button, byId } from './dom.ts'
+import { Looks, TextureStore } from './looks.ts'
 import { Panels } from './panels.ts'
-import { buildScene, disposeScene, toView } from './scene.ts'
+import { buildScene, disposeScene, toView, type Drawing } from './scene.ts'
 import { statesPanel, type ViewedState } from './states.ts'
 import { texts } from './texts.ts'
 
@@ -30,7 +31,8 @@ let chosen: string | null = null
 /** An old state shown instead of the current one. */
 let viewed: ViewedState | null = null
 let world: World | null = null
-let shown: THREE.Group | null = null
+let shown: Drawing | null = null
+const textures = new TextureStore()
 let at: Position | null = null
 /** Where the viewer last went on their own. Another house may lack that floor for a while. */
 let stood: Position | null = null
@@ -57,8 +59,6 @@ function setUp(view: THREE.WebGLRenderer) {
   view.setPixelRatio(Math.min(devicePixelRatio, 2))
   view.shadowMap.enabled = true
   view.toneMapping = THREE.ACESFilmicToneMapping
-  scene.background = new THREE.Color(0xbcd3e6)
-  scene.fog = new THREE.Fog(0xbcd3e6, 80, 300)
   scene.add(new THREE.HemisphereLight(0xdfeaf5, 0x8d8a7a, 2.2), sun, sun.target)
   sun.castShadow = true
   sun.shadow.mapSize.set(4096, 4096)
@@ -121,13 +121,20 @@ function show() {
 
 function draw(plot: Plot) {
   const nextWorld = createWorld(plot, viewed?.house ?? state!.variants.find((v) => v.id === chosen)?.house ?? null)
-  const next = buildScene(nextWorld)
+  const { surroundings, images } = state!
+  const next = buildScene(nextWorld, surroundings, new Looks(surroundings, images, textures))
+  textures.keepOnly(Object.values(images))
   world = nextWorld
   if (shown) {
-    scene.remove(shown)
-    disposeScene(shown)
+    scene.remove(shown.group)
+    disposeScene(shown.group)
   }
-  scene.add((shown = next))
+  shown = next
+  scene.add(next.group)
+  // Distant ground fades into the sky.
+  const haze = new THREE.Color(surroundings?.himmel?.unten ?? 0xbcd3e6)
+  scene.background = haze
+  scene.fog = new THREE.Fog(haze, 80, 300)
   placeSun(world)
   if (stood) at = world.settle(stood)
   else goToEntrance()
@@ -204,6 +211,7 @@ function frame(now: number) {
     eyes += (goal - eyes) * Math.min(1, seconds * 12)
     camera.position.copy(toView([at.x, at.y, eyes]))
     camera.rotation.set((controls.pitch * Math.PI) / 180, ((controls.heading - 90) * Math.PI) / 180, 0)
+    shown?.distance?.position.copy(camera.position)
     byId('place').textContent = texts.place(placeName(world, at) ?? texts.outside, at.feet)
     renderer!.render(scene, camera)
   }

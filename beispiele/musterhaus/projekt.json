@@ -4,6 +4,7 @@
   "beschreibung": "Frei erfundenes Projekt zum Ausprobieren und Testen",
   "vertraulich": false,
   "grundstueck": "grundstueck/grundstueck.json",
+  "umgebung": "umgebung/umgebung.json",
   "varianten": "varianten",
   "aktive_variante": "musterentwurf"
 }

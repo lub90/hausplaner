@@ -1,6 +1,6 @@
 # Projektformat
 
-Version 1. `projekt.json`, `grundstueck.json` und `haus.json` prüft das Programm (`kern/schema.ts`, `kern/validate.ts`), Regeln, Punkte und Gespräche folgen. Maße in Metern, Winkel in Grad.
+Version 1. `projekt.json`, `grundstueck.json`, `haus.json` und `umgebung.json` prüft das Programm (`kern/schema.ts`, `kern/validate.ts`), Regeln, Punkte und Gespräche folgen. Maße in Metern, Winkel in Grad.
 
 ```
 mein-projekt/
@@ -10,7 +10,7 @@ mein-projekt/
   regeln/*.json
   punkte/001-kurzer-titel.md
   gespraeche/JJJJ-MM-TT-architekt.md
-  umgebung/fotos/
+  umgebung/umgebung.json, texturen/, fotos/
   infos/
   rohdateien/, QUELLEN.md
 ```
@@ -21,7 +21,7 @@ Grundstück: örtliche Koordinaten bis 1000 m um den Ursprung, keine Kartenkoord
 
 ## projekt.json
 
-`format` (1), `name`, `vertraulich` (fehlt es, gilt ja), `grundstueck`, `varianten` (Ordner), `aktive_variante` (Ordnername oder null). Verweise dürfen den Projektordner nicht verlassen.
+`format` (1), `name`, `vertraulich` (fehlt es, gilt ja), `grundstueck`, `varianten` (Ordner), `aktive_variante` (Ordnername oder null), `umgebung` (Pfad zu `umgebung.json`, optional). Verweise dürfen den Projektordner nicht verlassen.
 
 ## grundstueck.json
 
@@ -30,6 +30,28 @@ Grundstück: örtliche Koordinaten bis 1000 m um den Ursprung, keine Kartenkoord
 - `nachbargebaeude[]`: `name`, `grundriss`, `hoehe_m` (höchster Punkt über dem höchsten Gelände an den Ecken, oder null), `hoehe_geschaetzt`. Ohne Höhe erscheint das Gebäude durchscheinend 3 m hoch mit dem Hinweis „Höhe unbekannt“.
 
 Weitere Felder sind erlaubt, das Programm zeigt sie nicht an.
+
+## umgebung.json
+
+Aussehen der Umgebung: Bilder und Farben, keine Vermessung. Ohne diese Datei erscheint alles in einfachen Farben. Unbekannte Felder sind Fehler, nur `hinweis` (Text für Menschen) ist überall erlaubt. Beispiel: `beispiele/musterhaus/umgebung/umgebung.json`.
+
+Fast alles hat ein Aussehen aus `textur` (id aus `texturen`) und `farbe` (`#rrggbb`), beides optional. Die Farbe gilt, solange ein Bild fehlt oder lädt.
+
+- `format` (1)
+- `texturen[]`: `id`, `bild` (Pfad ab Projektordner), `breite` und `hoehe` in Metern, die ein Bild abdeckt. Danach wiederholt es sich.
+- `boden`: Aussehen des ganzen Geländes
+- `flaechen[]`: `id`, `umriss`, `drehung` des Musters in Grad, Aussehen. Zum Beispiel Straße oder Weg. Spätere liegen über früheren.
+- `zaeune[]`: `id`, `verlauf` (Linie), `hoehe`, `staerke` (0 = dünn wie ein Drahtzaun), Aussehen. Zäune folgen dem Gelände und halten beim Gehen nicht auf.
+- `gebaeude[]`: `name` wie in `nachbargebaeude`, Aussehen der Wände, dazu
+  - `seiten[]`: `kante`, Aussehen einer einzelnen Wand. Kante 1 geht von der ersten zur zweiten Ecke des Grundrisses.
+  - `dach`: `form` (satteldach, flachdach), `traufe` (Höhe der Traufe, gemessen wie `hoehe_m`), `first_kante` (der First läuft parallel zu dieser Kante), `ueberstand`, Aussehen. Der First liegt auf `hoehe_m`.
+  - Gebäude ohne bekannte Höhe bleiben durchscheinend, auch mit Aussehen.
+- `baeume[]`: `id`, `ort`, `hoehe`, `breite`, `art` (laub, kahl, nadel, busch), `farbe`
+- `himmel` (oder null): Farben `oben` und `unten`, `bilder[]` der Ferne mit `id`, `bild`, `richtung` der Bildmitte (0 Norden, 90 Osten), `breite` in Grad und `horizont` (Lage der Horizontlinie von oben, 0 bis 1)
+
+Bilder: JPEG, PNG oder WebP, höchstens 10 MB und 8192 Pixel je Seite, alle zusammen höchstens 200 Millionen Pixel (etwa 16 Handyfotos). Alle Zäune zusammen sind höchstens 5000 m lang. Jede `id` gilt für `texturen` und Himmelsbilder zusammen nur einmal. Wandbilder zeigen die Wand von außen, ihre Unterkante liegt auf dem höchsten Gelände an den Ecken. Durchsichtige Stellen (PNG, WebP) bleiben durchsichtig, etwa bei Zäunen.
+
+Vor dem Ablegen Personen und Kennzeichen entfernen und die Bilder ohne Aufnahmedaten (Ort, Zeit) speichern. Das Programm ändert die Bilder nicht.
 
 ## haus.json
 
