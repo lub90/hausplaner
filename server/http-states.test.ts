@@ -26,7 +26,7 @@ async function serve(kit: TestProject) {
   const port = (server.address() as AddressInfo).port
   const send = (path: string, { method = 'GET', headers = {}, body }: Options = {}) =>
     new Promise<{ status: number; body: any }>((done, fail) => {
-      const call = request({ host: '127.0.0.1', port, path, method, headers: { Host: `127.0.0.1:${port}`, 'Content-Length': String(Buffer.byteLength(body ?? '')), ...headers } }, (response) => {
+      const call = request({ agent: false, host: '127.0.0.1', port, path, method, headers: { Host: `127.0.0.1:${port}`, 'Content-Length': String(Buffer.byteLength(body ?? '')), ...headers } }, (response) => {
         let text = ''
         response.on('data', (part) => (text += part)).on('end', () => {
           const json = response.headers['content-type']?.startsWith('application/json')

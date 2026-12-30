@@ -326,7 +326,7 @@ describe('server', () => {
         Host: options.host ?? `127.0.0.1:${port}`,
         ...(options.site && { 'Sec-Fetch-Site': options.site }),
       }
-      request({ host: '127.0.0.1', port, path, method: options.method ?? 'GET', headers }, (response) => {
+      request({ agent: false, host: '127.0.0.1', port, path, method: options.method ?? 'GET', headers }, (response) => {
         let body = ''
         response.on('data', (part) => (body += part)).on('end', () => done({ status: response.statusCode!, body, headers: response.headers }))
       })
