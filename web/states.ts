@@ -63,7 +63,9 @@ export function statesPanel(variant: () => string | null, viewed: () => ViewedSt
         'div',
         { className: 'row' },
         button(texts.view, () => act(async () => {
-          view({ variant: id, commit: state.commit, label: stateLabel(state), house: await api.house(id, state.commit) })
+          const house = await api.house(id, state.commit)
+          // Another variant may have been chosen meanwhile.
+          if (variant() === id) view({ variant: id, commit: state.commit, label: stateLabel(state), house })
           return ''
         })),
         button(texts.restore, () => act(async () => {

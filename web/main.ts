@@ -32,6 +32,8 @@ let viewed: ViewedState | null = null
 let world: World | null = null
 let shown: THREE.Group | null = null
 let at: Position | null = null
+/** Where the viewer last went on their own. Another house may lack that floor for a while. */
+let stood: Position | null = null
 /** Height of the eyes; follows the feet smoothly on steps. */
 let eyes = 0
 
@@ -85,7 +87,7 @@ function placeSun(w: World) {
 function goToEntrance() {
   if (!world) return
   const pose = startPose(world)
-  at = pose
+  at = stood = pose
   eyes = pose.feet + EYES
   controls.heading = pose.heading
   controls.pitch = 0
@@ -127,7 +129,7 @@ function draw(plot: Plot) {
   }
   scene.add((shown = next))
   placeSun(world)
-  if (at) at = world.settle(at)
+  if (stood) at = world.settle(stood)
   else goToEntrance()
 }
 
@@ -162,16 +164,9 @@ function showNotes() {
   byId('notes').replaceChildren(...notes)
 }
 
-/** Where the viewer stood before the last switch, and where the other house put them. */
-let switched: { from: Position; to: Position } | null = null
-
 function view(old: ViewedState | null) {
   viewed = old
-  const from = at
-  // Switching back without a step in between returns to exactly the same floor.
-  if (switched && at === switched.to) at = switched.from
   show()
-  switched = from && at ? { from, to: at } : null
   panels.refresh()
 }
 
@@ -204,7 +199,7 @@ function frame(now: number) {
   before = now
   if (world && at) {
     const by = stride(controls.pressed, controls.heading, controls.run, seconds)
-    if (by[0] || by[1]) at = world.move(at, by)
+    if (by[0] || by[1]) at = stood = world.move(at, by)
     const goal = at.feet + EYES
     eyes += (goal - eyes) * Math.min(1, seconds * 12)
     camera.position.copy(toView([at.x, at.y, eyes]))

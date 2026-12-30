@@ -48,6 +48,7 @@ export const texts = {
   differences: (count: number) => (count === 1 ? 'Ein Unterschied' : `${count} Unterschiede`),
   noDifferences: 'Keine Unterschiede.',
   nothingToCompare: 'Es gibt noch keine Variante zum Vergleichen.',
+  variantGone: (old: string, now: string) => `Die Variante „${old}“ gibt es nicht mehr, hier steht jetzt „${now}“.`,
   currentInvalid: (variant: string) => `Die Datei der Variante „${variant}“ ist gerade ungültig. Vergleichen geht erst wieder, wenn der Fehler behoben ist.`,
   changes: { added: 'neu', removed: 'entfernt', moved: 'verschoben', changed: 'geändert' },
   backToNow: 'Zurück zum aktuellen Entwurf',

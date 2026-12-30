@@ -24,15 +24,13 @@ const openings = Object.fromEntries(Object.values(labels.openings).map((name) =>
 /** Everything smaller is the same. */
 const EPS = 0.0005
 
-type Value = number | string | number[]
+type Value = number | string | Vec2
 interface Property {
   label: string
   value: Value
   text: string
   /** Says where the part is, not what it is like. */
   place: boolean
-  /** Compared, but not worth a line of its own. */
-  hidden?: boolean
 }
 
 interface Part {
@@ -43,6 +41,9 @@ interface Part {
   name: string | null
   storey: string | null
   properties: Property[]
+  outline?: Vec2[]
+  /** The two ends of a wall; its axis has no direction. */
+  ends?: [Vec2, Vec2]
 }
 
 const exact = (value: number) => format(value, Math.abs(value * 100 - Math.round(value * 100)) * 0.01 < EPS / 2 ? 2 : 3)
@@ -53,24 +54,52 @@ const degrees = (label: string, value: number): Property => ({ label, value, tex
 const text = (label: string, value: string): Property => ({ label, value, text: value, place: false })
 const at = (label: string, value: Vec2): Property => ({ label, value, text: point(value), place: true })
 
-/** Corners relative to the smallest corner, from there counterclockwise. */
-function canonical(outline: Vec2[]): number[] {
-  const box = bounds(outline)
-  const points = (signedArea(outline) < 0 ? outline.toReversed() : outline).map(([x, y]): Vec2 => [x - box.minX, y - box.minY])
-  const rank = ([x, y]: Vec2) => Math.round(x / EPS) * 1e7 + Math.round(y / EPS)
-  const start = points.reduce((best, p, i) => (rank(p) < rank(points[best]!) ? i : best), 0)
-  return [...points.slice(start), ...points.slice(0, start)].flat()
-}
+/** Something the part refers to: compared by id, shown by name. */
+const reference = (label: string, target: { id: string; name: string } | undefined): Property => ({
+  label, value: target?.id ?? '', text: target?.name ?? labels.none, place: false,
+})
 
-function outline(points: Vec2[]): Property[] {
-  const box = bounds(points)
-  const area = Math.abs(signedArea(points))
+const samePoint = (a: Vec2, b: Vec2) => Math.abs(a[0] - b[0]) < EPS && Math.abs(a[1] - b[1]) < EPS
+
+/** Same corners in the same order; first corner and direction do not matter. */
+const sameOutline = (a: Vec2[], b: Vec2[]) =>
+  a.length === b.length &&
+  [b, b.toReversed()].some((other) => other.some((_, start) => a.every((p, i) => samePoint(p, other[(start + i) % other.length]!))))
+
+function outlineProperties(outline: Vec2[]): Property[] {
+  const box = bounds(outline)
+  const area = Math.abs(signedArea(outline))
+  const [width, depth] = [box.maxX - box.minX, box.maxY - box.minY]
   return [
     { label: labels.area, value: area, text: `${format(area)} m²`, place: false },
-    { label: labels.size, value: [box.maxX - box.minX, box.maxY - box.minY], text: `${exact(box.maxX - box.minX)} × ${exact(box.maxY - box.minY)} m`, place: false },
-    { label: labels.shape, value: canonical(points), text: labels.corners(points.length), place: false, hidden: true },
+    { label: labels.size, value: [width, depth], text: `${exact(width)} × ${exact(depth)} m`, place: false },
     at(labels.corner, [box.minX, box.minY]),
   ]
+}
+
+function outlineFields(was: Vec2[], now: Vec2[]): { fields: Field[]; moved: boolean } {
+  if (sameOutline(was, now)) return { fields: [], moved: true }
+  const [before, after] = [outlineProperties(was), outlineProperties(now)]
+  const fields = after.flatMap((p, i) => (p.text === before[i]!.text ? [] : [{ label: p.label, before: before[i]!.text, after: p.text }]))
+  const [from, to] = [bounds(was), bounds(now)]
+  const shifted = was.map(([x, y]): Vec2 => [x + to.minX - from.minX, y + to.minY - from.minY])
+  if (sameOutline(shifted, now)) return { fields: fields.filter((f) => f.label === labels.corner), moved: true }
+  if (!fields.some((f) => f.label !== labels.corner)) {
+    fields.push({ label: labels.shape, before: labels.corners(was.length), after: labels.rearranged(labels.corners(now.length)) })
+  }
+  return { fields, moved: false }
+}
+
+const endLabels = [labels.start, labels.end]
+const endProperties = (ends: [Vec2, Vec2]) => ends.map((p, i) => at(endLabels[i]!, p))
+
+function endFields([a, b]: [Vec2, Vec2], ends: [Vec2, Vec2]): Field[] {
+  const straight = distance(a, ends[0]) + distance(b, ends[1])
+  const crossed = distance(a, ends[1]) + distance(b, ends[0])
+  const now = crossed < straight ? [ends[1], ends[0]] : ends
+  return [a, b].flatMap((was, i) =>
+    samePoint(was, now[i]!) ? [] : [{ label: endLabels[i]!, before: point(was), after: point(now[i]!) }],
+  )
 }
 
 function parts(house: House): Part[] {
@@ -86,27 +115,23 @@ function parts(house: House): Part[] {
     },
   ]
   for (const storey of house.geschosse) {
-    const add = (kind: string, id: string, name: string | null, properties: Property[]) =>
-      result.push({ kind, id, name, storey: storey.name, group: kind in openings ? labels.opening : kind, properties: [{ label: labels.storey, value: storey.id, text: storey.name, place: true }, ...properties] })
+    const add = (kind: string, id: string, name: string | null, properties: Property[], shape: Pick<Part, 'outline' | 'ends'> = {}) =>
+      result.push({ kind, id, name, storey: storey.name, ...shape, group: kind in openings ? labels.opening : kind, properties: [{ label: labels.storey, value: storey.id, text: storey.name, place: true }, ...properties] })
     result.push({
       kind: labels.storey, id: storey.id, name: storey.name, storey: null,
       properties: [
         text(labels.name, storey.name),
         metres(labels.level, storey.hoehe_ok),
         metres(labels.slab, storey.deckenstaerke),
-        ...outline(storey.umriss),
       ],
+      outline: storey.umriss,
     })
     for (const wall of storey.waende) {
-      // The axis has no direction.
-      const [from, to] = [wall.von, wall.bis].sort((a, b) => (Math.abs(a[0] - b[0]) > EPS ? a[0] - b[0] : a[1] - b[1])) as [Vec2, Vec2]
       add(labels.wall, wall.id, null, [
-        metres(labels.length, distance(from, to)),
+        metres(labels.length, distance(wall.von, wall.bis)),
         metres(labels.thickness, wall.staerke),
         text(labels.bearing, wall.tragend),
-        at(labels.start, from),
-        at(labels.end, to),
-      ])
+      ], { ends: [wall.von, wall.bis] })
     }
     for (const o of storey.oeffnungen) {
       const wall = storey.waende.find((w) => w.id === o.wand)!
@@ -122,16 +147,15 @@ function parts(house: House): Part[] {
       const floor = house.bodenaufbauten.find((b) => b.id === room.bodenaufbau)
       add(labels.room, room.id, room.name, [
         text(labels.name, room.name),
-        ...outline(room.umriss),
-        text(labels.floor, floor?.name ?? labels.none),
-      ])
+        reference(labels.floor, floor),
+      ], { outline: room.umriss })
     }
     for (const stair of storey.treppen) {
       add(labels.stair, stair.id, null, [
         metres(labels.width, stair.breite),
         metres(labels.length, distance(stair.von, stair.bis)),
         { label: labels.steps, value: stair.steigungen, text: String(stair.steigungen), place: false },
-        text(labels.leadsTo, house.geschosse.find((g) => g.id === stair.nach)!.name),
+        reference(labels.leadsTo, house.geschosse.find((g) => g.id === stair.nach)),
         at(labels.foot, stair.von),
         at(labels.head, stair.bis),
       ])
@@ -163,7 +187,8 @@ function parts(house: House): Part[] {
   for (const terrace of aussen.terrassen) {
     result.push({
       kind: labels.terrace, id: terrace.id, name: terrace.name, storey: null,
-      properties: [text(labels.name, terrace.name), metres(labels.level, terrace.hoehe_ok), ...outline(terrace.umriss)],
+      properties: [text(labels.name, terrace.name), metres(labels.level, terrace.hoehe_ok)],
+      outline: terrace.umriss,
     })
   }
   for (const stair of aussen.treppen) {
@@ -183,45 +208,54 @@ function parts(house: House): Part[] {
   return result
 }
 
-function same(a: Value, b: Value): boolean {
-  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) < EPS
-  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => Math.abs(v - b[i]!) < EPS)
-  return a === b
+const same = (a: Value, b: Value) =>
+  typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < EPS : Array.isArray(a) && Array.isArray(b) ? samePoint(a, b) : a === b
+
+/** Everything about a part that exists on one side only. */
+const describe = (part: Part) => [
+  ...part.properties.filter((p) => p.label !== labels.storey),
+  ...(part.outline ? outlineProperties(part.outline) : []),
+  ...(part.ends ? endProperties(part.ends) : []),
+]
+
+function difference(was: Part, now: Part): Difference | null {
+  // The same group always has the same properties in the same order.
+  const pairs = now.properties.map((p, i) => ({ p, q: was.properties[i]! })).filter(({ p, q }) => !same(p.value, q.value))
+  const outline = was.outline && now.outline ? outlineFields(was.outline, now.outline) : { fields: [], moved: true }
+  const ends = was.ends && now.ends ? endFields(was.ends, now.ends) : []
+  const fields = [
+    ...pairs.map(({ p, q }) => ({
+      label: p.label,
+      // Two targets of the same name are told apart by their id.
+      before: p.text === q.text ? `${q.text} (${q.value})` : q.text,
+      after: p.text === q.text ? `${p.text} (${p.value})` : p.text,
+    })),
+    ...outline.fields,
+    ...ends,
+  ]
+  if (!fields.length) return null
+  const moved = outline.moved && pairs.every(({ p }) => p.place)
+  return { kind: now.kind, id: now.id, name: now.name, storey: now.storey, change: moved ? 'moved' : 'changed', fields }
 }
 
-const visible = (part: Part) => part.properties.filter((p) => !p.hidden && p.label !== labels.storey)
-
-/** What differs from one house to the other. Parts are matched by kind and id. */
+/** What differs from one house to the other. Parts are matched by group and id. */
 export function compareHouses(before: House, after: House): Difference[] {
   const key = (part: Part) => `${part.group ?? part.kind}\0${part.id}`
   const old = new Map(parts(before).map((part) => [key(part), part]))
   const result: Difference[] = []
   for (const part of parts(after)) {
-    const { kind, id, name, storey, properties } = part
+    const { kind, id, name, storey } = part
     const earlier = old.get(key(part))
     old.delete(key(part))
-    if (!earlier) {
-      const fields = visible(part).map((p) => ({ label: p.label, before: null, after: p.text }))
+    if (earlier) result.push(...[difference(earlier, part)].filter((d) => d !== null))
+    else {
+      const fields = describe(part).map((p) => ({ label: p.label, before: null, after: p.text }))
       result.push({ kind, id, name, storey, change: 'added', fields })
-      continue
     }
-    // The same group always has the same properties in the same order.
-    const pairs = properties.map((now, i) => ({ now, was: earlier.properties[i]! })).filter(({ now, was }) => !same(now.value, was.value))
-    if (!pairs.length) continue
-    const shown = pairs.filter(({ now }) => !now.hidden || pairs.length === 1)
-    result.push({
-      kind, id, name, storey,
-      change: pairs.every(({ now }) => now.place) ? 'moved' : 'changed',
-      fields: shown.map(({ now, was }) => ({
-        label: now.label,
-        before: was.text,
-        after: now.text === was.text ? labels.rearranged(now.text) : now.text,
-      })),
-    })
   }
   for (const part of old.values()) {
     const { kind, id, name, storey } = part
-    const fields = visible(part).map((p) => ({ label: p.label, before: p.text, after: null }))
+    const fields = describe(part).map((p) => ({ label: p.label, before: p.text, after: null }))
     result.push({ kind, id, name, storey, change: 'removed', fields })
   }
   return result

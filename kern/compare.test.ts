@@ -11,7 +11,7 @@ function build(change: (house: any) => void = () => {}): House {
     { id: 'kueche', name: 'Küche', umriss: [[5.1, 0.3], [9.7, 0.3], [9.7, 7.7], [5.1, 7.7]] },
   ]
   raw.bodenaufbauten = [{ id: 'fb', name: 'Fußboden', schichten: [{ material: 'Estrich', dicke: 0.06 }] }]
-  raw.aussen = { terrassen: [{ id: 'terrasse', name: 'Terrasse', umriss: [[0, -4], [4, -4], [4, 0], [0, 0]], hoehe_ok: -0.05 }], treppen: [] }
+  raw.aussen = { terrassen: [{ id: 'terrasse', name: 'Terrasse', umriss: [[0, -4], [4, -4], [4, 0], [0, 0]], hoehe_ok: -0.05 }], treppen: [{ id: 'stufen', von: [5, -2], bis: [5, 0], breite: 1.2, steigungen: 2, hoehe_von: -0.3, hoehe_bis: 0 }] }
   change(raw)
   const result = parseHouse(JSON.stringify(raw))
   if (!result.ok) throw new Error(result.errors.join('\n'))
@@ -69,11 +69,50 @@ describe('comparison', () => {
     })
   })
 
-  it('sees a room that keeps its area but changes its shape', () => {
-    const [room] = compare((h) => (h.geschosse[0].raeume[0].umriss = [[0.3, 0.3], [5, 0.3], [5, 7.7], [2.3, 7.7], [2.3, 6.7], [1.3, 6.7], [1.3, 7.7], [0.3, 7.7]]))
-    expect(room).toMatchObject({ id: 'wohnen', change: 'changed' })
-    const [bent] = compare((h) => (h.geschosse[0].raeume[0].umriss = [[0.3, 0.3], [5, 1.3], [5, 7.7], [0.3, 6.7]]))
-    expect(bent!.change).toBe('changed')
+  it('says that only the form differs when area and size are equal, also next to another change', () => {
+    const shape = (h: any, points: number[][]) => (h.geschosse[0].raeume[0].umriss = points)
+    const corner = [[0.3, 0.3], [5, 0.3], [5, 6.7], [4, 6.7], [4, 7.7], [0.3, 7.7]]
+    const mirrored = [[0.3, 0.3], [5, 0.3], [5, 7.7], [1.3, 7.7], [1.3, 6.7], [0.3, 6.7]]
+    const form = { label: 'Form', before: '6 Ecken', after: '6 Ecken, anders angeordnet' }
+    const before = build((h) => shape(h, corner))
+    expect(compareHouses(before, build((h) => shape(h, mirrored)))).toMatchObject([{ id: 'wohnen', change: 'changed', fields: [form] }])
+    const renamed = build((h) => {
+      shape(h, mirrored)
+      h.geschosse[0].raeume[0].name = 'Salon'
+    })
+    expect(compareHouses(before, renamed)[0]!.fields).toEqual([{ label: 'Name', before: 'Wohnen', after: 'Salon' }, form])
+  })
+
+  it('reports a notch with the new area', () => {
+    const notch = [[0.3, 0.3], [5, 0.3], [5, 7.7], [2.3, 7.7], [2.3, 6.7], [1.3, 6.7], [1.3, 7.7], [0.3, 7.7]]
+    expect(compare((h) => (h.geschosse[0].raeume[0].umriss = notch))).toMatchObject([
+      { id: 'wohnen', change: 'changed', fields: [{ label: 'Fläche des Umrisses', before: '34,78 m²', after: '33,78 m²' }] },
+    ])
+  })
+
+  it.each([0.0002, 0.0004, -0.0004])('does not count an outline corner shifted by %f m', (d) => {
+    for (const pick of [(h: any) => h.geschosse[0].raeume[0], (h: any) => h.geschosse[0], (h: any) => h.aussen.terrassen[0]]) {
+      // Every corner once, also those that share the smallest x.
+      for (let i = 0; i < 4; i++) for (const axis of [0, 1]) {
+        expect(compare((h) => (pick(h).umriss = pick(h).umriss.map((p: number[], k: number) => (k === i ? p.map((v, a) => (a === axis ? v + d : v)) : p))))).toEqual([])
+      }
+    }
+  })
+
+  it('counts a millimetre', () => {
+    expect(compare((h) => (h.geschosse[0].waende[1].staerke = 0.301))).toMatchObject([{ fields: [{ before: '0,30 m', after: '0,301 m' }] }])
+    expect(compare((h) => (h.geschosse[0].oeffnungen[1].abstand = 7.001))).toMatchObject([{ fields: [{ before: '(7,90; 0,15)', after: '(7,901; 0,15)' }] }])
+    expect(compare((h) => (h.geschosse[0].raeume[0].umriss[2][0] = 5.001))).toMatchObject([{ id: 'wohnen', change: 'changed' }])
+  })
+
+  it('pairs the ends of a wall by their place', () => {
+    const wall = (bis: number[], von = [5, 0.3]) => build((h) => h.geschosse[0].waende.push({ id: 'innen', von, bis, staerke: 0.1 }))
+    expect(compareHouses(wall([5, 7.7]), wall([4.99, 7.7]))).toMatchObject([
+      { id: 'innen', fields: [{ label: 'Ende', before: '(5,00; 7,70)', after: '(4,99; 7,70)' }] },
+    ])
+    expect(compareHouses(wall([5, 7.7]), wall([6, 7.7], [6, 0.3]))).toMatchObject([
+      { id: 'innen', change: 'moved', fields: [{ label: 'Anfang', after: '(6,00; 0,30)' }, { label: 'Ende', after: '(6,00; 7,70)' }] },
+    ])
   })
 
   it('calls a shifted room moved', () => {
@@ -123,13 +162,28 @@ describe('comparison', () => {
     ])
   })
 
-  it('says that only the form differs when area and size are equal', () => {
-    const l = (h: any, points: number[][]) => (h.geschosse[0].raeume[0].umriss = points)
-    const corner = [[0.3, 0.3], [5, 0.3], [5, 6.7], [4, 6.7], [4, 7.7], [0.3, 7.7]]
-    const mirrored = [[0.3, 0.3], [5, 0.3], [5, 7.7], [1.3, 7.7], [1.3, 6.7], [0.3, 6.7]]
-    expect(compareHouses(build((h) => l(h, corner)), build((h) => l(h, mirrored)))).toMatchObject([
-      { id: 'wohnen', change: 'changed', fields: [{ label: 'Form', before: '6 Ecken', after: '6 Ecken, anders angeordnet' }] },
+  it('compares what a part refers to, not its name', () => {
+    const floors = (h: any) => {
+      h.bodenaufbauten.push({ id: 'fb2', name: 'Fußboden', schichten: [{ material: 'Estrich', dicke: 0.06 }] })
+      h.geschosse[0].raeume[0].bodenaufbau = 'fb'
+    }
+    const other = build((h) => {
+      floors(h)
+      h.geschosse[0].raeume[0].bodenaufbau = 'fb2'
+    })
+    expect(compareHouses(build(floors), other)).toMatchObject([
+      { id: 'wohnen', fields: [{ label: 'Bodenaufbau', before: 'Fußboden (fb)', after: 'Fußboden (fb2)' }] },
     ])
+    // The stair leads to this storey and stays the same.
+    expect(compare((h) => (h.geschosse[1].name = 'Oben'))).toMatchObject([{ kind: 'Geschoss', id: 'dg' }])
+  })
+
+  it('names the new storey of a window', () => {
+    const list = compare((h) => {
+      const window = h.geschosse[0].oeffnungen.pop()
+      h.geschosse[1].oeffnungen = [{ ...window, wand: 'dg-s', hoehe: 0.9 }]
+    })
+    expect(list).toMatchObject([{ id: 'fenster', change: 'changed', storey: 'Dachgeschoss', fields: [{ label: 'Geschoss' }, { label: 'Höhe' }] }])
   })
 
   it('reports the whole house as moved, not every part', () => {
@@ -138,20 +192,78 @@ describe('comparison', () => {
     ])
   })
 
-  it.each<[string, (h: any) => void, string]>([
-    ['Geschoss', (h) => (h.geschosse[1].hoehe_ok = 3.2), 'Höhe über Erdgeschoss'],
-    ['Treppe', (h) => (h.geschosse[0].treppen[0].steigungen = 17), 'Steigungen'],
-    ['Dach', (h) => (h.dach.neigung = 35), 'Neigung'],
-    ['Dach', (h) => (h.dach.deckung = 'Ziegel'), 'Deckung'],
-    ['Bodenaufbau', (h) => (h.bodenaufbauten[0].schichten[0].material = 'Holz'), 'Schichten'],
-    ['Terrasse', (h) => (h.aussen.terrassen[0].hoehe_ok = -0.1), 'Höhe über Erdgeschoss'],
-    ['Raum', (h) => (h.geschosse[0].raeume[0].bodenaufbau = 'fb'), 'Bodenaufbau'],
-    ['Raum', (h) => (h.geschosse[0].raeume[0].name = 'Salon'), 'Name'],
-    ['Wand', (h) => (h.geschosse[0].waende[0].tragend = 'ja'), 'Tragend'],
-  ])('notices a change of %s (%#)', (kind, change, label) => {
+  type Row = [string, (h: any) => void, string, string, string, ('moved' | 'changed')?]
+  it.each<Row>([
+    ['Geschoss', (h) => (h.geschosse[1].hoehe_ok = 3.2), 'Höhe über Erdgeschoss', '3,00 m', '3,20 m'],
+    ['Geschoss', (h) => (h.geschosse[0].deckenstaerke = 0.5), 'Deckenstärke', '0,40 m', '0,50 m'],
+    ['Wand', (h) => (h.geschosse[0].waende[0].tragend = 'ja'), 'Tragend', 'unbekannt', 'ja'],
+    ['Fenster', (h) => (h.geschosse[0].oeffnungen[1].hoehe = 2), 'Höhe', '2,20 m', '2,00 m'],
+    ['Fenster', (h) => (h.geschosse[0].oeffnungen[1].bruestung = 0.1), 'Brüstung', '0,00 m', '0,10 m'],
+    ['Raum', (h) => (h.geschosse[0].raeume[0].bodenaufbau = 'fb'), 'Bodenaufbau', 'ohne', 'Fußboden'],
+    ['Raum', (h) => (h.geschosse[0].raeume[0].name = 'Salon'), 'Name', 'Wohnen', 'Salon'],
+    ['Treppe', (h) => (h.geschosse[0].treppen[0].steigungen = 17), 'Steigungen', '16', '17'],
+    ['Treppe', (h) => (h.geschosse[0].treppen[0].breite = 0.9), 'Breite', '1,00 m', '0,90 m'],
+    ['Treppe', (h) => (h.geschosse[0].treppen[0].von = [2.5, 6]), 'Unten', '(2,00; 6,00)', '(2,50; 6,00)'],
+    ['Treppe', (h) => (h.geschosse[0].treppen[0].bis = [5.5, 6]), 'Oben', '(6,00; 6,00)', '(5,50; 6,00)'],
+    ['Treppe', (h) => Object.assign(h.geschosse[0].treppen[0], { von: [2, 5], bis: [6, 5] }), 'Unten', '(2,00; 6,00)', '(2,00; 5,00)', 'moved'],
+    ['Dach', (h) => (h.dach.form = 'walmdach'), 'Form', 'Satteldach', 'Walmdach'],
+    ['Dach', (h) => (h.dach.neigung = 35), 'Neigung', '30,00°', '35,00°'],
+    ['Dach', (h) => (h.dach.firstrichtung = 'y'), 'Firstrichtung', 'x', 'y'],
+    ['Dach', (h) => (h.dach.kniestock = 0.8), 'Kniestock', '1,00 m', '0,80 m'],
+    ['Dach', (h) => (h.dach.ueberstand = 0.6), 'Überstand', '0,50 m', '0,60 m'],
+    ['Dach', (h) => (h.dach.dicke = 0.35), 'Stärke', '0,30 m', '0,35 m'],
+    ['Dach', (h) => (h.dach.deckung = 'Ziegel'), 'Deckung', 'ohne', 'Ziegel'],
+    ['Bodenaufbau', (h) => (h.bodenaufbauten[0].name = 'Neu'), 'Name', 'Fußboden', 'Neu'],
+    ['Bodenaufbau', (h) => (h.bodenaufbauten[0].schichten[0].material = 'Holz'), 'Schichten', 'Estrich 0,06 m', 'Holz 0,06 m'],
+    ['Bodenaufbau', (h) => (h.bodenaufbauten[0].schichten[0].dicke = 0.065), 'Schichten', 'Estrich 0,06 m', 'Estrich 0,065 m'],
+    ['Terrasse', (h) => (h.aussen.terrassen[0].hoehe_ok = -0.1), 'Höhe über Erdgeschoss', '-0,05 m', '-0,10 m'],
+    ['Terrasse', (h) => (h.aussen.terrassen[0].name = 'Hof'), 'Name', 'Terrasse', 'Hof'],
+    ['Außentreppe', (h) => (h.aussen.treppen[0].breite = 1), 'Breite', '1,20 m', '1,00 m'],
+    ['Außentreppe', (h) => (h.aussen.treppen[0].steigungen = 3), 'Steigungen', '2', '3'],
+    ['Außentreppe', (h) => (h.aussen.treppen[0].hoehe_von = -0.4), 'Höhe unten', '-0,30 m', '-0,40 m'],
+    ['Außentreppe', (h) => (h.aussen.treppen[0].hoehe_bis = 0.1), 'Höhe oben', '0,00 m', '0,10 m'],
+    ['Außentreppe', (h) => Object.assign(h.aussen.treppen[0], { von: [6, -2], bis: [6, 0] }), 'Oben', '(5,00; 0,00)', '(6,00; 0,00)', 'moved'],
+  ])('notices at %s (%#): %3$s', (kind, change, label, before, after, how = 'changed') => {
     const list = compare(change)
     expect(list).toHaveLength(1)
-    expect(list[0]).toMatchObject({ kind, change: 'changed' })
-    expect(list[0]!.fields.map((f) => f.label)).toContain(label)
+    expect(list[0]).toMatchObject({ kind, change: how })
+    expect(list[0]!.fields).toContainEqual({ label, before, after })
+  })
+
+  it('names the storey a stair leads to', () => {
+    const three = (nach: string) =>
+      build((h) => {
+        h.geschosse.push({ ...structuredClone(h.geschosse[1]), id: 'sp', name: 'Spitzboden', hoehe_ok: 6, waende: [] })
+        h.dach.geschoss = 'sp'
+        h.geschosse[0].treppen[0].nach = nach
+      })
+    expect(compareHouses(three('dg'), three('sp'))).toMatchObject([
+      { kind: 'Treppe', fields: [{ label: 'Führt nach', before: 'Dachgeschoss', after: 'Spitzboden' }] },
+    ])
+  })
+
+  it('shows an added outside stair completely', () => {
+    const [stair] = compareHouses(build((h) => (h.aussen.treppen = [])), build())
+    expect(stair).toEqual({
+      kind: 'Außentreppe', id: 'stufen', name: null, storey: null, change: 'added',
+      fields: [
+        { label: 'Breite', before: null, after: '1,20 m' }, { label: 'Länge', before: null, after: '2,00 m' },
+        { label: 'Steigungen', before: null, after: '2' }, { label: 'Höhe unten', before: null, after: '-0,30 m' },
+        { label: 'Höhe oben', before: null, after: '0,00 m' }, { label: 'Unten', before: null, after: '(5,00; -2,00)' },
+        { label: 'Oben', before: null, after: '(5,00; 0,00)' },
+      ],
+    })
+  })
+
+  it('shows a removed room completely, with its storey above and not among the fields', () => {
+    const [room] = compare((h) => h.geschosse[0].raeume.pop())
+    expect(room).toEqual({
+      kind: 'Raum', id: 'kueche', name: 'Küche', storey: 'Erdgeschoss', change: 'removed',
+      fields: [
+        { label: 'Name', before: 'Küche', after: null }, { label: 'Bodenaufbau', before: 'ohne', after: null },
+        { label: 'Fläche des Umrisses', before: '34,04 m²', after: null }, { label: 'Außenmaße x × y', before: '4,60 × 7,40 m', after: null },
+        { label: 'Kleinste Ecke', before: '(5,10; 0,30)', after: null },
+      ],
+    })
   })
 })

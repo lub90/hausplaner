@@ -25,6 +25,9 @@ class Chooser {
   readonly #state = el('select')
   #states: SavedState[] = []
   #loaded: string | null = null
+  #problem: string | null = null
+  /** What to tell the user about the choice. */
+  notice: string | null = null
 
   constructor(name: string, changed: () => void) {
     this.#variant.setAttribute('aria-label', texts.variantOf(name))
@@ -39,13 +42,25 @@ class Chooser {
 
   /** Offers what exists now and keeps the choice as far as possible. */
   async update(ids: string[], fallback: string | null, states: (variant: string) => Promise<SavedState[]>, newest = false) {
-    const variant = ids.includes(this.#variant.value) ? this.#variant.value : (fallback ?? ids[0] ?? '')
+    const before = this.#variant.value
+    const variant = ids.includes(before) ? before : (fallback ?? ids[0] ?? '')
+    if (before === variant) this.notice = null
+    else if (before) this.notice = texts.variantGone(before, variant)
     this.#variant.replaceChildren(...ids.map((id) => new Option(id, id, id === variant, id === variant)))
-    const found = variant ? await states(variant) : []
+    let found: SavedState[] = []
+    let problem: string | null = null
+    try {
+      if (variant) found = await states(variant)
+    } catch (error) {
+      problem = (error as Error).message
+    }
     // Someone chose another variant meanwhile; its own update follows.
     if (this.#variant.value !== variant) return
-    this.#states = found
+    this.#problem = problem
     const keep = this.#loaded === variant ? this.#state.value : null
+    // A chosen state stays chosen, even when it is missing in the list or the list is missing.
+    const chosen = keep ? this.#states.find((s) => s.commit === keep) : undefined
+    this.#states = chosen && !found.some((s) => s.commit === keep) ? [...found, chosen] : found
     const wanted = keep ?? (newest ? this.#states[0]?.commit : undefined) ?? NOW
     this.#loaded = variant
     this.#state.replaceChildren(
@@ -60,6 +75,8 @@ class Chooser {
     const current = state.variants.find((v) => v.id === variant)
     if (!current) throw new Error(texts.nothingToCompare)
     if (commit) {
+      // Without a repository only the current designs can be compared; that needs no list.
+      if (this.#problem) throw new Error(this.#problem)
       const saved = this.#states.find((s) => s.commit === commit)!
       return { variant, commit, label: texts.pair(variant, stateLabel(saved)), house: await api.house(variant, commit) }
     }
@@ -115,8 +132,7 @@ export function comparePanel(
     // Both sides usually ask for the same variant.
     const asking = new Map<string, Promise<SavedState[]>>()
     const states = (variant: string) => {
-      // Without a repository there is only the current design.
-      const answer = asking.get(variant) ?? api.states(variant).then((r) => r.states, () => [])
+      const answer = asking.get(variant) ?? api.states(variant).then((r) => r.states)
       asking.set(variant, answer)
       return answer
     }
@@ -130,7 +146,8 @@ export function comparePanel(
       if (turn !== asked) return
       sides = read
       const differences = compareHouses(sides[0].house, sides[1].house)
-      message.textContent = differences.length ? texts.differences(differences.length) : texts.noDifferences
+      const count = differences.length ? texts.differences(differences.length) : texts.noDifferences
+      message.textContent = [before.notice, after.notice, count].filter(Boolean).join(' ')
       message.classList.remove('error')
       list.replaceChildren(...differences.map(entry))
     } catch (error) {

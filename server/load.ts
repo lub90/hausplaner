@@ -123,7 +123,8 @@ export class ProjectStore {
       .catch((error: Error) => {
         // Stay usable: the next reload may work again.
         const problems = [{ file: PROJECT_FILE, messages: [texts.internal(error.message)], kept: this.#plot !== null }]
-        this.#state = { ...this.#state, version: this.#state.version + 1, problems }
+        const variants = this.#state.variants.map((v) => ({ ...v, current: false }))
+        this.#state = { ...this.#state, variants, version: this.#state.version + 1, problems }
       })
     return this.#queue
   }
