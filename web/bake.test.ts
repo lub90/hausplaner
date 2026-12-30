@@ -1,8 +1,9 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import type { Sky } from '../kern/sky.ts'
-import { Bake, finish, type Outside } from './bake.ts'
+import { Bake, finish, openLight, type Outside } from './bake.ts'
 import { chartsOf, type Charts } from './charts.ts'
+import { Looks, TextureStore } from './looks.ts'
 
 const material = (albedo = 0) => new THREE.MeshStandardMaterial({ color: new THREE.Color(albedo, albedo, albedo) })
 const glass = Object.assign(material(), { transparent: true })
@@ -58,6 +59,36 @@ const factor = (d: number, w: number, h: number) => {
   const [x, y] = [h / d, w / d]
   return (Math.atan(y) - (1 / Math.sqrt(1 + x * x)) * Math.atan(y / Math.sqrt(1 + x * x))) / (2 * Math.PI)
 }
+
+describe('things in the open', () => {
+  it('get half the sky and half the lit ground', () => {
+    const sun = { direction: [0, -Math.sqrt(0.75), 0.5] as [number, number, number], illuminance: 20 }
+    // (10 + 0.2 × (10 + 20 × 0.5)) / 2
+    expect(openLight(outside({ ground: 0.2 }, { horizontal: 10, sun }))[0]).toBeCloseTo(7, 9)
+    // A yellow sun and a blue sky: (10 × 2 + 0.2 × 20) / 2 in blue, (0.2 × 10) / 2 in green.
+    const light = openLight(outside({ ground: 0.2, skyColour: [0, 0, 2], sunColour: [0, 1, 0] }, { horizontal: 10, sun }))
+    expect(light).toEqual([0, 1, 12].map((v) => expect.closeTo(v, 9)))
+    expect(openLight(outside({}, { horizontal: 0, sun: { ...sun, direction: [0, -0.9, -0.4] } }))).toEqual([0, 0, 0])
+  })
+  it('pass it on in their own colour', () => {
+    const wall = box([-0.2, 0, 0], [0, 1, 1])
+    // So large and close that the wall sees nothing else.
+    const fence = box([0.5, -200, -200], [0.6, 200, 200], new THREE.MeshStandardMaterial({ color: new THREE.Color(1, 0.5, 0.25) }))
+    fence.userData = { open: true, blocks: fence.geometry }
+    const charts = chartsOf(group(wall, fence), 0.5)
+    const { map } = bake(charts, outside(), [512])
+    const seen = charts.charts.find((c) => c.normal[0] > 0.9)!
+    // Half of the sky's π, as the ground is black.
+    expect([...map.diffuse.slice(seen.first * 3, seen.first * 3 + 3)]).toEqual([1, 0.5, 0.25].map((c) => expect.closeTo((c * Math.PI) / 2, 1)))
+  })
+})
+
+it('reflects the plain colour, also under an image', () => {
+  const { material: dressed } = new Looks(null, {}, new TextureStore()).dress({ farbe: '#ff0000' }, 0)
+  // As it is once the image has arrived.
+  dressed.color.set(0xffffff)
+  expect(chartsOf(group(box([0, 0, 0], [1, 1, 1], dressed)), 0.5).charts[0]!.albedo).toEqual([1, 0, 0])
+})
 
 describe('light', () => {
   it('is that of the whole sky on open ground', () => {

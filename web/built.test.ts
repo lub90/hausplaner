@@ -70,8 +70,9 @@ describe('two rooms', () => {
     h.geschosse[0].oeffnungen = [{ id: 'fenster', wand: 'eg-s', art: 'fenster', abstand: 7, breite: 2, bruestung: 0.5, hoehe: 1.8 }]
     h.geschosse[0].waende.push({ id: 'innen', von: [x, 0.15], bis: [x, 7.85], staerke })
   }
-  it.each([[5, 0.115], [5.05, 0.115], [5.1, 0.1], [4.97, 0.175], [5.03, 0.24]])('the closed one stays dark right up to a wall at %f m, %f m thick', async (x, staerke) => {
-    const { charts, map } = await lit({ house: rooms(x, staerke), single: true }, { position: { altitude: 35, azimuth: 180 }, rounds: [8, 8, 8] })
+  // The last one below another storey without that wall: its ceiling is a slab, not a roof.
+  it.each([[5, 0.115, true], [5.05, 0.115, true], [5.1, 0.1, true], [4.97, 0.175, true], [5.03, 0.24, true], [5.05, 0.115, false]])('the closed one stays dark right up to a wall at %f m, %f m thick, single storey: %s', async (x, staerke, single) => {
+    const { charts, map } = await lit({ house: rooms(x, staerke), single }, { position: { altitude: 35, azimuth: 180 }, rounds: [8, 8, 8] })
     const room = (from: number, to: number) => ([a, b, c]: number[]) => a! > from && a! < to && b! > 0.299 && b! < 7.701 && c! > 99.99 && c! < 102.71
     const closed = room(0.299, x - staerke / 2 + 1e-3)
     expect(most(values(charts, map.source, room(x + staerke / 2 - 1e-3, 9.701)))).toBeGreaterThan(10)
@@ -188,6 +189,10 @@ it('takes the largest plot with a limited number of points', () => {
 })
 
 describe('ground', () => {
+  it('reflects the colour of the project', () => {
+    const { soil } = build({ house: null, around: { boden: { farbe: '#ff0000' } } })
+    expect(soil.albedo).toEqual([1, 0, 0])
+  })
   /** A cellar below the test house, with a window to the south from 0.9 m above its floor. */
   const cellar = (h: any) => {
     const eg = h.geschosse[0]
@@ -210,11 +215,20 @@ describe('ground', () => {
     along.slice(1).forEach((v, i) => expect(v / along[i]!, along.join()).toBeGreaterThan(0.8))
   })
   it('leaves no dark strip at the foot of the outer walls', async () => {
-    const { charts, map } = await lit({ house: cellar, plot: slope(0) }, { size: 0.2, rounds: [96] })
+    const { charts, map, bake } = await lit({ house: cellar, plot: slope(0) }, { size: 0.2, rounds: [96] })
     // The west side of the cellar's wall and the slab reach from below the ground, at 99.8 m, to above it.
     const strip = (from: number, to: number) => values(charts, map.diffuse, ([x, y, z], n) => n[0]! < -0.9 && Math.abs(x!) < 0.05 && y! > 2 && y! < 6 && z! > from && z! < to)
     const mean = (list: number[]) => (expect(list.length).toBeGreaterThan(0), list.reduce((a, b) => a + b, 0) / list.length)
     expect(Math.min(...strip(99.81, 100.3)) / mean(strip(100.3, 101))).toBeGreaterThan(0.75)
+    // Points below the ground count as buried, so that they are not mixed into those above it.
+    const solid = bake.solid(0, charts.texels)
+    const west = (from: number, to: number) => Array.from({ length: charts.texels }, (_, i) => i).filter((i) => {
+      const [x, z, y] = [charts.points[i * 3]!, charts.points[i * 3 + 1]!, -charts.points[i * 3 + 2]!]
+      return charts.covered[i] && charts.normals[i * 3]! < -0.9 && Math.abs(x) < 0.05 && y > 2 && y < 6 && z > from && z < to
+    }).map((i) => solid[i]!)
+    const [below, above] = [west(97.5, 99.5), west(99.9, 101)]
+    expect([below.length > 0, above.length > 0]).toEqual([true, true])
+    expect([Math.min(...below), Math.max(...above)]).toEqual([1, 0])
   })
   it('frees the material of its shadow too', () => {
     const { built } = build({ house: cellar })

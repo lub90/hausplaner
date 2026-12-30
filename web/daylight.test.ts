@@ -89,8 +89,12 @@ describe('light map picture', () => {
     const group = new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()))
     group.updateMatrixWorld(true)
     const charts = chartsOf(group, 0.5)
-    const data = mapPicture(charts, Float32Array.from({ length: charts.texels * 3 }, (_, i) => Math.floor(i / 3)))
-    const at = (x: number, y: number) => value(data, (y * charts.width + x) * 4)
+    const data = mapPicture(charts, Float32Array.from({ length: charts.texels * 3 }, (_, i) => Math.floor(i / 3) + (i % 3) * 200))
+    const at = (x: number, y: number) => {
+      const [r, g, b] = [0, 1, 2].map((c) => value(data, (y * charts.width + x) * 4 + c)) as Vec3
+      expect([g - r, b - r]).toEqual([200, 400])
+      return r
+    }
     for (const c of charts.charts) {
       expect(at(c.x + 1, c.y + 2)).toBe(c.first + 2 * c.columns + 1)
       expect(at(c.x - 1, c.y - 1)).toBe(c.first)
