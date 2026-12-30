@@ -93,6 +93,12 @@ Der Berater ist eine Anleitung für Claude Code (`docs/architekt-mit-claude.md`)
 - `kern/furniture.ts` macht aus jedem Möbel Quader innerhalb der genauen Maße und das Rechteck, das den Weg versperrt.
 - `kern/pieces.ts` teilt Böden nach Räumen, `web/materials.ts` zeichnet Muster und nutzt für Bilder denselben Weg wie die Umgebung (`web/looks.ts`).
 
+## Messen
+
+- `kern/measuring.ts` rechnet Abstände und das Einrasten auf Ecken, Kanten und den rechten Winkel zur ersten Fläche.
+- `web/surfaces.ts` sucht mit Strahlen (`three-mesh-bvh`), was unter dem Zeiger zu sehen ist. Gemessen wird an den gezeichneten Flächen, die genau aus dem Modell kommen. `userData.measure` nimmt Markierungen aus, weggelassenes Gelände zählt nicht, und Glas hält den Zeiger auf.
+- `web/measuring.ts` merkt sich die Klicks und zeichnet. Nach jeder Änderung der Ansicht sind die Maße weg, damit keine veraltete Zahl stehen bleibt.
+
 ## Tageslicht
 
 - `kern/sun.ts` bestimmt den Sonnenstand aus Ort, Datum und Uhrzeit (Paket `suncalc`), `kern/sky.ts` die Helligkeit von Sonne und Himmel in Kilolux nach Formeln der IES und den Himmelsmodellen der CIE.

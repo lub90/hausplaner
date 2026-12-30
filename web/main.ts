@@ -17,6 +17,7 @@ import { pointsPanel, talksPanel } from './points.ts'
 import { areasPanel } from './areas.ts'
 import { floorsPanel } from './floors.ts'
 import { firstChoice, lightPanel, positionFor } from './light.ts'
+import { keyFor, MeasureTool } from './measuring.ts'
 import { plansPanel } from './plans.ts'
 import { PlanView, viewerIn } from './planview.ts'
 import { rulesPanel } from './rules.ts'
@@ -58,6 +59,7 @@ camera.rotation.order = 'YXZ'
 let daylight: Daylight | null = null
 const choice = firstChoice()
 const controls = new Controls(canvas)
+const measuring = new MeasureTool(canvas, scene, camera, showMeasures)
 
 function createRenderer(): THREE.WebGLRenderer | null {
   try {
@@ -178,6 +180,7 @@ function draw(plot: Plot) {
     disposeScene(shown)
   }
   shown = next
+  measuring.use(next)
   showHeights()
   scene.add(next.group)
   if (next.distance) scene.add(next.distance)
@@ -191,6 +194,24 @@ function draw(plot: Plot) {
 function showHeights() {
   showHeightsBox()
   if (shown?.heights) shown.heights.visible = heights.checked
+}
+
+function showMeasures() {
+  const clear = byId('measure-clear')
+  clear.hidden = plan.shown || measuring.count === 0
+  // The plan has its own dimensions.
+  byId('measure').hidden = plan.shown
+  clear.textContent = texts.removeMeasures(measuring.count)
+}
+
+/** While measuring, the pointer stays free and a click sets a point. */
+function measure(on: boolean) {
+  if (on && document.pointerLockElement) document.exitPointerLock()
+  controls.tap = on ? (x, y) => measuring.tap(x, y) : null
+  measuring.switch(on)
+  canvas.classList.toggle('measuring', on)
+  byId('measure').setAttribute('aria-pressed', String(on))
+  byId('help').textContent = on ? texts.measureHelp : texts.help
 }
 
 function note(kind: 'error' | 'warning', title: string, lines: string[] = []) {
@@ -241,10 +262,12 @@ function showHeightsBox() {
 
 /** Switches between walking and the floor plan. The viewer stays where they are. */
 function showPlan(on: boolean) {
+  if (measuring.active) measure(false)
   if (on) plan.open()
   else plan.close()
   if (on && document.pointerLockElement) document.exitPointerLock()
   showHeightsBox()
+  showMeasures()
   planToggle.textContent = on ? texts.view3d : texts.plan2d
   byId('help').textContent = on ? texts.planHelp : texts.help
   if (!on) canvas.focus()
@@ -316,6 +339,7 @@ function frame(now: number) {
     daylight!.look(place === null, seconds)
     shown?.distance?.position.copy(camera.position)
     daylight!.shadows(camera)
+    measuring.frame()
     renderer!.render(scene, camera)
   }
 }
@@ -332,6 +356,24 @@ entrance.addEventListener('click', () => {
   goToEntrance()
   if (plan.shown) showPlan(false)
   canvas.focus()
+})
+
+byId('measure').textContent = texts.measure
+byId('measure').title = texts.measureHint
+byId('measure').addEventListener('click', () => {
+  measure(!measuring.active)
+  canvas.focus()
+})
+byId('measure-clear').addEventListener('click', () => {
+  measuring.clear()
+  canvas.focus()
+})
+addEventListener('keydown', (event) => {
+  if (plan.shown) return
+  const key = keyFor(event, measuring.active)
+  if (key === 'toggle') measure(!measuring.active)
+  if (key === 'cancel') measuring.cancel()
+  if (key === 'last') measuring.removeLast()
 })
 
 if (renderer) {
