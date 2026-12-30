@@ -48,7 +48,7 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Foreign page embeds, loads or subscribes to the model | CORP, nosniff, CSP `frame-ancestors`, no CORS, `Sec-Fetch-Site` check |
 | Foreign page saves or restores through a form or script (CSRF) | `Origin` check, `Sec-Fetch-Site` check, JSON only, no CORS (`server/http-states.test.ts`) |
 | Name, variant or state smuggles in git options or other paths | known variants only, full hashes only, checked names, literal paths after `--` (`server/states-*.test.ts`) |
-| Restoring destroys unsaved work | backup commit first, status checked again right before replacing; files git ignores stop the restore (`server/states-restore.test.ts`) |
+| Restoring destroys unsaved work | backup commit first, status checked again right before replacing; files git ignores or was told to overlook (`assume-unchanged`, `skip-worktree`) stop the restore (`server/states-restore.test.ts`, `server/states-guards.test.ts`) |
 | A comparison or view passes off a stale, invalid or different design as the chosen one | `current` marks whether a house equals its file (`server/server.test.ts`); old states are validated when read; an invalid side gives a message instead of a comparison; the note names the side on screen (page: no test) |
 | Page or foreign request writes other files through the point editor | only loaded points or a new name made by the server; the folder must lie in the project, links are refused (`server/points.test.ts`) |
 | Edit in the page overwrites a newer file | fingerprint of the file is compared, written aside and swapped (`server/points.test.ts`) |
@@ -56,10 +56,10 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Saving leaves a point file that cannot be read again | the new content is read back and compared before it is written (`kern/notes.test.ts`) |
 | YAML head builds objects, expands aliases or blocks the server | text values only, no aliases, no special types, head of at most 64 KB, count limits (`kern/notes.test.ts`) |
 | Saving sweeps in other changes, or commits into a repository around the project | commit of one folder only; own repository required (`server/states-save.test.ts`, `server/states-command.test.ts`) |
-| A state is reported as saved but does not hold the house (ignored file, repository inside the variant) | refused before saving (`server/states-guards.test.ts`) |
+| A state is reported as saved but does not hold the house (ignored or overlooked file, link, repository inside the variant) | refused before saving (`server/states-guards.test.ts`) |
 | Restoring stops halfway and leaves a mixture of old and new files | return to the backup commit, which the message names (`server/states-restore.test.ts`) |
 | Saving during a merge hides conflicts, or on no branch gets lost | refused (`server/states-guards.test.ts`) |
-| Git settings in a project folder start a program | `core.fsmonitor` is switched off (`server/states-guards.test.ts`); filters run when states are listed or saved, hooks when they are saved: only open project folders from people you trust |
+| Git settings in a project folder start a program or reach the network | `core.fsmonitor`, `log.showSignature` and fetching missing objects (needs git 2.45 or newer) are switched off (`server/states-guards.test.ts`); filters run when states are listed or saved, hooks and a signing program (`commit.gpgSign`, `tag.gpgSign`) when they are saved: only open project folders from people you trust |
 | Access from the network | binding to 127.0.0.1 |
 | Path traversal to files outside the page | normalised path must stay in `dist/` |
 | Project reference (also a model of a neighbour) leaves the folder | realpath check on loading, for images again on every request |
@@ -85,7 +85,7 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Rules with long lines or large houses freeze the page | limited number of places per side (`kern/rules.test.ts`) |
 | Valid file with an almost flat roof stops the area calculation, or a failing panel stops live updates | cutting lines stay within fixed limits (`kern/living.test.ts`); errors of a panel are caught (page: no test) |
 | The state in `projekt.json` leads to a file outside `regelsaetze/` | only names of files found there (`server/rules.test.ts`) |
-| Text from project files runs as code in the page | shown only as text or drawn on a canvas, only numbers reach the shader, CSP `script-src 'self'` (`web/safety.test.ts`, no browser test) |
+| Text from project files runs as code in the page | shown only as text, also in the 2D plan (`web/planview.test.ts`), or drawn on a canvas, only numbers reach the shader, CSP `script-src 'self'` (`web/safety.test.ts`, no browser test) |
 | Valid file with extreme sizes freezes the view | limits for coordinates, sizes, number of storeys, openings, steps of each stair, layers, dormers, roof parts, landings, outbuildings with their walls, neighbour models and terrain steps and parts of the surroundings, in total for fences, images, corners and edges of terrain steps, parts of a neighbour model (`kern/validate.test.ts`, `kern/surroundings.test.ts`, `kern/steps.test.ts`, `kern/rooftop.test.ts`); stairs, terraces and floor build-ups are limited by the size of the file only, and many steps under many areas can still be slow |
 | Valid file with an unusual combination of parts stops the view | references between parts are checked on loading; an error while drawing is shown as a message (no test) |
 | Private data or machine details in older commits of a branch | local git hooks; check the whole branch history before pushing, not only the final diff |
@@ -94,6 +94,8 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
 | Valid file with huge or very many surfaces exhausts memory or freezes the page while light is calculated | coarser grid above 300,000 measuring points, but at least four for each surface (`web/bake.test.ts`); at most 200 walls in a storey, because surfaces are cut at them in the page itself (`kern/validate.test.ts`), though close to 200 crossing walls can still block it for minutes: covered by `server/project-author`; trees and fences have no points of their own; rays are traced in background workers that end with the next change |
 | Valid house with very many materials, rooms or pieces of furniture freezes checking, comparison or view | at most 200 materials, and in each storey 200 rooms and 500 pieces of furniture (`kern/materials.test.ts`); patterns are drawn only for surfaces that show them, in one fixed size whatever the measures say (`web/materials.test.ts`); textures are only named, `umgebung.json` limits their files |
 | Valid house with very many openings and detailed outlines blocks the advice, in the page or in the command | an opening is compared only with rooms near it (`kern/advice.test.ts`); what is left is covered by `server/project-author` |
+| Valid house with very much furniture or very many walls freezes the 2D plan | distances of furniture are calculated once per storey, the search for free places for texts is limited, what lies outside the page is not drawn, names are cut (`web/drawing.test.ts`); at most 200 walls in a storey (`kern/validate.test.ts`), though close to 200 walls that cross or form a grid can still block the page for seconds or longer: covered by `server/project-author` |
+| A wrong dimension in the 2D plan is trusted | tested formulas (`kern/dimensions.test.ts`); a number without room is counted and named, never left out silently (`web/drawing.test.ts`); no old plan stays on screen after an error (`web/planview.test.ts`) |
 | A wrong light is taken for the real one | "Vorschau" or a percentage until it is finished, a message when it fails; a missing place or height is named, never assumed; an impossible date is not taken over (`web/light.test.ts`) |
 | More data than needed reaches the browser | unknown fields are refused (house, surroundings) or dropped (project, plot); notes, rooms, materials and furniture of neighbour models and paths of images and models are removed from the model; a problem message names the affected file |
 
@@ -105,5 +107,5 @@ Tests are in `server/server.test.ts` unless the table says otherwise.
   come from the user or from Claude Code on their behalf.
 - `server/point-write-race`: a program that changes a point file in the instant between the fingerprint
   check and the swap loses its change. Node has no portable way to compare and swap a file in one step.
-- `server/project-git-config`: hooks and filters set up in a project's `.git` folder run with the user's rights when
-  states are listed or saved. Only open project folders from people you trust.
+- `server/project-git-config`: filters set up in a project's `.git` folder run with the user's rights when states are
+  listed or saved, hooks and signing programs when they are saved. Only open project folders from people you trust.

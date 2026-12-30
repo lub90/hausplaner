@@ -16,7 +16,7 @@ Start mit einem Projektordner: `npm start -- --projekt ../mein-projekt`
 
 - `kern/`: Hausmodell, Geometrie, Flächen, Regelprüfung, Vergleich. Reine Funktionen ohne Oberfläche und Dateizugriff, mit Tests.
 - `server/`: läuft nur lokal. Liest und prüft Projektdateien, meldet Änderungen an den Browser, liest und schreibt git-Stände, erzeugt PDFs.
-- `web/`: 3D-Ansicht mit three.js, Tageslicht, Varianten, Vergleich, Regeln und offene Punkte.
+- `web/`: 3D-Ansicht mit three.js, 2D-Plan, Tageslicht, Varianten, Vergleich, Regeln und offene Punkte.
 
 ## Umsetzung
 
@@ -70,6 +70,14 @@ Formeln stehen fest im Programm (`kern/measures.ts`), Grenzwerte nur in Dateien:
 ## Grundrisse als PDF
 
 `kern/plan.ts` bestimmt, was ein Grundriss zeigt, `server/pdf.ts` setzt es mit `pdfkit` auf A3. Der Maßstab stimmt genau: Passt ein Geschoss nicht aufs Blatt, gibt es eine Meldung statt eines kleineren Plans. Entspricht die Variante dem letzten Stand, kommt das Haus aus diesem Commit, damit Beschriftung und Zeichnung zusammengehören. Der Server schickt die Datei nur an die eigene Seite und legt sie nirgends ab. Die Tests messen das fertige PDF mit einem zweiten Paket (`pdfjs-dist`) nach.
+
+## 2D-Plan im Programm
+
+- `kern/dimensions.ts` rechnet die Maße. Raummaße gehen von Wandoberfläche zu Wandoberfläche. Grundlage sind die Wände, nicht die gezeichneten Raumgrenzen: Räume ohne Wand dazwischen bekommen ein gemeinsames Maß. Flächen mit Ecken werden in Abschnitte geteilt.
+- Der Abstand zur Höhenlinie beginnt an der niedrigen Seite des Dachs an der Wand. An den Wangen einer Gaube gibt es kein solches Maß.
+- Möbelabstände werden entlang der eigenen Seiten gemessen, von der ganzen Breite einer Seite bis zum nächsten Hindernis. Rechts und links gelten für jemanden, der vor dem Möbel steht und es ansieht.
+- `web/drawing.ts` macht daraus Formen in Pixeln, ohne Seite und deshalb prüfbar. `web/planview.ts` setzt sie als SVG ein. Texte überdecken sich nie: Findet ein Maß keinen Platz, bleibt die Linie stehen, und der Plan sagt, wie viele Zahlen fehlen.
+- 3D, 2D-Plan und PDF nutzen dieselben Höhenlinien (`kern/heights.ts`), 2D-Plan und PDF denselben Grundriss (`kern/plan.ts`).
 
 ## Materialien und Möbel
 
