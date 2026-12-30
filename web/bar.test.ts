@@ -129,10 +129,11 @@ describe('menu', () => {
     expect(group.classList.contains('marked')).toBe(false)
   })
 
-  it.each([[true, 1], [false, 0]])('keeps Escape to itself only while it is open: %s', (open, times) => {
-    const { group, list } = menu()
+  it.each([['group', true, 1], ['entry', true, 1], ['group', false, 0]])('keeps Escape on its %s to itself only while it is open: %s', (on, open, times) => {
+    const { made, group, list } = menu()
+    made.entry('a', Sun, () => {})
     list.popped = open
-    const event = press(group, 'Escape', group)
+    const event = on === 'group' ? press(group, 'Escape', group) : press(list, 'Escape', list.button('a'))
     expect(event.stopPropagation).toHaveBeenCalledTimes(times)
     // Else the browser would not close the list.
     expect(event.preventDefault).not.toHaveBeenCalled()
