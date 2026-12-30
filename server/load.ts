@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
-import { readdir, readFile, realpath, stat } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { constants } from 'node:fs'
+import { access, readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type { House, Plot, Project } from '../kern/schema.ts'
 import { parseHouse, parsePlot, parseProject, type Result } from '../kern/validate.ts'
 import { texts } from './texts.ts'
@@ -11,6 +12,8 @@ const PROJECT_FILE = 'projekt.json'
 export interface FileProblem {
   file: string
   messages: string[]
+  /** An earlier valid state of this file is still shown. */
+  kept: boolean
 }
 
 /** What the browser gets. Holds the last valid state of every file, plus what is wrong now. */
@@ -59,8 +62,14 @@ function hasPushLock(root: string): Promise<boolean> {
     const args = ['-C', root, 'rev-parse', '--git-path', 'hooks/pre-push']
     execFile('git', args, { windowsHide: true }, async (error, stdout) => {
       if (error) return done(false)
-      const hook = await stat(resolve(root, stdout.trim())).catch(() => null)
-      done(hook?.isFile() ?? false)
+      try {
+        const hook = resolve(root, stdout.trim())
+        // Outside Windows git skips a hook that is not executable.
+        await access(hook, constants.X_OK)
+        done((await stat(hook)).isFile())
+      } catch {
+        done(false)
+      }
     })
   })
 }
@@ -95,7 +104,7 @@ export class ProjectStore {
       .then(() => this.#load())
       .catch((error: Error) => {
         // Stay usable: the next reload may work again.
-        const problems = [{ file: PROJECT_FILE, messages: [texts.internal(error.message)] }]
+        const problems = [{ file: PROJECT_FILE, messages: [texts.internal(error.message)], kept: this.#plot !== null }]
         this.#state = { ...this.#state, version: this.#state.version + 1, problems }
       })
     return this.#queue
@@ -107,7 +116,7 @@ export class ProjectStore {
       const text = await readProjectFile(this.root, file)
       const result = text.ok ? parse(text.value) : text
       if (result.ok) return result.value
-      problems.push({ file, messages: result.errors })
+      problems.push({ file, messages: result.errors, kept: last !== null })
       return last
     }
 
@@ -123,7 +132,7 @@ export class ProjectStore {
       // A removed variant folder is a decision, not a mistake.
       if (!problem) for (const name of [...this.#houses.keys()]) if (!names.includes(name)) this.#houses.delete(name)
       if (project.aktive_variante !== null && !this.#houses.has(project.aktive_variante)) {
-        problems.push({ file: PROJECT_FILE, messages: [texts.activeVariantMissing(project.aktive_variante)] })
+        problems.push({ file: PROJECT_FILE, messages: [texts.activeVariantMissing(project.aktive_variante)], kept: false })
       }
     }
 
@@ -149,7 +158,7 @@ export class ProjectStore {
     } catch (error) {
       const code = errorCode(error)
       const message = code === 'ENOENT' ? texts.missingFile : code ? texts.unreadable(code) : (error as Error).message
-      return { names: [], problem: { file: join(folder), messages: [message] } }
+      return { names: [], problem: { file: folder, messages: [message], kept: this.#houses.size > 0 } }
     }
   }
 }

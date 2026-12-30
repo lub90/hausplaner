@@ -10,6 +10,7 @@ import { texts } from './texts.ts'
 export const toView = ([x, y, z]: Vec3) => new THREE.Vector3(x, z, -y)
 
 const GRID = 0.5
+const MAX_CELLS = 400
 const MARGIN = 12
 const EDGE_STEP = 0.5
 
@@ -66,14 +67,17 @@ function terrainMesh(world: World) {
     ...world.plot.grundstueck.grenze,
     ...world.neighbours.flatMap((n) => n.outline),
   ])
-  const columns = Math.ceil((box.maxX - box.minX + 2 * MARGIN) / GRID)
-  const rows = Math.ceil((box.maxY - box.minY + 2 * MARGIN) / GRID)
+  const [width, depth] = [box.maxX - box.minX + 2 * MARGIN, box.maxY - box.minY + 2 * MARGIN]
+  // Large areas get a coarser grid.
+  const cell = Math.max(GRID, width / MAX_CELLS, depth / MAX_CELLS)
+  const columns = Math.ceil(width / cell)
+  const rows = Math.ceil(depth / cell)
   const positions: number[] = []
   const index: number[] = []
   for (let row = 0; row <= rows; row++) {
     for (let column = 0; column <= columns; column++) {
-      const x = box.minX - MARGIN + column * GRID
-      const y = box.minY - MARGIN + row * GRID
+      const x = box.minX - MARGIN + column * cell
+      const y = box.minY - MARGIN + row * cell
       positions.push(x, world.terrain([x, y]), -y)
       if (row < rows && column < columns) {
         const a = row * (columns + 1) + column

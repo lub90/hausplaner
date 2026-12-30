@@ -32,7 +32,7 @@ Local tool: reads one confidential house project and shows it in the browser on 
 
 ## Attack scenarios
 
-Tests are in `server/server.test.ts`.
+Tests are in `server/server.test.ts` unless the table says otherwise.
 
 | Scenario | Protection |
 |---|---|
@@ -42,7 +42,10 @@ Tests are in `server/server.test.ts`.
 | Path traversal to files outside the page | normalised path must stay in `dist/` |
 | Project reference leaves the folder | realpath check |
 | Broken or very large file | schema, last valid state, 5 MB limit |
-| Confidential project pushed by mistake | warning when git would run no `pre-push` hook |
+| Confidential project pushed by mistake | warning when git would run no `pre-push` hook (missing, or not executable outside Windows) |
+| Text from project files runs as code in the page | shown only as text or drawn on a canvas, only numbers reach the shader, CSP `script-src 'self'` (no test) |
+| Valid file with extreme sizes freezes the view | limits for coordinates, sizes and number of steps (`kern/validate.test.ts`) |
+| Private data or machine details in older commits of a branch | local git hooks; check the whole branch history before pushing, not only the final diff |
 | More data than needed reaches the browser | unknown fields are refused (house) or dropped (project, plot) |
 
 ## Accepted risks

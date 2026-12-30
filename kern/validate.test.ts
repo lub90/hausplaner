@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { testHouse, testPlot } from './testhouse.ts'
 import { parseHouse, parsePlot, parseProject } from './validate.ts'
 
+const line = [[0, 0], [1, 0], [2, 0]]
+const gable = (abstand: number, hoehe: number) => ({ id: 'giebel', wand: 'dg-o', art: 'fenster', abstand, breite: 1, hoehe })
+const open = (hoehe: number) => ({ id: 'offen', wand: 'dg-s', art: 'tuer', abstand: 2, breite: 1, hoehe })
+
 function errors(change: (h: any) => void): string {
   const raw = testHouse()
   change(raw)
@@ -30,8 +34,36 @@ describe('house errors', () => {
     ['pitched roof without slope', (h) => (h.dach.neigung = 0), /Neigung/],
     ['hip roof across', (h) => Object.assign(h.dach, { form: 'walmdach', firstrichtung: 'y' }), /längeren Seite/],
     ['unknown floor', (h) => (h.geschosse[0].raeume = [{ id: 'r', name: 'R', umriss: [[1, 1], [2, 1], [2, 2]], bodenaufbau: 'x' }]), /Bodenaufbau „x“/],
+    ['window under the low end of a gable', (h) => (h.geschosse[1].oeffnungen = [gable(0.35, 1.5)]), /„giebel“ ist höher/],
+    ['window under the other low end', (h) => (h.geschosse[1].oeffnungen = [gable(6.2, 1.5)]), /„giebel“ ist höher/],
+    ['opening above an open wall', (h) => Object.assign(h, { dach: null }) && (h.geschosse[1].oeffnungen = [open(2.6)]), /„offen“ ist höher/],
+    ['roof on an unknown storey', (h) => (h.dach.geschoss = 'x'), /„dach“: Geschoss „x“/],
+    ['room without area', (h) => (h.geschosse[0].raeume = [{ id: 'r', name: 'R', umriss: line }]), /„r“ hat keine Fläche/],
+    ['terrace without area', (h) => (h.aussen = { terrassen: [{ id: 't', name: 'T', umriss: line, hoehe_ok: 0 }] }), /„t“ hat keine Fläche/],
+    ['outside stair without length', (h) => (h.aussen = { treppen: [{ id: 's', von: [1, 1], bis: [1, 1], breite: 1, steigungen: 3, hoehe_von: 0, hoehe_bis: 1 }] }), /„s“ hat keine Länge/],
+    ['wall without thickness', (h) => (h.geschosse[0].waende[0].staerke = 0), /waende\.0\.staerke/],
+    ['stair with one step', (h) => (h.geschosse[0].treppen[0].steigungen = 1), /steigungen/],
+    ['stair with absurdly many steps', (h) => (h.geschosse[0].treppen[0].steigungen = 1e9), /steigungen/],
+    ['wall of absurd length', (h) => (h.geschosse[0].waende[0].bis = [1e9, 0.15]), /waende\.0\.bis/],
+    ['outline with two points', (h) => (h.geschosse[0].umriss = [[0, 0], [1, 1]]), /umriss/],
+    ['another format version', (h) => (h.format = 2), /format/],
+    ['text instead of a number', (h) => (h.lage.drehung = '10'), /lage\.drehung/],
     ['outline without area', (h) => (h.geschosse[0].umriss = [[0, 0], [1, 0], [2, 0]]), /keine Fläche/],
   ])('%s', (_, change, message) => expect(errors(change)).toMatch(message))
+
+  it('allows a high window under the ridge', () => {
+    expect(errors((h) => (h.geschosse[1].oeffnungen = [gable(3.35, 2.9)]))).toBe('')
+  })
+
+  it('allows windows that touch', () => {
+    const change = (h: any) =>
+      h.geschosse[0].oeffnungen.push({ id: 'daneben', wand: 'eg-s', art: 'fenster', abstand: 8.5, breite: 0.5, hoehe: 2.2 })
+    expect(errors(change)).toBe('')
+  })
+
+  it('takes walls without a roof as 2.5 m high', () => {
+    expect(errors((h) => Object.assign(h, { dach: null }) && (h.geschosse[1].oeffnungen = [open(2.4)]))).toBe('')
+  })
 
   it('allows a window above another one', () => {
     const change = (h: any) => {
@@ -54,6 +86,16 @@ it('reads files with a byte order mark', () => {
 describe('plot', () => {
   it('accepts the test plot with an unknown neighbour height', () => {
     expect(parsePlot(JSON.stringify(testPlot())).ok).toBe(true)
+  })
+  it.each<[string, (p: any) => void, RegExp]>([
+    ['a neighbour without area', (p) => (p.nachbargebaeude[0].grundriss = line), /„Nachbar“ hat keine Fläche/],
+    ['a boundary without area', (p) => (p.grundstueck.grenze = line), /„grenze“ hat keine Fläche/],
+    ['map coordinates among local ones', (p) => (p.gelaende_hoehenpunkte[0] = [500000, 5000000, 100]), /gelaende_hoehenpunkte\.0\.0/],
+  ])('refuses %s', (_, change, message) => {
+    const raw = testPlot()
+    change(raw)
+    const result = parsePlot(JSON.stringify(raw))
+    expect(result.ok ? '' : result.errors.join('\n')).toMatch(message)
   })
   it('refuses height points on one line', () => {
     const raw = testPlot()

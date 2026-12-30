@@ -24,6 +24,17 @@ export function stride(pressed: ReadonlySet<Direction>, heading: number, run: bo
   return [(forward * c - left * s) * way, (forward * s + left * c) * way]
 }
 
+export const directionOf = (code: string): Direction | undefined => KEYS[code]
+
+/** Captured: the view follows the mouse. Dragging: the scene does. */
+export function turn(view: { heading: number; pitch: number }, dx: number, dy: number, captured: boolean) {
+  const sign = captured ? 1 : -1
+  return {
+    heading: view.heading - dx * DEGREES_PER_PIXEL * sign,
+    pitch: Math.max(-85, Math.min(85, view.pitch - dy * DEGREES_PER_PIXEL * sign)),
+  }
+}
+
 /** Keyboard and mouse. The mouse turns the view while captured, or while dragging. */
 export class Controls {
   heading = 0
@@ -38,7 +49,7 @@ export class Controls {
     }
     addEventListener('keydown', (event) => {
       this.run = event.shiftKey
-      const direction = KEYS[event.code]
+      const direction = directionOf(event.code)
       if (!direction || event.ctrlKey || event.metaKey || event.altKey) return
       if (event.target instanceof HTMLSelectElement) return
       event.preventDefault()
@@ -46,7 +57,7 @@ export class Controls {
     })
     addEventListener('keyup', (event) => {
       this.run = event.shiftKey
-      const direction = KEYS[event.code]
+      const direction = directionOf(event.code)
       if (direction) this.pressed.delete(direction)
     })
     addEventListener('blur', release)
@@ -61,10 +72,7 @@ export class Controls {
       const captured = document.pointerLockElement === canvas
       if (!captured && !(event.buttons & 1)) return
       moved += Math.abs(event.movementX) + Math.abs(event.movementY)
-      // Captured: the view follows the mouse. Dragging: the scene does.
-      const sign = captured ? 1 : -1
-      this.heading -= event.movementX * DEGREES_PER_PIXEL * sign
-      this.pitch = Math.max(-85, Math.min(85, this.pitch - event.movementY * DEGREES_PER_PIXEL * sign))
+      Object.assign(this, turn(this, event.movementX, event.movementY, captured))
     })
     canvas.addEventListener('click', async () => {
       if (moved > 4 || document.pointerLockElement === canvas) return

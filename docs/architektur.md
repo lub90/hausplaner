@@ -38,6 +38,6 @@ Beim Speichern nimmt das Programm nur die Dateien der betroffenen Variante in de
 
 ## Schutz der Projektdaten
 
-- Der Server hört nur auf `127.0.0.1` und gibt nur Dateien aus dem Projektordner aus.
+- Der Server hört nur auf `127.0.0.1`. Er gibt nur die Oberfläche und das geprüfte Modell aus, nie Rohdateien.
 - Es gibt keine Funktion zum Pushen.
 - Findet git im vertraulichen Projekt keinen `pre-push`-Hook (Push-Sperre), zeigt das Programm eine Warnung.

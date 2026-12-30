@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { testHouse, testPlot } from './testhouse.ts'
 import { parseHouse, parsePlot } from './validate.ts'
+import { placeName } from './place.ts'
 import { createWorld, startPose, type Position, type World } from './walk.ts'
 
 function world(change?: (h: any, p: any) => void, withHouse = true): World {
@@ -42,6 +43,35 @@ describe('ground', () => {
     const at = walk(w, { x: 4.65, y: -2, feet: 99.7 }, [4.65, 3])
     expect(at.y).toBeLessThan(0)
     expect(at.feet).toBeCloseTo(99.7)
+  })
+  it.each([[100.25, 3, 100.25], [100.35, 0, 99.7]])('door sill at %d m', (level, reaches, feet) => {
+    const at = walk(world((h) => (h.lage.ok_eg_nn = level)), { x: 4.65, y: -2, feet: 99.7 }, [4.65, 3])
+    expect(at.feet).toBeCloseTo(feet)
+    if (reaches) expect(at.y).toBeCloseTo(reaches)
+    else expect(at.y).toBeLessThan(0)
+  })
+  it('blocks at the plinth even where a wall is missing', () => {
+    const w = world((h) => {
+      h.lage.ok_eg_nn = 101
+      h.geschosse[0].waende.shift()
+      h.geschosse[0].oeffnungen = []
+    })
+    expect(walk(w, { x: 5, y: -2, feet: 99.7 }, [5, 3]).y).toBeLessThan(0)
+  })
+  it('ends at the edge of a high terrace, which can be left downwards', () => {
+    const w = world((h) => {
+      h.lage.ok_eg_nn = 101
+      h.aussen = { terrassen: [{ id: 't', name: 'T', umriss: [[3, -3], [7, -3], [7, 0], [3, 0]], hoehe_ok: 0 }] }
+    })
+    const at = walk(w, { x: 5, y: -6, feet: 99.7 }, [5, -1])
+    expect(at.y).toBeLessThan(-3)
+    expect(at.feet).toBeCloseTo(99.7)
+    expect(walk(w, { x: 5, y: -1, feet: 101 }, [5, -6])).toMatchObject({ y: expect.closeTo(-6), feet: expect.closeTo(99.7) })
+  })
+  it('stays under an upper storey that sticks out', () => {
+    const w = world((h) => (h.geschosse[1].umriss = [[0, -2], [10, -2], [10, 8], [0, 8]]))
+    expect(walk(w, { x: 5, y: -5, feet: 99.7 }, [5, -1])).toMatchObject({ y: expect.closeTo(-1), feet: expect.closeTo(99.7) })
+    expect(w.pits[1]!.below).toBeCloseTo(102.7)
   })
   it('is reached by outside stairs and terraces', () => {
     const w = world((h) => {
@@ -119,7 +149,18 @@ describe('start', () => {
   })
   it('works without a house', () => {
     const pose = startPose(world(undefined, false))
-    expect(pose.feet).toBeCloseTo(99.7)
+    expect(pose).toMatchObject({ x: expect.closeTo(5), y: expect.closeTo(5), feet: expect.closeTo(99.7) })
+  })
+  it('prefers the entrance level to a cellar door', () => {
+    const w = world((h) => {
+      const [ground] = h.geschosse
+      h.geschosse.unshift({
+        id: 'kg', name: 'Keller', hoehe_ok: -2.8, deckenstaerke: 0.3, umriss: ground.umriss,
+        waende: [{ id: 'kg-n', von: [9.85, 7.85], bis: [0.15, 7.85], staerke: 0.3 }],
+        oeffnungen: [{ id: 'kellertuer', wand: 'kg-n', art: 'tuer', abstand: 4, breite: 1, hoehe: 2 }],
+      })
+    })
+    expect(startPose(w).y).toBeLessThan(0)
   })
 })
 
@@ -135,7 +176,27 @@ describe('neighbours', () => {
     expect(n!.top).toBeCloseTo(104.5 + 6)
     expect(n!.certainty).toBe('estimated')
   })
+  it('mark a surveyed height as known', () => {
+    expect(world((_, p) => (p.nachbargebaeude[0].hoehe_m = 6)).neighbours[0]!.certainty).toBe('known')
+  })
   it('mark an unknown height', () => {
     expect(world().neighbours[0]).toMatchObject({ certainty: 'unknown', top: expect.closeTo(102.7) })
   })
+})
+
+describe('name of the place', () => {
+  const rooms = (h: any) => (h.geschosse[0].raeume = [{ id: 'k', name: 'Küche', umriss: [[0.3, 0.3], [5, 0.3], [5, 5], [0.3, 5]] }])
+  it.each<[string, [number, number, number], string | null]>([
+    ['outside', [5, -3, 99.7], null],
+    ['in a room', [2, 2, 100], 'Erdgeschoss, Küche'],
+    ['in a storey without room', [8, 2, 100], 'Erdgeschoss'],
+    ['half-way up the stair', [4, 6, 101.5], 'Erdgeschoss'],
+    ['in the attic', [2, 2, 103], 'Dachgeschoss'],
+  ])('%s', (_, [x, y, feet], name) => expect(placeName(world(rooms), { x, y, feet })).toBe(name))
+  it('turns with the house', () => {
+    const w = world((h) => (rooms(h), (h.lage.drehung = 90)))
+    expect(placeName(w, { x: -2, y: 2, feet: 100 })).toBe('Erdgeschoss, Küche')
+    expect(placeName(w, { x: 2, y: 2, feet: 100 })).toBeNull()
+  })
+  it('is empty without a house', () => expect(placeName(world(undefined, false), { x: 2, y: 2, feet: 100 })).toBeNull())
 })

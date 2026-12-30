@@ -11,6 +11,7 @@ export const texts = {
   problem: (file: string, kept: boolean) =>
     kept ? `Fehler in ${file}. Du siehst den letzten gültigen Stand.` : `Fehler in ${file}.`,
   warning: 'Warnung',
+  drawing: 'Der neue Stand lässt sich nicht zeichnen.',
   disconnected: 'Verbindung zum Programm unterbrochen. Läuft „npm start“ noch?',
   nothingToShow: 'Es gibt noch kein gültiges Grundstück zum Anzeigen.',
   noWebgl: 'Der Browser kann keine 3D-Ansicht öffnen (WebGL fehlt).',

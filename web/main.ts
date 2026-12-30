@@ -1,7 +1,8 @@
 import * as THREE from 'three'
-import { worldToHouse } from '../kern/house.ts'
-import { bounds, contains } from '../kern/plane.ts'
+import { placeName } from '../kern/place.ts'
+import { bounds } from '../kern/plane.ts'
 import { createWorld, startPose, type Position, type World } from '../kern/walk.ts'
+import type { Plot } from '../kern/schema.ts'
 import type { AppState } from '../server/load.ts'
 import { Controls, stride } from './controls.ts'
 import { buildScene, disposeScene, toView } from './scene.ts'
@@ -21,6 +22,7 @@ entrance.textContent = texts.entrance
 
 let state: AppState | null = null
 let connected = true
+let drawingError: string | null = null
 let chosen: string | null = null
 let world: World | null = null
 let shown: THREE.Group | null = null
@@ -95,11 +97,22 @@ function show() {
     ...(ids.length ? ids : ['']).map((id) => new Option(id || texts.noVariant, id, id === chosen, id === chosen)),
   )
   variantList.disabled = ids.length < 2
+  drawingError = null
   showNotes()
   if (!state.plot) return
+  try {
+    draw(state.plot)
+  } catch (error) {
+    console.error(error)
+    drawingError = (error as Error).message
+    showNotes()
+  }
+}
 
-  world = createWorld(state.plot, state.variants.find((v) => v.id === chosen)?.house ?? null)
-  const next = buildScene(world)
+function draw(plot: Plot) {
+  const nextWorld = createWorld(plot, state!.variants.find((v) => v.id === chosen)?.house ?? null)
+  const next = buildScene(nextWorld)
+  world = nextWorld
   if (shown) {
     scene.remove(shown)
     disposeScene(shown)
@@ -127,25 +140,13 @@ function note(kind: 'error' | 'warning', title: string, lines: string[] = []) {
 function showNotes() {
   const notes: HTMLElement[] = []
   if (!connected) notes.push(note('error', texts.disconnected))
+  if (drawingError) notes.push(note('error', texts.drawing, [drawingError]))
   if (state) {
     if (!state.plot) notes.push(note('error', texts.nothingToShow))
-    notes.push(...state.problems.map((p) => note('error', texts.problem(p.file, state!.plot !== null && isKept(p.file)), p.messages)))
+    notes.push(...state.problems.map((p) => note('error', texts.problem(p.file, p.kept), p.messages)))
     notes.push(...state.warnings.map((w) => note('warning', texts.warning, [w])))
   }
   byId('notes').replaceChildren(...notes)
-}
-
-/** A house that was never valid has no last state to show. */
-const isKept = (file: string) => !state!.variants.some((v) => v.house === null && file.endsWith(`/${v.id}/haus.json`))
-
-function placeName(w: World, p: Position): string {
-  if (!w.house) return texts.outside
-  const local = worldToHouse(w.house.lage, [p.x, p.y])
-  const height = p.feet - w.house.lage.ok_eg_nn
-  const storey = w.house.geschosse.findLast((g) => height > g.hoehe_ok - 0.3 && contains(g.umriss, local))
-  if (!storey) return texts.outside
-  const room = storey.raeume.find((r) => contains(r.umriss, local))
-  return room ? `${storey.name}, ${room.name}` : storey.name
 }
 
 let loading: Promise<void> = Promise.resolve()
@@ -157,12 +158,12 @@ function load() {
       if (!response.ok) throw new Error(String(response.status))
       state = (await response.json()) as AppState
       connected = true
-      show()
     } catch (error) {
       console.error(error)
       connected = false
-      showNotes()
+      return showNotes()
     }
+    show()
   })
 }
 
@@ -177,7 +178,7 @@ function frame(now: number) {
     eyes += (goal - eyes) * Math.min(1, seconds * 12)
     camera.position.copy(toView([at.x, at.y, eyes]))
     camera.rotation.set((controls.pitch * Math.PI) / 180, ((controls.heading - 90) * Math.PI) / 180, 0)
-    byId('place').textContent = texts.place(placeName(world, at), at.feet)
+    byId('place').textContent = texts.place(placeName(world, at) ?? texts.outside, at.feet)
     renderer!.render(scene, camera)
   }
 }

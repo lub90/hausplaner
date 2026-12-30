@@ -17,7 +17,7 @@ mein-projekt/
 
 ## Koordinaten
 
-Grundstück: x = Osten, y = Norden, z = Höhe über NN. Ursprung und Standort stehen in `grundstueck.json`.
+Grundstück: örtliche Koordinaten bis 1000 m um den Ursprung, keine Kartenkoordinaten. x = Osten, y = Norden, z = Höhe über NN. Ursprung und Standort stehen in `grundstueck.json`.
 
 ## projekt.json
 

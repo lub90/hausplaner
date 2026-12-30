@@ -28,6 +28,7 @@ it.each<[string, (h: any) => void, RegExp]>([
   ['a room reaching into a wall', (h) => (h.geschosse[0].raeume = room([[0.1, 0.3], [9.7, 0.3], [9.7, 7.7], [0.1, 7.7]])), /„raum“.*Wand „eg-w“/],
   ['an outside stair above the ground', (h) => (h.aussen = { treppen: [{ id: 'frei', von: [4.5, -3], bis: [4.5, 0], breite: 1, steigungen: 3, hoehe_von: 0.7, hoehe_bis: 1 }] }), /„frei“.*1,00 m über/],
   ['a door high above the ground', (h) => (h.lage.ok_eg_nn = 101), /„tuer“.*1,30 m unter/],
+  ['a door just too high to climb back', (h) => (h.lage.ok_eg_nn = 100.4), /„tuer“.*0,70 m unter/],
   ['a door against soil', (h) => (h.lage.ok_eg_nn = 98.7), /„tuer“.*1,00 m über/],
 ])('mentions %s', (_, change, message) => expect(found(change)).toMatch(message))
 
@@ -37,6 +38,17 @@ it('lets a door in a wall beside the stair be', () => {
     h.geschosse[0].oeffnungen.push({ id: 'frei', wand: 'quer', art: 'durchgang', abstand: 5, breite: 1.4, hoehe: 2.7 })
   }
   expect(found(change)).toBe('')
+})
+
+it('accepts a stair that starts on a terrace', () => {
+  const change = (h: any) => {
+    h.lage.ok_eg_nn = 101
+    h.aussen = {
+      terrassen: [{ id: 't', name: 'T', umriss: [[3, -4], [7, -4], [7, 0], [3, 0]], hoehe_ok: -0.5 }],
+      treppen: [{ id: 's', von: [4.5, -1.5], bis: [4.5, 0], breite: 1, steigungen: 3, hoehe_von: -0.5, hoehe_bis: 0 }],
+    }
+  }
+  expect(found(change)).not.toMatch(/Außentreppe/)
 })
 
 it('tells the ground height at the foot of outside stairs', () => {

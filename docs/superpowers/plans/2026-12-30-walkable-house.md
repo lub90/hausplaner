@@ -31,8 +31,8 @@ validates the project, watches it and serves the model. `web/` draws the model a
 **Produces:** `parseProject|parsePlot|parseHouse(text): Result<T>`; `houseToWorld(lage, p)`, `worldToHouse(lage, p)`;
 `roofUnderside(haus): (p) => number`; `roofFaces(haus): Vec3[][]`; `wallShapes(haus): WallShape[]`; `slabs(haus)`.
 
-- [ ] Tests: rotation round trip; 30° gable ridge height; hip roof; wall holes; corner extension; invalid openings, ids, stairs.
-- [ ] Implement, run, commit.
+- [x] Tests: rotation round trip; 30° gable ridge height; hip roof; wall holes; corner extension; invalid openings, ids, stairs.
+- [x] Implement, run, commit.
 
 ### Task 2: Terrain and walking
 
@@ -41,9 +41,9 @@ validates the project, watches it and serves the model. `web/` draws the model a
 **Produces:** `createTerrain(points): (p) => number`; `createWorld(plot, haus | null): World` with
 `floorAt(p, feet)`, `move(position, delta)`; `startPose(world)`.
 
-- [ ] Tests: linear inside, constant outside hull; stairs up and down; blocked by wall and window; door passes;
+- [x] Tests: linear inside, constant outside hull; stairs up and down; blocked by wall and window; door passes;
   pit and plinth.
-- [ ] Implement, run, commit.
+- [x] Implement, run, commit.
 
 ### Task 3: Loader, server, watcher, check command [security-critical: untrusted input] (point A)
 
@@ -51,18 +51,27 @@ validates the project, watches it and serves the model. `web/` draws the model a
 
 **Produces:** `class ProjectStore { reload(); state(): AppState }`, `createAppServer(store, distDir)`, `watchProject(dir, cb)`.
 
-- [ ] Tests: last valid state kept for broken, empty and deleted files; escape by `..` and by link refused; Host
+- [x] Tests: last valid state kept for broken, empty and deleted files; escape by `..` and by link refused; Host
   header check; static path traversal; change event reaches the browser stream.
-- [ ] Implement, run, commit.
+- [x] Implement, run, commit.
 
 ### Task 4: View
 
 **Files:** `web/index.html`, `web/main.ts`, `web/scene.ts`, `web/controls.ts`, `web/texts.ts`, `web/style.css`, `vite.config.ts`
 
-- [ ] Build, open in the browser, check walking, live update, error note.
+- [x] Build, open in the browser, check walking, live update, error note.
 
 ### Task 5: Example project and guide, tested by a fresh Claude agent
 
 **Files:** `beispiele/musterhaus/**`, `docs/aendern-mit-claude.md`, `docs/projektformat.md`, `docs/architektur.md`, `README.md`
 
-- [ ] The example passes `npm run pruefen`; a fresh agent makes real changes on a copy with only the guide.
+- [x] The example passes `npm run pruefen`; a fresh agent makes real changes on a copy with only the guide.
+
+### Task 6: Findings of review point B
+
+- [x] Test review: step limit, terraces, overhang, openings under a slope, validation rules, variants, check command,
+  `kept` flag set by the store, `placeName` moved to `kern/`, and the minor points. There is no test for a step in the
+  ground: the terrain is continuous, so the limit applies at building parts only.
+- [x] Security review: size limits, drawing errors told apart from connection errors, executable push hook, test for
+  the recovery after an unexpected error, architecture text, stricter style policy.
+- Hand checks: shader pit rule equals `ground()` in `kern/walk.ts`; labels and look of neighbours; position kept on update.
