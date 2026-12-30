@@ -1,15 +1,18 @@
+import type { Span } from '../kern/measuring.ts'
 import type { Location } from '../kern/notes.ts'
 import type { PartKind } from '../kern/pins.ts'
 import { format, texts as common } from '../kern/texts.ts'
 
 export const texts = {
+  menus: { design: 'Entwurf', move: 'Bewegen & Ansicht', tools: 'Werkzeuge', analysis: 'Auswertung', notes: 'Notizen', export: 'Export' },
+  chosenVariant: (id: string) => `Variante „${id}“`,
   variant: 'Variante',
   noVariant: 'keine',
   entrance: 'Zum Eingang',
   heightLines: 'Höhenlinien 1 m und 2 m',
   clearHeight: (height: number) => `${format(height)} m`,
   help: 'W A S D gehen · Umschalt schneller · Maus umsehen (Klick fängt die Maus, Esc gibt sie frei)',
-  notesShown: 'Zettel',
+  notesShown: 'Zettel in 3D zeigen',
   pinNote: 'Zettel anheften',
   pinNoteHint: 'Einen Zettel an ein Bauteil oder in die Luft hängen (Taste Z)',
   pinOldState: 'An einen alten Stand lässt sich nichts anheften.',
@@ -37,6 +40,15 @@ export const texts = {
   pinPoint: 'Im 3D anheften',
   placeLost: 'Das Bauteil dazu gibt es in der gezeigten Variante nicht mehr. Der Punkt hängt deshalb nirgends.',
   exactSpot: 'mit genauer Stelle',
+  measure: 'Messen',
+  measureHint: 'Abstände messen (Taste M)',
+  removeMeasures: (count: number) => (count === 1 ? 'Maß löschen' : `${count} Maße löschen`),
+  measureHelp: 'Messen: Klick setzt Anfang und Ende · Ziehen umsehen · W A S D gehen · Esc bricht ab · Entf löscht das letzte Maß · M beendet',
+  measured: ({ length, across, rise }: Span) => {
+    // A part that would read 0,00 says nothing.
+    const slanted = Math.min(across, rise) >= 0.005
+    return `${format(length)} m${slanted ? ` (waagerecht ${format(across)} m, Höhe ${format(rise)} m)` : ''}`
+  },
   loading: 'Projekt wird geladen …',
   place: (floor: string, feet: number) => `${floor} · Boden ${format(feet)} m über NN`,
   outside: 'Draußen',
@@ -152,7 +164,7 @@ export const texts = {
   footprint: (area: string) => `Grundfläche des Hauses von oben: ${area}`,
   roomShare: (name: string, share: number) => (share === 1 ? name : `${name} (${share === 0 ? 'zählt nicht als Wohnfläche' : 'zählt zur Hälfte'})`),
   panelFailed: 'Das lässt sich gerade nicht anzeigen.',
-  plans: 'Grundrisse',
+  plans: 'Grundrisse als PDF',
   plansWhat: (variant: string, state: string | null) => `Ein Blatt A3 je Geschoss, Variante „${variant}“, ${state === null ? 'wie sie jetzt ist' : `Stand „${state}“`}.`,
   plansScale: 'Maßstab',
   plansLoad: 'PDF herunterladen',

@@ -42,7 +42,7 @@ side of the house's inside at 1.5 m, furniture on top, rooms in the middle at 1.
 
 ## Behaviour
 
-- Button "Zettel anheften" (key Z). The mouse pointer stays free, dragging turns the view, W A S D walks. A preview icon follows
+- Entry "Zettel anheften" in the menu "Notizen" (key Z). It ends measuring, and measuring ends it. The mouse pointer stays free, dragging turns the view, W A S D walks. A preview icon follows
   the pointer, and a line names the element under it. A click pins. "In die Luft" (or holding Shift) hangs the note at a
   distance in front of the viewer, which the mouse wheel changes (0.5 to 5 m), but never behind a surface. Esc cancels.
 - Doors stand open in the model, so the whole opening counts as the door, also for passages.
@@ -54,7 +54,7 @@ side of the house's inside at 1.5 m, furniture on top, rooms in the middle at 1.
   between; the ground is not considered. Pictures by `npm run bild` have no icons.
 - Clicking an icon opens a card with the note: settle, edit (form of the panel "Punkte"), move, detach. With a captured mouse, a cross in the
   middle aims, and the click releases the mouse.
-- Checkbox "Zettel" hides all icons and shows them again. Pinning switches them on.
+- Entry "Zettel in 3D zeigen" hides all icons and shows them again. Pinning switches them on.
 - While an old state is shown nothing can be pinned: its elements may no longer exist.
 - The panel "Punkte" offers "Im 3D anheften" for every point. "Hingehen" goes to the exact spot and looks at it.
 - An element that no longer exists: the point stays in the list, and says there that its place is missing in this variant.
