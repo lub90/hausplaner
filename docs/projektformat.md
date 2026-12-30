@@ -65,7 +65,7 @@ Alle Maße im Haus stehen in **Hauskoordinaten**: Meter ab `lage.bezugspunkt`, H
 - `lage`: `bezugspunkt` `[x, y]` auf dem Grundstück, `drehung` in Grad gegen den Uhrzeigersinn, `ok_eg_nn` (Oberkante Fertigfußboden Erdgeschoss über NN)
 - `geschosse[]`, von unten nach oben:
   - `id`, `name`, `hoehe_ok` (Oberkante Fertigfußboden), `deckenstaerke` (gesamter Boden unter dieser Oberkante), `umriss` (Außenkante), optional `vollgeschoss` (true oder false, vom Architekten bestätigt)
-  - `waende[]`: `id`, `von`, `bis` (Wandachse; Innenwände enden an der Oberfläche der Außenwand oder in der Achse einer anderen Innenwand), `staerke`, `tragend` (ja, nein, unbekannt). Die Höhe ergibt sich aus der nächsten Decke oder dem Dach.
+  - `waende[]` (höchstens 200): `id`, `von`, `bis` (Wandachse; Innenwände enden an der Oberfläche der Außenwand oder in der Achse einer anderen Innenwand), `staerke`, `tragend` (ja, nein, unbekannt). Die Höhe ergibt sich aus der nächsten Decke oder dem Dach.
   - `oeffnungen[]`: `id`, `wand`, `art` (tuer, fenster, durchgang), `abstand` (vom Punkt `von` der Wand bis zum Anfang der Öffnung), `breite`, `hoehe`, `bruestung` (Unterkante über dem Boden, sonst 0)
   - `raeume[]`: `id`, `name`, `umriss` (entlang der Wandoberflächen), `bodenaufbau` (id, optional), `wohnflaeche` (voll, halb oder keine, sonst voll; siehe Flächen)
   - `treppen[]`: gerade Treppe mit `id`, `von` (unten) und `bis` (oben) auf der Mittellinie, `breite`, `steigungen`, `nach` (Geschoss). Die Deckenöffnung entsteht über der ganzen Treppe.

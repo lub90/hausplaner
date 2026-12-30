@@ -9,7 +9,7 @@ import { Bake, type LightMap } from './bake.ts'
 import { chartsOf, type Charts } from './charts.ts'
 import { Looks, TextureStore } from './looks.ts'
 import { answer, calculate, outsideOf, type Light } from './rounds.ts'
-import { buildScene, soilOf } from './scene.ts'
+import { buildScene, disposeScene, soilOf } from './scene.ts'
 
 // Light in the house as it is built, not in test shapes. Ground floor at 100 m, walls 0.3 m, one window to the south.
 beforeEach(() => {
@@ -215,6 +215,13 @@ describe('ground', () => {
     const strip = (from: number, to: number) => values(charts, map.diffuse, ([x, y, z], n) => n[0]! < -0.9 && Math.abs(x!) < 0.05 && y! > 2 && y! < 6 && z! > from && z! < to)
     const mean = (list: number[]) => (expect(list.length).toBeGreaterThan(0), list.reduce((a, b) => a + b, 0) / list.length)
     expect(Math.min(...strip(99.81, 100.3)) / mean(strip(100.3, 101))).toBeGreaterThan(0.75)
+  })
+  it('frees the material of its shadow too', () => {
+    const { built } = build({ house: cellar })
+    let freed = 0
+    built.grounds[0]!.customDepthMaterial!.addEventListener('dispose', () => freed++)
+    disposeScene(built)
+    expect(freed).toBe(1)
   })
   it('casts its shadow from both sides, with the pits left out', () => {
     const { built } = build({ house: cellar })

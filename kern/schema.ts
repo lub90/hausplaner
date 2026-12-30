@@ -107,7 +107,7 @@ const storey = z.strictObject({
   /** Whether it counts as a full storey under building law; left out: unknown. */
   vollgeschoss: z.boolean().optional(),
   umriss: polygon,
-  waende: z.array(wall).default([]),
+  waende: z.array(wall).max(200).default([]),
   oeffnungen: z.array(opening).default([]),
   raeume: z.array(room).default([]),
   treppen: z.array(stair).default([]),

@@ -138,7 +138,7 @@ function draw(plot: Plot) {
   if (world && what === drawn) return
   const nextWorld = createWorld(plot, currentHouse())
   const { surroundings, images } = state!
-  const next = buildScene(nextWorld, surroundings, new Looks(surroundings, images, textures))
+  const next = buildScene(nextWorld, surroundings, new Looks(surroundings, images, textures, () => daylight?.renewShadows()))
   textures.keepOnly(Object.values(images))
   world = nextWorld
   if (shown) {
