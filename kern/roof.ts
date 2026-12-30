@@ -1,0 +1,89 @@
+import { bounds, type Vec2, type Vec3 } from './plane.ts'
+import type { House } from './schema.ts'
+
+type HeightAt = (p: Vec2) => number
+
+interface RoofShape {
+  box: ReturnType<typeof bounds>
+  eaves: number
+  slope: number
+  ridgeAlongX: boolean
+}
+
+function shape(house: House): RoofShape | null {
+  const roof = house.dach
+  const storey = roof && house.geschosse.find((g) => g.id === roof.geschoss)
+  if (!roof || !storey) return null
+  return {
+    box: bounds(storey.umriss),
+    eaves: storey.hoehe_ok + roof.kniestock,
+    slope: roof.form === 'flachdach' ? 0 : Math.tan((roof.neigung * Math.PI) / 180),
+    ridgeAlongX: roof.firstrichtung === 'x',
+  }
+}
+
+/** Slope lines that bound the roof from above: the underside is the lowest of them. */
+function planes(house: House): HeightAt[] {
+  const s = shape(house)
+  if (!s) return []
+  const { box, eaves, slope } = s
+  const alongX: HeightAt[] = [(p) => eaves + (p[1] - box.minY) * slope, (p) => eaves + (box.maxY - p[1]) * slope]
+  const alongY: HeightAt[] = [(p) => eaves + (p[0] - box.minX) * slope, (p) => eaves + (box.maxX - p[0]) * slope]
+  if (house.dach!.form === 'walmdach') return [...alongX, ...alongY]
+  return s.ridgeAlongX ? alongX : alongY
+}
+
+/** Height of the rafters' underside above the finished ground floor; it equals the knee wall at the outer wall face. */
+export function roofUnderside(house: House): HeightAt | null {
+  const all = planes(house)
+  return all.length ? (p) => Math.min(...all.map((plane) => plane(p))) : null
+}
+
+/** Places between a and b (0 to 1) where the underside changes its slope. */
+export function roofBreaks(house: House, a: Vec2, b: Vec2): number[] {
+  const all = planes(house)
+  const breaks: number[] = []
+  for (let i = 0; i < all.length; i++) {
+    for (let j = i + 1; j < all.length; j++) {
+      const start = all[i]!(a) - all[j]!(a)
+      const end = all[i]!(b) - all[j]!(b)
+      if (start * end < 0) breaks.push(start / (start - end))
+    }
+  }
+  return breaks.sort((x, y) => x - y)
+}
+
+export function ridgeHeight(house: House): number | null {
+  const s = shape(house)
+  const height = roofUnderside(house)
+  return s && height ? height([(s.box.minX + s.box.maxX) / 2, (s.box.minY + s.box.maxY) / 2]) : null
+}
+
+/** Underside faces including the overhang, counterclockwise seen from above. */
+export function roofFaces(house: House): Vec3[][] {
+  const s = shape(house)
+  const height = roofUnderside(house)
+  if (!s || !height) return []
+  const o = house.dach!.ueberstand
+  // Work with the ridge along the first axis; swap back at the end.
+  const { box } = s
+  const [u0, u1, v0, v1] = s.ridgeAlongX
+    ? [box.minX - o, box.maxX + o, box.minY - o, box.maxY + o]
+    : [box.minY - o, box.maxY + o, box.minX - o, box.maxX + o]
+  const mid = (v0 + v1) / 2
+  const at = (u: number, v: number): Vec3 => {
+    const p: Vec2 = s.ridgeAlongX ? [u, v] : [v, u]
+    return [p[0], p[1], height(p)]
+  }
+  const faces: Vec3[][] = []
+  if (house.dach!.form === 'flachdach') {
+    faces.push([at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)])
+  } else {
+    const inset = house.dach!.form === 'walmdach' ? (v1 - v0) / 2 : 0
+    const r0 = at(u0 + inset, mid)
+    const r1 = at(u1 - inset, mid)
+    faces.push([at(u0, v0), at(u1, v0), r1, r0], [at(u1, v1), at(u0, v1), r0, r1])
+    if (inset > 0) faces.push([at(u0, v1), at(u0, v0), r0], [at(u1, v0), at(u1, v1), r1])
+  }
+  return s.ridgeAlongX ? faces : faces.map((f) => f.reverse())
+}
