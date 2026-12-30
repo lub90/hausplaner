@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import { placeName } from '../kern/place.ts'
-import { bounds } from '../kern/plane.ts'
 import { createWorld, startPose, type Pose, type Position, type World } from '../kern/walk.ts'
 import type { Location } from '../kern/notes.ts'
 import { placeHere, visit } from '../kern/visit.ts'
@@ -8,14 +7,16 @@ import type { Plot } from '../kern/schema.ts'
 import type { AppState } from '../server/load.ts'
 import { comparePanel } from './compare.ts'
 import { Controls, stride } from './controls.ts'
+import { Daylight, type Progress } from './daylight.ts'
 import { button, byId } from './dom.ts'
 import { Panels } from './panels.ts'
 import { pointsPanel, talksPanel } from './points.ts'
 import { areasPanel } from './areas.ts'
 import { floorsPanel } from './floors.ts'
+import { firstChoice, lightPanel, positionFor } from './light.ts'
 import { plansPanel } from './plans.ts'
 import { rulesPanel } from './rules.ts'
-import { buildScene, disposeScene, toView } from './scene.ts'
+import { buildScene, disposeScene, toView, type Built } from './scene.ts'
 import { statesPanel, type ViewedState } from './states.ts'
 import { texts } from './texts.ts'
 
@@ -37,7 +38,7 @@ let chosen: string | null = null
 /** An old state shown instead of the current one. */
 let viewed: ViewedState | null = null
 let world: World | null = null
-let shown: THREE.Group | null = null
+let shown: Built | null = null
 let at: Position | null = null
 /** Where the viewer last went on their own. Another house may lack that floor for a while. */
 let stood: Position | null = null
@@ -48,7 +49,8 @@ const renderer = createRenderer()
 const scene = new THREE.Scene()
 const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 600)
 camera.rotation.order = 'YXZ'
-const sun = new THREE.DirectionalLight(0xfff3df, 2.6)
+let daylight: Daylight | null = null
+const choice = firstChoice()
 const controls = new Controls(canvas)
 
 function createRenderer(): THREE.WebGLRenderer | null {
@@ -64,12 +66,7 @@ function setUp(view: THREE.WebGLRenderer) {
   view.setPixelRatio(Math.min(devicePixelRatio, 2))
   view.shadowMap.enabled = true
   view.toneMapping = THREE.ACESFilmicToneMapping
-  scene.background = new THREE.Color(0xbcd3e6)
-  scene.fog = new THREE.Fog(0xbcd3e6, 80, 300)
-  scene.add(new THREE.HemisphereLight(0xdfeaf5, 0x8d8a7a, 2.2), sun, sun.target)
-  sun.castShadow = true
-  sun.shadow.mapSize.set(4096, 4096)
-  sun.shadow.normalBias = 0.05
+  daylight = new Daylight(view, scene, showProgress)
   const resize = () => {
     view.setSize(innerWidth, innerHeight, false)
     camera.aspect = innerWidth / innerHeight
@@ -79,16 +76,16 @@ function setUp(view: THREE.WebGLRenderer) {
   resize()
 }
 
-function placeSun(w: World) {
-  const box = bounds(w.plot.grundstueck.grenze)
-  const middle: [number, number] = [(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2]
-  const reach = Math.hypot(box.maxX - box.minX, box.maxY - box.minY) / 2 + 10
-  const target = toView([...middle, w.terrain(middle)])
-  sun.target.position.copy(target)
-  // Fixed afternoon sun from the south-west; real sun positions come later.
-  sun.position.copy(target).add(new THREE.Vector3(-0.5, 0.9, 0.6).multiplyScalar(reach * 1.5))
-  Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: reach * 4 })
-  sun.shadow.camera.updateProjectionMatrix()
+/** Calculates the light anew, after a change of the model or of date, time and sky. */
+function light() {
+  if (world && shown) daylight?.show(world, shown, choice.sky, positionFor(state?.place ?? null, choice))
+}
+
+function showProgress(progress: Progress) {
+  lights.progress(progress)
+  const badge = byId('light')
+  badge.hidden = progress.kind === 'done'
+  badge.textContent = progress.kind === 'failed' ? texts.progress('failed', 0) : texts.previewBadge(progress.share)
 }
 
 function goToEntrance() {
@@ -136,11 +133,12 @@ function draw(plot: Plot) {
   const next = buildScene(nextWorld)
   world = nextWorld
   if (shown) {
-    scene.remove(shown)
-    disposeScene(shown)
+    scene.remove(shown.group)
+    disposeScene(shown.group)
   }
-  scene.add((shown = next))
-  placeSun(world)
+  shown = next
+  scene.add(next.group)
+  light()
   if (stood) at = world.settle(stood)
   else goToEntrance()
 }
@@ -183,6 +181,7 @@ function view(old: ViewedState | null) {
 }
 
 const panels = new Panels()
+const lights = lightPanel({ place: () => state?.place ?? null, world: () => world }, choice, light)
 panels.add(statesPanel(() => chosen, () => viewed, view))
 const places = {
   state: () => state,
@@ -198,6 +197,7 @@ const places = {
 panels.add(comparePanel({ state: () => state, variant: () => chosen, view, viewed: () => viewed }))
 panels.add(areasPanel({ state: () => state, house: currentHouse }))
 panels.add(floorsPanel(currentHouse))
+panels.add(lights)
 panels.add(plansPanel(() => chosen, () => viewed))
 panels.add(rulesPanel({ state: () => state, world: () => world }))
 panels.add(pointsPanel(places))
@@ -234,7 +234,10 @@ function frame(now: number) {
     eyes += (goal - eyes) * Math.min(1, seconds * 12)
     camera.position.copy(toView([at.x, at.y, eyes]))
     camera.rotation.set((controls.pitch * Math.PI) / 180, ((controls.heading - 90) * Math.PI) / 180, 0)
-    byId('place').textContent = texts.place(placeName(world, at) ?? texts.outside, at.feet)
+    const place = placeName(world, at)
+    byId('place').textContent = texts.place(place ?? texts.outside, at.feet)
+    daylight!.look(place === null, seconds)
+    daylight!.shadows(camera)
     renderer!.render(scene, camera)
   }
 }

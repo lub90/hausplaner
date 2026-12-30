@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { MeshBVH } from 'three-mesh-bvh'
+import { MeshBVH, SAH } from 'three-mesh-bvh'
 import { contains, type Vec2, type Vec3 } from '../kern/plane.ts'
 import type { Sky } from '../kern/sky.ts'
 import { GLASS, type Charts } from './charts.ts'
@@ -58,7 +58,7 @@ export class Bake {
     this.#outside = outside
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.BufferAttribute(charts.triangles, 3))
-    this.#bvh = charts.owner.length ? new MeshBVH(geometry, { indirect: true }) : null
+    this.#bvh = charts.owner.length ? new MeshBVH(geometry, { indirect: true, strategy: SAH }) : null
     const { sky, skyColour, sunColour, ground } = outside
     const sun = sky.sun ? sky.sun.illuminance * Math.max(0, sky.sun.direction[2]) : 0
     this.#beyond = skyColour.map((c, i) => (ground / Math.PI) * (sky.horizontal * c + sun * sunColour[i]!)) as Vec3
@@ -130,7 +130,7 @@ export class Bake {
   solid(from: number, to: number): Uint8Array {
     const result = new Uint8Array(to - from)
     const none = new Float32Array(this.#charts.texels * 3)
-    const rays = 32
+    const rays = 12
     for (let at = from; at < to; at++) {
       let backs = 0
       if (this.#charts.covered[at]) {

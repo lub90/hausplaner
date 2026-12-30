@@ -4,6 +4,8 @@ import { along, bounds, distance, type Vec2, type Vec3 } from '../kern/plane.ts'
 import { roofFaces } from '../kern/roof.ts'
 import type { House } from '../kern/schema.ts'
 import type { World } from '../kern/walk.ts'
+import { PANE } from './bake.ts'
+import type { Soil } from './charts.ts'
 import { texts } from './texts.ts'
 
 // Model: x east, y north, z up. three.js: x east, y up, z south.
@@ -13,6 +15,7 @@ const GRID = 0.5
 const MAX_CELLS = 400
 const MARGIN = 12
 const EDGE_STEP = 0.5
+const SOIL_CELLS = 99
 
 const plain = (color: number, options: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.95, ...options })
@@ -24,18 +27,23 @@ const materials = {
   plinth: plain(0x9b9a96),
   roof: plain(0x3f4347, { flatShading: true }),
   frame: plain(0x4a4f55),
-  glass: plain(0xa9c9dc, { transparent: true, opacity: 0.25, roughness: 0.1, depthWrite: false }),
+  // Holds back as much light as the calculation assumes.
+  glass: new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 1 - PANE, depthWrite: false }),
   terrace: plain(0xb9b2a6),
   stair: plain(0xa57c52),
   neighbour: plain(0xcfcac2),
-  unknown: plain(0xcfcac2, { transparent: true, opacity: 0.45 }),
-  post: plain(0xc62828),
+  // Marks and things of unknown size: no light falls on them, and they cast no shadow.
+  unknown: new THREE.MeshBasicMaterial({ color: 0xcfcac2, transparent: true, opacity: 0.45, toneMapped: false }),
+  post: new THREE.MeshBasicMaterial({ color: 0xc62828, toneMapped: false }),
 }
 const shared = new Set<THREE.Material>(Object.values(materials))
 
-function mesh(geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], shadow = true) {
+function mesh(geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[]) {
   const result = new THREE.Mesh(geometry, material)
-  result.castShadow = shadow && ![material].flat().some((m) => m.transparent)
+  const mark = material === materials.unknown || material === materials.post
+  result.userData.unlit = mark
+  // Glass is switched as needed, see daylight.ts.
+  result.castShadow = !mark && material !== materials.glass
   result.receiveShadow = true
   return result
 }
@@ -61,13 +69,30 @@ const outlinePoints = (outline: Vec2[]): Vec2[] =>
     return Array.from({ length: parts }, (_, k) => along(a, b, k / parts))
   })
 
-function terrainMesh(world: World) {
+function groundBox(world: World) {
   const box = bounds([
     ...world.plot.gelaende_hoehenpunkte,
     ...world.plot.grundstueck.grenze,
     ...world.neighbours.flatMap((n) => n.outline),
   ])
-  const [width, depth] = [box.maxX - box.minX + 2 * MARGIN, box.maxY - box.minY + 2 * MARGIN]
+  return { box, width: box.maxX - box.minX + 2 * MARGIN, depth: box.maxY - box.minY + 2 * MARGIN }
+}
+
+const GROUND = 0x7d9a58
+
+/** The ground as the light calculation takes it: coarser than drawn. */
+export function soilOf(world: World): Soil {
+  const { box, width, depth } = groundBox(world)
+  const step = Math.max(1, width / SOIL_CELLS, depth / SOIL_CELLS)
+  const { r, g, b } = new THREE.Color(GROUND)
+  return {
+    minX: box.minX - MARGIN, minY: box.minY - MARGIN, step, columns: Math.ceil(width / step) + 1, rows: Math.ceil(depth / step) + 1,
+    height: world.terrain, albedo: [r, g, b],
+  }
+}
+
+function terrainMesh(world: World) {
+  const { box, width, depth } = groundBox(world)
   // Large areas get a coarser grid.
   const cell = Math.max(GRID, width / MAX_CELLS, depth / MAX_CELLS)
   const columns = Math.ceil(width / cell)
@@ -90,7 +115,10 @@ function terrainMesh(world: World) {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
   geometry.setIndex(index)
   geometry.computeVertexNormals()
-  return mesh(geometry, terrainMaterial(world.pits), false)
+  const result = mesh(geometry, terrainMaterial(world.pits))
+  // Takes part in the light through `soilOf`.
+  result.userData.unlit = true
+  return result
 }
 
 /** Leaves out the ground inside the pits, exactly along their outlines. */
@@ -110,7 +138,7 @@ function terrainMaterial(pits: World['pits']) {
       return `{ bool inside = false; ${edges.join('\n')} if (inside && p.z > ${number(below)}) discard; }`
     })
     .join('\n')
-  const material = plain(0x7d9a58)
+  const material = plain(GROUND)
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGround;')
@@ -127,7 +155,7 @@ function boundary(world: World) {
   const group = new THREE.Group()
   const border = world.plot.grundstueck.grenze
   const points = outlinePoints(border).map((p) => toView([...p, world.terrain(p) + 0.06]))
-  group.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: 0xc62828 })))
+  group.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: 0xc62828, toneMapped: false })))
   for (const corner of border) {
     const post = mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.8), materials.post)
     post.position.copy(toView([...corner, world.terrain(corner) + 0.4]))
@@ -151,7 +179,7 @@ function label(text: string): THREE.Sprite {
   context.fillText(text, 20, canvas.height / 2)
   const map = new THREE.CanvasTexture(canvas)
   map.colorSpace = THREE.SRGBColorSpace
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map }))
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, toneMapped: false }))
   sprite.scale.set((canvas.width / canvas.height) * 0.6, 0.6, 1)
   return sprite
 }
@@ -160,7 +188,9 @@ function neighbours(world: World) {
   const group = new THREE.Group()
   for (const n of world.neighbours) {
     const unknown = n.certainty === 'unknown'
-    group.add(block(n.outline, n.base - 0.3, n.top, unknown ? materials.unknown : materials.neighbour))
+    const body = block(n.outline, n.base - 0.3, n.top, unknown ? materials.unknown : materials.neighbour)
+    body.userData.texel = 1
+    group.add(body)
     const note = { known: '', estimated: ` (${texts.estimated})`, unknown: ` (${texts.unknown})` }[n.certainty]
     const sprite = label(n.name + note)
     // Above the front edge: over the middle the building itself would hide it.
@@ -275,11 +305,22 @@ function houseGroup(world: World, house: House) {
   return group
 }
 
-export function buildScene(world: World): THREE.Group {
+export interface Built {
+  group: THREE.Group
+  ground: THREE.Mesh
+  glass: THREE.Mesh[]
+}
+
+export function buildScene(world: World): Built {
   const group = new THREE.Group()
-  group.add(terrainMesh(world), boundary(world), neighbours(world))
+  const ground = terrainMesh(world)
+  group.add(ground, boundary(world), neighbours(world))
   if (world.house) group.add(houseGroup(world, world.house))
-  return group
+  const glass: THREE.Mesh[] = []
+  group.traverse((part) => {
+    if (part instanceof THREE.Mesh && part.material === materials.glass) glass.push(part)
+  })
+  return { group, ground, glass }
 }
 
 /** Frees the graphics memory of a scene that is no longer shown. */
