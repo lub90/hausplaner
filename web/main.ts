@@ -65,7 +65,7 @@ function createRenderer(): THREE.WebGLRenderer | null {
 function setUp(view: THREE.WebGLRenderer) {
   view.setPixelRatio(Math.min(devicePixelRatio, 2))
   view.shadowMap.enabled = true
-  view.toneMapping = THREE.ACESFilmicToneMapping
+  view.toneMapping = THREE.AgXToneMapping
   daylight = new Daylight(view, scene, showProgress)
   const resize = () => {
     view.setSize(innerWidth, innerHeight, false)

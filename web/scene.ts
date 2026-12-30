@@ -4,7 +4,6 @@ import { along, bounds, distance, type Vec2, type Vec3 } from '../kern/plane.ts'
 import { roofFaces } from '../kern/roof.ts'
 import type { House } from '../kern/schema.ts'
 import type { World } from '../kern/walk.ts'
-import { PANE } from './bake.ts'
 import type { Soil } from './charts.ts'
 import { texts } from './texts.ts'
 
@@ -27,8 +26,8 @@ const materials = {
   plinth: plain(0x9b9a96),
   roof: plain(0x3f4347, { flatShading: true }),
   frame: plain(0x4a4f55),
-  // Holds back as much light as the calculation assumes.
-  glass: new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 1 - PANE, depthWrite: false }),
+  // Only a trace of it: how much light it holds back is part of the calculation.
+  glass: new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.08, depthWrite: false }),
   terrace: plain(0xb9b2a6),
   stair: plain(0xa57c52),
   neighbour: plain(0xcfcac2),

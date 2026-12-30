@@ -17,7 +17,7 @@ export interface Chart {
   rows: number
   /** Number of the first point. */
   first: number
-  /** Corner in the light map. */
+  /** Corner in the light map, without the rim. */
   x: number
   y: number
   /** Share of light reflected, red, green, blue. */
@@ -265,14 +265,14 @@ function groundChart({ minX, minY, step, columns, rows, height, albedo }: Soil) 
   return { chart, triangles, point, normal }
 }
 
-/** Rows of charts, highest first. Returns the height needed. */
+/** Rows of charts, highest first, each with a rim of one point all around. Returns the height needed. */
 function pack(charts: Chart[]): number {
   let [x, y, line] = [0, 0, 0]
   for (const chart of [...charts].sort((a, b) => b.rows - a.rows)) {
-    if (x + chart.columns > MAP_WIDTH) [x, y, line] = [0, y + line, 0]
-    Object.assign(chart, { x, y })
-    x += chart.columns
-    line = Math.max(line, chart.rows)
+    if (x + chart.columns + 2 > MAP_WIDTH) [x, y, line] = [0, y + line, 0]
+    Object.assign(chart, { x: x + 1, y: y + 1 })
+    x += chart.columns + 2
+    line = Math.max(line, chart.rows + 2)
   }
   return Math.max(1, y + line)
 }

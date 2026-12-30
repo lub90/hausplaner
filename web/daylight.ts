@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { bounds } from '../kern/plane.ts'
 import type { SkyKind } from '../kern/sky.ts'
 import type { SunPosition } from '../kern/sun.ts'
 import type { World } from '../kern/walk.ts'
@@ -13,9 +14,9 @@ import { soilOf, toView, type Built } from './scene.ts'
 /** Distance of the measuring points in the house, in metres. */
 const TEXEL = 0.2
 /** Exposure in rooms: the same for every room, sky and hour, so a dark room looks dark. */
-const INSIDE = 2.2
+const INSIDE = 3
 /** Outside the eye adapts: this much light on level ground looks right there. */
-const OUTSIDE = 3.2
+const OUTSIDE = 6
 /** Even light until the calculated one is there, in klx. */
 const PREVIEW = 0.6
 
@@ -56,13 +57,15 @@ const picture = (data: Uint16Array<ArrayBuffer>, width: number, height: number) 
   return texture
 }
 
-/** The light map as a picture: every surface has its own rectangle. */
+const clamp = (i: number, count: number) => Math.min(count - 1, Math.max(0, i))
+
+/** The light map as a picture: every surface has its own rectangle. The rim repeats its edge, so that no light of a neighbour mixes in. */
 export function mapPicture({ charts, width, height }: Charts, light: Float32Array): Uint16Array<ArrayBuffer> {
   const data = new Uint16Array(width * height * 4)
   for (const { first, columns, rows, x, y } of charts) {
-    for (let row = 0; row < rows; row++) {
-      for (let column = 0; column < columns; column++) {
-        const from = (first + row * columns + column) * 3
+    for (let row = -1; row <= rows; row++) {
+      for (let column = -1; column <= columns; column++) {
+        const from = (first + clamp(row, rows) * columns + clamp(column, columns)) * 3
         const to = ((y + row) * width + x + column) * 4
         for (let i = 0; i < 3; i++) data[to + i] = THREE.DataUtils.toHalfFloat(Math.min(65000, light[from + i]!))
         data[to + 3] = THREE.DataUtils.toHalfFloat(1)
@@ -138,7 +141,7 @@ export class Daylight {
     const dark = this.#outside.sky.horizontal === 0
     this.#setMap(picture(new Uint16Array([PREVIEW, PREVIEW, PREVIEW, 1].map((v, i) => THREE.DataUtils.toHalfFloat(dark && i < 3 ? 0 : v))), 1, 1))
     this.#setSky(this.#outside)
-    this.#setSun(built.group, this.#outside)
+    this.#setSun(world, built.group, this.#outside)
     if (dark) return this.#onProgress({ kind: 'done', share: 1 })
 
     this.#onProgress({ kind: 'preview', share: 0 })
@@ -203,19 +206,24 @@ export class Daylight {
     this.#scene.background = sky
   }
 
-  #setSun(group: THREE.Group, { sky, sunColour }: Outside) {
+  #setSun(world: World, group: THREE.Group, { sky, sunColour }: Outside) {
     const { sun } = sky
-    // Everything that is drawn receives shadows, and everything on the way to the sun may cast them.
+    // Everything on the way to the sun may cast shadows; only the plot and the house receive them, so that they are sharp there.
+    const near = bounds([...world.plot.grundstueck.grenze, ...world.pits.flatMap((p) => p.outline)])
+    const middle: [number, number] = [(near.minX + near.maxX) / 2, (near.minY + near.maxY) / 2]
+    const target = toView([...middle, world.terrain(middle)])
+    const reach = Math.hypot(near.maxX - near.minX, near.maxY - near.minY) / 2 + 10
     const all = new THREE.Sphere()
     new THREE.Box3().setFromObject(group).getBoundingSphere(all)
+    const far = all.radius + all.center.distanceTo(target) + 1
     for (const { share, light } of this.#suns) {
       light.visible = sun !== null
       if (!sun) continue
       light.color.setRGB(...sunColour)
       light.intensity = sun.illuminance * share
-      light.target.position.copy(all.center)
-      light.position.copy(all.center).addScaledVector(toView(sun.direction), all.radius + 1)
-      Object.assign(light.shadow.camera, { left: -all.radius, right: all.radius, top: all.radius, bottom: -all.radius, near: 0.5, far: 2 * all.radius + 2 })
+      light.target.position.copy(target)
+      light.position.copy(target).addScaledVector(toView(sun.direction), far)
+      Object.assign(light.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.5, far: 2 * far })
       light.shadow.camera.updateProjectionMatrix()
       light.shadow.needsUpdate = true
     }

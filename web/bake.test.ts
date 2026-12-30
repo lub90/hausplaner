@@ -142,14 +142,16 @@ describe('light map', () => {
     const charts = chartsOf(group(...room()), 0.5)
     const taken = new Set<number>()
     for (const c of charts.charts) {
-      for (let y = 0; y < c.rows; y++) for (let x = 0; x < c.columns; x++) {
+      // With its rim, which nothing else may use either.
+      for (let y = -1; y <= c.rows; y++) for (let x = -1; x <= c.columns; x++) {
         const place = (c.y + y) * charts.width + c.x + x
+        expect(Math.min(c.x + x, c.y + y)).toBeGreaterThanOrEqual(0)
         expect(c.x + x).toBeLessThan(charts.width)
         expect(c.y + y).toBeLessThan(charts.height)
         expect(taken.has(place)).toBe(false)
         taken.add(place)
       }
     }
-    expect(taken.size).toBe(charts.texels)
+    expect(taken.size).toBe(charts.charts.reduce((n, c) => n + (c.columns + 2) * (c.rows + 2), 0))
   })
 })
