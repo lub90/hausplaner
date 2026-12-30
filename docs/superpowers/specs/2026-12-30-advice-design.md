@@ -54,5 +54,5 @@ Prices, headroom above stairs, and a daylight factor from the light calculation 
 
 Added when `develop` was merged in. A window in the front of a dormer leads outside, although storey and room reach on to the eaves.
 Roof windows count by width times length along the slope, in each room by the part that lies over it; their light starts at the upper
-edge. The rule of thumb for wide openings leaves them out, because it is about lintels. Garages and other outbuildings are not looked at:
+edge. Less than one hundredth of a window is a slip of the drawing. The rule of thumb for wide openings leaves them out, because it is about lintels. Garages and other outbuildings are not looked at:
 a door into one counts as leading outside, a window onto one as daylight. Every flight of a stair is measured; equal flights are named once.
