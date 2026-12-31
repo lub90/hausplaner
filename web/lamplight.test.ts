@@ -113,6 +113,13 @@ describe('light of a lamp', () => {
     expect(shown[index(charts, [2, 3, 2], [0, -1, 0]) * 3]).toBeGreaterThan(0.01)
     expect(Math.max(...shown)).toBeLessThan(2 * flat.klm / surface(flat))
   })
+  it('of a wall lamp comes whole into the room as well', async () => {
+    const wall = lamp({ at: [2, 1.8, 0.06], width: 0.2, depth: 0.12, height: 0.25, round: false, faces: ['below', 'above', 'front', 'sides'] })
+    const box1 = box([1.9, 1.675, 0], [2.1, 1.925, 0.12])
+    const charts = chartsOf(group(...room(), box1), 0.05)
+    const hidden = ([x, y, z]: number[]) => z! < 0.01 && Math.abs(x! - 2) < 0.1 && Math.abs(y! - 1.8) < 0.125
+    expect(average(charts, await light(charts, [wall], [1]), hidden) / (1 / 80)).toBeCloseTo(1, 1)
+  })
   it('takes on the colour of what reflects it', async () => {
     const red = box([-0.2, 0, 0], [0, 3, 4], material(0.8, 0.2, 0.2))
     const charts = chartsOf(group(box([0, -0.2, 0], [4, 0, 4]), red), 0.25)
@@ -162,6 +169,15 @@ describe('bounds', () => {
     const one = direct(charts, [lamp()], [2, 0, 2])[1]!
     const weak = Array.from({ length: 30 }, () => lamp({ klm: 0.001 }))
     expect(direct(charts, [...weak, ...Array.from({ length: 70 }, () => lamp())], [2, 0, 2])[1]! / one).toBeCloseTo(64, 1)
+  })
+  it('never lose a lamp close by to brighter ones far away or hidden', () => {
+    const charts = () => chartsOf(group(box([0, -0.2, 0], [4, 0, 4]), box([-1, 3, -1], [5, 3.2, 5])), 0.5)
+    const alone = direct(charts(), [lamp()], [2, 0, 2])[1]!
+    const far = Array.from({ length: 80 }, () => lamp({ at: [500, 2, 2], klm: 10, faces: ['below', 'around'] }))
+    expect(direct(charts(), [...far, lamp()], [2, 0, 2])[1]!).toBeGreaterThan(alone * 0.99)
+    // On the storey above, behind the ceiling, and much stronger.
+    const above = Array.from({ length: 80 }, () => lamp({ at: [2, 5, 2], klm: 100 }))
+    expect(direct(charts(), [...above, lamp()], [2, 0, 2])[1]! / alone).toBeCloseTo(1, 1)
   })
   it('stay finite for the strongest and smallest lamp right beside a wall', async () => {
     const tiny = lamp({ at: [0.006, 1.5, 2], width: 0.01, depth: 0.01, height: 0.01, klm: 100, faces: ['below', 'above', 'around'] })

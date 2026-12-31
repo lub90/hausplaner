@@ -77,6 +77,32 @@ describe('shining body', () => {
       expect(Math.abs(p.y - g.at[1])).toBeLessThan(0.0501)
     }
   })
+  it.each(['wand', 'pendel', 'tischlampe'] as const)('gives light from all open faces alike: %s', (art) => {
+    const g = glow(art)
+    const all = spots(g, 80).map(({ p, d }) => ({ x: p.x - g.at[0], y: p.y - g.at[1], z: p.z - g.at[2], d }))
+    const [w, h, t] = [g.width / 2, g.height / 2, g.depth / 2]
+    const name = ({ d }: (typeof all)[number]) => (Math.abs(d.y) > 0.9 ? (d.y > 0 ? 'above' : 'below') : art !== 'wand' ? 'around' : d.z > 0.9 ? 'front' : d.x > 0 ? 'right' : 'left')
+    const faces = Map.groupBy(all, name)
+    const lid = art === 'wand' ? 4 * w * t : Math.PI * w * w
+    const areas: Record<string, number> = art === 'wand'
+      ? { above: lid, below: lid, front: 4 * w * h, left: 4 * t * h, right: 4 * t * h } : { above: lid, below: lid, around: 4 * Math.PI * w * h }
+    expect([...faces.keys()].sort()).toEqual(Object.keys(areas).sort())
+    for (const [face, points] of faces) {
+      expect(points.length / all.length, face).toBeCloseTo(areas[face]! / surface(g), 1)
+      const reach = (axis: 'x' | 'y' | 'z') => [Math.min(...points.map((p) => p[axis])), Math.max(...points.map((p) => p[axis]))]
+      const spread = (axis: 'x' | 'y' | 'z', half: number) => reach(axis).forEach((v, i) => expect(Math.abs(v - (i ? half : -half)), `${face} ${axis}`).toBeLessThan(half * 0.2))
+      if (face === 'above' || face === 'below') {
+        for (const p of points) expect(p.y).toBeCloseTo(face === 'above' ? h : -h, 6)
+        spread('x', w)
+        spread('z', t)
+      } else spread('y', h)
+      if (face === 'front') for (const p of points) expect(p.z).toBeCloseTo(t, 6)
+      if (face === 'front') spread('x', w)
+      if (face === 'left' || face === 'right') for (const p of points) expect(p.x).toBeCloseTo(face === 'left' ? -w : w, 6)
+      if (face === 'left' || face === 'right') spread('z', t)
+      if (face === 'around') for (const p of points) expect(Math.hypot(p.x, p.z)).toBeCloseTo(w, 6)
+    }
+  })
   it('turns with the lamp: a wall lamp never shines backwards', () => {
     // At 0 the back faces north (-z); turned by 90° to the left it faces west (-x).
     const back = (drehung: number) => spots(glow('wand', { drehung })).map(({ d }) => (drehung ? -d.x : -d.z))

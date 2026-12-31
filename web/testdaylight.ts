@@ -6,7 +6,7 @@ import { createWorld } from '../kern/walk.ts'
 import type { ToWorker } from './bakeworker.ts'
 import { Daylight, type Progress } from './daylight.ts'
 import { Looks, TextureStore } from './looks.ts'
-import type { Job } from './rounds.ts'
+import type { Job, Light } from './rounds.ts'
 import { buildScene } from './scene.ts'
 
 // For tests of `Daylight`: workers that answer at once, with the same value everywhere.
@@ -18,6 +18,10 @@ export const LAMPS = 0.25
 export const fake = {
   /** What the workers were asked, and for which light. */
   jobs: [] as { job: Job; lamps: boolean }[],
+  /** The light each worker was made for. */
+  lights: [] as Light[],
+  /** Rounds of lamplight that are answered before `lamps` counts. */
+  lampRounds: 0,
   /** How they answer corner jobs. */
   corners: 'ok' as 'ok' | 'fail' | 'silent',
   /** Corner jobs still answered before the workers fall silent. */
@@ -38,10 +42,13 @@ class FakeWorker {
     fake.workers.push(this)
   }
   postMessage(message: ToWorker) {
-    if (!('job' in message)) return void (this.#lamps = message.light.lamps !== undefined)
+    if (!('job' in message)) {
+      fake.lights.push(message.light)
+      return void (this.#lamps = message.light.lamps !== undefined)
+    }
     const { id, job } = message
     fake.jobs.push({ job, lamps: this.#lamps })
-    const mode = job.kind === 'corners' ? fake.corners : this.#lamps ? fake.lamps : fake.day
+    const mode = job.kind === 'corners' ? fake.corners : this.#lamps ? (job.kind !== 'gather' || job.round < fake.lampRounds) && fake.lampRounds ? 'ok' : fake.lamps : fake.day
     if (mode === 'silent' || (job.kind === 'corners' && fake.answers-- <= 0)) return
     const size = job.kind === 'corners' ? job.points.length / 3 : (job.to - job.from) * (job.kind === 'gather' || job.kind === 'lamps' ? 3 : 1)
     const value = job.kind === 'lamps' ? 0 : job.kind === 'gather' && this.#lamps ? LAMPS : DAY
@@ -57,7 +64,7 @@ class FakeWorker {
 
 export function useFakeWorkers() {
   beforeEach(() => {
-    Object.assign(fake, { jobs: [], corners: 'ok', answers: Infinity, delivered: 0, workers: [], lamps: 'ok', day: 'ok' })
+    Object.assign(fake, { jobs: [], lights: [], lampRounds: 0, corners: 'ok', answers: Infinity, delivered: 0, workers: [], lamps: 'ok', day: 'ok' })
     const context = { measureText: () => ({ width: 100 }), fillRect() {}, fillText() {} }
     vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) })
     vi.stubGlobal('Worker', FakeWorker)

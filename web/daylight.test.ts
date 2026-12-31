@@ -127,6 +127,12 @@ describe('exposure', () => {
     const evening = [10, 5, 1, -1].map((altitude) => exposureFor(at(altitude), false, true))
     expect(evening[0]).toBeGreaterThan(exposureFor(at(10), false))
     expect([...evening].sort((a, b) => a - b)).toEqual(evening)
+    // 20 at night, 15 divided by the light outside in the evening: 0.3 + 21 × sin 5° = 2.13 klx.
+    expect(exposureFor(at(-1), false, true)).toBe(20)
+    expect(exposureFor(at(5), false, true)).toBeCloseTo(15 / (0.3 + 21 * Math.sin(Math.PI / 36)), 6)
+    // Just below and above 5 klx, at 12.93°.
+    expect(exposureFor(at(12.8), false, true)).toBeGreaterThan(3)
+    expect(exposureFor(at(13.1), false, true)).toBe(3)
     // Going out at night changes nothing; on a bright day it does.
     expect(exposureFor(at(-1), true, true)).toBe(exposureFor(at(-1), false, true))
     expect(exposureFor(at(40), true, true)).toBe(exposureFor(at(40), true))

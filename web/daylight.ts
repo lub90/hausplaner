@@ -281,11 +281,12 @@ export class Daylight {
     if (this.#team) return
     const left = this.#left()
     const [next] = left
+    const corners = this.#cornersFailed ? ({ corners: 'failed' } as const) : {}
     if (!next) {
       this.#finished = 0
       if (this.#parts.day.state === 'failed') return this.#onProgress({ kind: 'failed', share: 0 })
-      if (this.#on && this.#parts.lamps.state === 'failed') return this.#onProgress({ kind: 'failed', share: 0, lamps: true })
-      return this.#onProgress({ kind: 'done', share: 1, ...(this.#cornersFailed && { corners: 'failed' }) })
+      if (this.#on && this.#parts.lamps.state === 'failed') return this.#onProgress({ kind: 'failed', share: 0, lamps: true, ...corners })
+      return this.#onProgress({ kind: 'done', share: 1, ...corners })
     }
     const tell = (share: number) => {
       const all = (this.#finished + share) / (this.#finished + this.#left().length)

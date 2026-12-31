@@ -22,8 +22,10 @@ const SPOTS = 16
 const MOST_SPOTS = 256
 /** So many of them all blocked: the lamp is hidden. */
 const PROBE = 4
-/** Lamps that count for one point; the others are weaker. */
+/** Lamps that count for one point, of those that show there; the others are weaker. */
 const LAMPS = 64
+/** Lamps looked at for that, the strongest first. */
+const MOST_LAMPS = 512
 
 export interface Outside {
   sky: Sky
@@ -232,8 +234,10 @@ export class Bake {
         if (way.dot(n) <= -(glow.width + glow.depth + glow.height) / 2) return []
         return [{ glow, size, far: way.length() }]
       })
-      if (near.length > LAMPS) near = near.sort((a, b) => b.glow.klm / b.far ** 2 - a.glow.klm / a.far ** 2).slice(0, LAMPS)
-      near.forEach(({ glow, size, far }, k) => {
+      if (near.length > LAMPS) near = near.sort((a, b) => b.glow.klm / b.far ** 2 - a.glow.klm / a.far ** 2).slice(0, MOST_LAMPS)
+      let showing = 0
+      for (const [k, { glow, size, far }] of near.entries()) {
+        if (showing === LAMPS) break
         const spots = Math.min(MOST_SPOTS, SPOTS * 2 ** Math.ceil(Math.log2(1 + 4 * (size / far) ** 2)))
         const [s1, s2] = start(at * 31 + k)
         let [sum, met, open] = [0, 0, 0]
@@ -257,7 +261,8 @@ export class Bake {
           }
         }
         for (let c = 0; c < 3; c++) result[(at - from) * 3 + c]! += (sum * glow.klm * glow.colour[c]!) / (Math.PI * spots)
-      })
+        if (open) showing++
+      }
     }
     return result
   }

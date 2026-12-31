@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { DAY, LAMPS, builtOf, fake, midnight, noon, start, useFakeWorkers, worldOf } from './testdaylight.ts'
-import type { Built } from './scene.ts'
+import { chartsOf } from './charts.ts'
+import { outsideOf } from './rounds.ts'
+import { soilOf, type Built } from './scene.ts'
 
 useFakeWorkers()
 const lampen = [{ id: 'steh', name: 'S', art: 'stehlampe', ort: [8, 3], lumen: 800 }, { id: 'pendel', name: 'P', art: 'pendel', ort: [5, 3], lumen: 400 }]
@@ -54,6 +56,55 @@ describe('daylight and lamps', () => {
     expect([...shares].sort((a, b) => a - b)).toEqual(shares)
     expect(seen[0]).toMatchObject({ kind: 'preview', sun: true })
     expect(seen.slice(0, -1).every((p) => p.kind !== 'done' && p.share < 1)).toBe(true)
+  })
+  it('are calculated each without the other', async () => {
+    const { day, done } = start()
+    day.show(world, built(), 'sonnig', noon)
+    await done()
+    const [sunny, lit] = [false, true].map((lamps) => fake.lights.find((l) => (l.lamps !== undefined) === lamps)!)
+    expect(outsideOf(sunny!).sky.sun).not.toBeNull()
+    expect(lit!.lamps!.map((g) => g.klm)).toEqual([0.8, 0.4])
+    expect(outsideOf(lit!).sky).toMatchObject({ sun: null, horizontal: 0 })
+    expect(outsideOf(lit!).sky.luminance([0, 0, 1])).toBe(0)
+  })
+  it('add up without a location as well, and can be switched there', async () => {
+    const { day, done } = start()
+    const scene = built()
+    day.show(world, scene, 'bewoelkt', null)
+    await done()
+    expect(shown(scene)).toBeCloseTo(DAY + LAMPS, 3)
+    day.switchLamps(false)
+    expect(shown(scene)).toBeCloseTo(DAY, 3)
+  })
+  it('start at 0 % again after every change, also during the work', async () => {
+    const { day, seen, done } = start()
+    const scene = built()
+    fake.lamps = 'silent'
+    day.show(world, scene, 'bewoelkt', noon)
+    await vi.waitFor(() => expect(fake.jobs.some((j) => j.lamps)).toBe(true), 20_000)
+    const next = (change: () => void) => {
+      const from = seen.length
+      change()
+      return seen[from]
+    }
+    fake.lamps = 'ok'
+    expect(next(() => day.show(world, scene, 'sonnig', noon))).toMatchObject({ kind: 'preview', share: 0 })
+    await done()
+    const built2 = built()
+    day.switchLamps(false)
+    day.show(world, built2, 'sonnig', noon)
+    await done(3)
+    expect(next(() => day.switchLamps(true))).toMatchObject({ kind: 'preview', share: 0 })
+    await done(4)
+  })
+  it('follow when they are switched on while daylight is calculated', async () => {
+    const { day, done } = start()
+    const scene = built()
+    day.switchLamps(false)
+    day.show(world, scene, 'bewoelkt', noon)
+    day.switchLamps(true)
+    await done()
+    expect(shown(scene)).toBeCloseTo(DAY + LAMPS, 3)
   })
   it('keep the lamplight when only date, time or sky change', async () => {
     const { day, done } = start()
@@ -139,7 +190,8 @@ describe('at night', () => {
     const { day, seen, done } = start()
     const scene = built()
     day.show(world, scene, 'sonnig', midnight)
-    expect(shown(scene)).toBeGreaterThan(0)
+    // As bright with the exposure of the evening as the preview by day.
+    expect(shown(scene)).toBeCloseTo((0.6 * 3) / 20, 3)
     expect(seen).toEqual([{ kind: 'preview', share: 0, sun: false }])
     await done()
     expect([shown(scene), jobs(false)]).toEqual([expect.closeTo(LAMPS, 3), 0])
@@ -147,12 +199,25 @@ describe('at night', () => {
     expect(fake.jobs.some((j) => j.job.kind === 'corners')).toBe(true)
     expect(materials(scene, false)[0]!.aoMap).not.toBeNull()
   })
+  it('things in the open get none of it', async () => {
+    const { day, done } = start()
+    const scene = built()
+    day.show(world, scene, 'sonnig', midnight)
+    await done()
+    const { width, height, openAt } = chartsOf(scene.group, 0.2, soilOf(world, null))
+    const { data } = materials(scene, false)[0]!.lightMap!.image as { data: Uint16Array }
+    expect(data).toHaveLength(width * height * 4)
+    expect(data[(openAt.y * width + openAt.x) * 4]).toBe(0)
+  })
   it('a house without lamps and rooms stays dark, and is finished at once', () => {
-    const { day, seen } = start()
+    const { day, seen, view } = start()
     const empty = worldOf()
     const scene = builtOf(empty)
     day.show(empty, scene, 'sonnig', midnight)
     expect([seen, shown(scene)]).toEqual([[{ kind: 'done', share: 1 }], 0])
+    // Nor does the eye wait for lamps that do not exist.
+    day.look(false, 60)
+    expect(view.toneMappingExposure).toBeCloseTo(3, 6)
   })
 })
 
@@ -173,6 +238,35 @@ describe('failure', () => {
     day.show(world, scene, 'sonnig', noon)
     await done(2)
     expect(shown(scene)).toBeCloseTo(DAY + LAMPS, 3)
+  })
+  it('of the lamps at night leaves no invented light', async () => {
+    const { day, seen } = start()
+    const scene = built()
+    fake.lamps = 'fail'
+    day.show(world, scene, 'bewoelkt', midnight)
+    expect(shown(scene)).toBeGreaterThan(0)
+    await vi.waitFor(() => expect(seen.at(-1)).toEqual({ kind: 'failed', share: 0, lamps: true }), 20_000)
+    expect(shown(scene)).toBe(0)
+  })
+  it('of the lamps after a first round takes that away again', async () => {
+    const { day, seen } = start()
+    const scene = built()
+    Object.assign(fake, { lamps: 'fail', lampRounds: 1 })
+    day.show(world, scene, 'bewoelkt', noon)
+    await vi.waitFor(() => expect(shown(scene)).toBeCloseTo(DAY + LAMPS, 3), 20_000)
+    await vi.waitFor(() => expect(seen.at(-1)).toEqual({ kind: 'failed', share: 0, lamps: true }), 20_000)
+    expect(shown(scene)).toBeCloseTo(DAY, 3)
+  })
+  it('of corner shadows is told together with that of the lamps, and forgotten with the next change', async () => {
+    const { day, seen, done } = start()
+    const scene = built()
+    Object.assign(fake, { lamps: 'fail', corners: 'fail' })
+    day.show(world, scene, 'bewoelkt', noon)
+    await vi.waitFor(() => expect(seen.at(-1)).toEqual({ kind: 'failed', share: 0, lamps: true, corners: 'failed' }), 20_000)
+    Object.assign(fake, { lamps: 'ok', corners: 'ok' })
+    day.show(world, scene, 'sonnig', noon)
+    await done()
+    expect(seen.at(-1)).toEqual({ kind: 'done', share: 1 })
   })
   it('of daylight ends the calculation, whatever the switch does', async () => {
     const { day, seen } = start()
