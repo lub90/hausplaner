@@ -28,7 +28,7 @@ import { Pins, type Target } from './pins.ts'
 import { pointsPanel, talksPanel } from './points.ts'
 import { areasPanel } from './areas.ts'
 import { floorsPanel } from './floors.ts'
-import { firstChoice, lightPanel, positionFor } from './light.ts'
+import { firstChoice, lightPanel, positionFor, progressText } from './light.ts'
 import { keyFor, MeasureTool } from './measuring.ts'
 import { plansPanel } from './plans.ts'
 import { PlanView, viewerIn } from './planview.ts'
@@ -117,7 +117,7 @@ function showProgress(progress: Progress) {
   lights.progress(progress)
   const badge = byId('light')
   badge.hidden = progress.kind === 'done'
-  badge.textContent = progress.kind === 'failed' ? texts.progress('failed', 0) : texts.previewBadge(progress.share)
+  badge.textContent = progress.kind === 'failed' ? progressText(progress) : texts.previewBadge(progress.share)
 }
 
 function goToEntrance() {
@@ -387,7 +387,7 @@ function showPlan(on: boolean) {
 }
 
 const panels = new Panels()
-const lights = lightPanel({ place: () => state?.place ?? null, world: () => world }, choice, light)
+const lights = lightPanel({ place: () => state?.place ?? null, world: () => world }, choice, light, () => daylight?.switchLamps(choice.lamps))
 panels.add(statesPanel(() => chosen, () => viewed, view), menus.design, History)
 const places = {
   state: () => state,

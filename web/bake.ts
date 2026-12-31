@@ -17,9 +17,11 @@ const STEP = 1e-4
 const PASSES = 16
 /** Surfaces closer than this enclose a point, the more the closer they are. */
 const REACH = 1
-/** Rays to a lamp far away, and at most to one close by. */
+/** Rays to a lamp far away, and at most to one close by; powers of two. */
 const SPOTS = 16
 const MOST_SPOTS = 256
+/** So many of them all blocked: the lamp is hidden. */
+const PROBE = 4
 /** Lamps that count for one point; the others are weaker. */
 const LAMPS = 64
 
@@ -54,6 +56,13 @@ function start(seed: number): [number, number] {
   h ^= h >>> 13
   const second = Math.imul(h ^ 0x5bd1e995, 0xc2b2ae35)
   return [(h >>> 0) / 2 ** 32, ((second ^ (second >>> 16)) >>> 0) / 2 ** 32]
+}
+
+/** 0, 1/2, 1/4, 3/4, 1/8 …: the first few are spread as widely as all; a power of two of them lies evenly. */
+function halves(i: number) {
+  let [value, step] = [0, 0.5]
+  for (; i; i >>= 1, step /= 2) if (i & 1) value += step
+  return value
 }
 
 export class Bake {
@@ -225,21 +234,27 @@ export class Bake {
       })
       if (near.length > LAMPS) near = near.sort((a, b) => b.glow.klm / b.far ** 2 - a.glow.klm / a.far ** 2).slice(0, LAMPS)
       near.forEach(({ glow, size, far }, k) => {
-        const spots = Math.min(MOST_SPOTS, Math.ceil(SPOTS * (1 + 4 * (size / far) ** 2)))
+        const spots = Math.min(MOST_SPOTS, SPOTS * 2 ** Math.ceil(Math.log2(1 + 4 * (size / far) ** 2)))
         const [s1, s2] = start(at * 31 + k)
-        let sum = 0
+        let [sum, met, open] = [0, 0, 0]
         for (let i = 0; i < spots; i++) {
-          spotOn(glow, (i + s1) / spots, (s2 + i * 0.6180339887498949) % 1, spot, facing)
+          // A lamp of which nothing shows after a few rays all over it is taken for hidden.
+          if (met === PROBE && !open) break
+          spotOn(glow, (halves(i) + s1 / spots) % 1, (s2 + i * 0.6180339887498949) % 1, spot, facing)
           way.copy(spot).sub(here)
           const distance = way.length()
           way.divideScalar(distance)
           const cos = way.dot(n) * -way.dot(facing)
           if (way.dot(n) <= 0 || cos <= 0) continue
+          met++
           this.#ray.origin.copy(here)
           this.#ray.direction.copy(way)
-          const hit = this.#hit()
+          const hit = this.#hit(distance)
           // The lamp itself, or something behind it, is no obstacle.
-          if (!hit.point || here.distanceTo(hit.point) > distance - STEP * 10) sum += (cos * hit.through) / distance ** 2
+          if (!hit.point || here.distanceTo(hit.point) > distance - STEP * 10) {
+            open++
+            sum += (cos * hit.through) / distance ** 2
+          }
         }
         for (let c = 0; c < 3; c++) result[(at - from) * 3 + c]! += (sum * glow.klm * glow.colour[c]!) / (Math.PI * spots)
       })
