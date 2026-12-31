@@ -17,13 +17,13 @@ Lamps light the rooms, so that one can judge the house in the evening and rooms 
   the lumens.
 - **Direct light** is calculated with rays to points spread over the lamp, more of them close to it. Everything in the way casts a
   shadow, glass lets 80 % pass, doors stand open. The lamp's shining body does not block its own light. For each measuring point
-  only the 64 strongest lamps count.
+  only the 64 strongest lamps count, and a lamp is taken for hidden when the first four rays to it are blocked.
 - **Reflected light** uses the same rounds as daylight. Rays that meet a lamp do not count its light again.
 - **The lamps themselves** shine in the picture with the luminance that belongs to their lumens and size.
-- **Switch.** One check box "Lampen" in the panel "Licht" for all lamps, on at the start, also without a location. It is not
+- **Switch.** One check box "Lampen eingeschaltet" in the panel "Licht" for all lamps, on at the start, also without a location. It is not
   stored. Switched off, picture and exposure are exactly those of daylight alone, and lamplight is not calculated.
 - **Exposure.** With lamps on, it rises for all rooms alike once level ground outside gets less than 5 klx, up to a fixed value at
-  night. By day it stays as before, so a room without windows looks dim even with its lamp.
+  night (20 instead of 3, chosen with pictures of the example house). By day it stays as before, so a room without windows looks dim even with its lamp.
 - **Order.** Daylight first, then lamplight; the percentage covers both. At night only lamplight. Until its first round an even
   light shows. Corner shadows darken lamplight as well.
 

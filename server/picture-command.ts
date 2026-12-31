@@ -19,7 +19,7 @@ const MOST = 20
 async function main() {
   const { values } = parseArgs({
     args: process.argv.slice(2),
-    options: { projekt: { type: 'string' }, variante: { type: 'string' }, ansicht: { type: 'string', multiple: true }, ordner: { type: 'string' }, warten: { type: 'string', default: '60' } },
+    options: { projekt: { type: 'string' }, variante: { type: 'string' }, ansicht: { type: 'string', multiple: true }, ordner: { type: 'string' }, warten: { type: 'string', default: '120' } },
   })
   if (!values.projekt) throw new Error(texts.pictureUsage)
   const patience = Number(values.warten)
