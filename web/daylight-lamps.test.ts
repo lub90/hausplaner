@@ -24,6 +24,13 @@ const shown = (scene: Built) => {
   for (let i = 0; i < data.length; i += 4) if (data.length === 4 || data[i + 3]) counts.set(data[i]!, (counts.get(data[i]!) ?? 0) + 1)
   return THREE.DataUtils.fromHalfFloat([...counts].sort((a, b) => b[1] - a[1])[0]![0])
 }
+/** Light on things in the open, which share one place in the picture. */
+const inTheOpen = (scene: Built) => {
+  const { width, height, openAt } = chartsOf(scene.group, 0.2, soilOf(world, null))
+  const { data } = materials(scene, false)[0]!.lightMap!.image as { data: Uint16Array }
+  expect(data).toHaveLength(width * height * 4)
+  return THREE.DataUtils.fromHalfFloat(data[(openAt.y * width + openAt.x) * 4]!)
+}
 const shine = (scene: Built) => materials(scene, true).map((m) => m.emissiveIntensity > 0)
 const jobs = (lamps: boolean) => fake.jobs.filter((j) => j.lamps === lamps && j.job.kind === 'gather').length
 
@@ -115,6 +122,7 @@ describe('daylight and lamps', () => {
     day.show(world, scene, 'sonnig', { altitude: 10, azimuth: 90 })
     // At once, on top of the even light that stands for daylight.
     expect(shown(scene)).toBeCloseTo(0.6 + LAMPS, 3)
+    expect(inTheOpen(scene)).toBeCloseTo(0.6, 3)
     await done(2)
     expect([jobs(true), shown(scene)]).toEqual([count, expect.closeTo(DAY + LAMPS, 3)])
     // At night nothing is left to do.
@@ -206,10 +214,7 @@ describe('at night', () => {
     const scene = built()
     day.show(world, scene, 'sonnig', midnight)
     await done()
-    const { width, height, openAt } = chartsOf(scene.group, 0.2, soilOf(world, null))
-    const { data } = materials(scene, false)[0]!.lightMap!.image as { data: Uint16Array }
-    expect(data).toHaveLength(width * height * 4)
-    expect(data[(openAt.y * width + openAt.x) * 4]).toBe(0)
+    expect(inTheOpen(scene)).toBe(0)
   })
   it('a house without lamps and rooms stays dark, and is finished at once', () => {
     const { day, seen, view } = start()
