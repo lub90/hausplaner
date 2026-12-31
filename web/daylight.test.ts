@@ -120,6 +120,23 @@ describe('exposure', () => {
       expect(exposureFor(o, true) * onGround).toBeCloseTo(6, 6)
     }
   })
+  it('rises with lamps on the darker it gets outside, the same in all rooms, and by day stays as it was', () => {
+    const at = (altitude: number) => light({ kind: 'bewoelkt', position: { altitude, azimuth: 90 } })
+    // 0.3 + 21 × sin 15° = 5.7 klx outside.
+    for (const altitude of [15, 40, 90]) expect(exposureFor(at(altitude), false, true)).toBe(exposureFor(at(altitude), false))
+    const evening = [10, 5, 1, -1].map((altitude) => exposureFor(at(altitude), false, true))
+    expect(evening[0]).toBeGreaterThan(exposureFor(at(10), false))
+    expect([...evening].sort((a, b) => a - b)).toEqual(evening)
+    // 20 at night, 15 divided by the light outside in the evening: 0.3 + 21 × sin 5° = 2.13 klx.
+    expect(exposureFor(at(-1), false, true)).toBe(20)
+    expect(exposureFor(at(5), false, true)).toBeCloseTo(15 / (0.3 + 21 * Math.sin(Math.PI / 36)), 6)
+    // Just below and above 5 klx, at 12.93°.
+    expect(exposureFor(at(12.8), false, true)).toBeGreaterThan(3)
+    expect(exposureFor(at(13.1), false, true)).toBe(3)
+    // Going out at night changes nothing; on a bright day it does.
+    expect(exposureFor(at(-1), true, true)).toBe(exposureFor(at(-1), false, true))
+    expect(exposureFor(at(40), true, true)).toBe(exposureFor(at(40), true))
+  })
   it('changes smoothly, no matter how many pictures a second there are', () => {
     let many = 3
     for (let i = 0; i < 10; i++) many = adapt(many, 0.1, 0.05)

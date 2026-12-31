@@ -24,7 +24,8 @@
 
 - Sonne nach Standort, Datum und Uhrzeit, sonnig und bewölkt
 - Tageslicht nur durch Öffnungen, keine versteckten Zusatzlampen
-- Gleiche Belichtung in allen Räumen, dunkle Räume bleiben dunkel
+- Lampen des Projekts leuchten mit ihrer Helligkeit und Farbe, zusammen ein- und ausschaltbar. Räume ohne Lampe bekommen eine sichtbare, die als Annahme genannt wird
+- Gleiche Belichtung in allen Räumen, dunkle Räume bleiben dunkel. Abends gewöhnt sich das Auge an das Licht der Lampen, in allen Räumen gleich stark
 - Nach einer Änderung sofort eine Vorschau, genaues Licht wird nachgerechnet
 
 ## Reihenfolge

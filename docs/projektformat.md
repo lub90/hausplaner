@@ -127,7 +127,7 @@ Breite, Tiefe und Höhe sind genau, die Form darin ist vereinfacht. Möbel versp
 
 Hat ein Raum keine Lampe, nimmt das Programm eine Deckenlampe an: dort, wo der Abstand zu Wänden und Treppenöffnungen am größten ist, mit 150 Lumen je m² Raumumriss und 3000 Kelvin. Sie ist in der Ansicht zu sehen. Die Prüfung und das Fenster „Licht“ nennen diese Räume, ins Projekt wird nichts geschrieben. Eine Lampe gehört zu dem Raum, in dessen Umriss ihre Mitte liegt.
 
-Lampen versperren keinen Weg, werfen aber Schatten und zählen beim Tageslicht mit. Den Raum beleuchten sie noch nicht. Hinweise gibt es, wenn sie in einer Wand oder nicht ganz im Geschoss liegen, in Decke oder Dach ragen oder unter einer Treppenöffnung an der Decke hängen sollen. Der 2D-Plan und das PDF zeigen sie nicht.
+Lampen versperren keinen Weg, werfen aber Schatten und zählen beim Tageslicht mit. In der Ansicht leuchten sie mit `lumen` und `kelvin`, solange „Lampen eingeschaltet“ im Fenster „Licht“ an ist. Das Licht verteilt sich über den leuchtenden Körper: bei `decke` nach unten und zur Seite, bei `spot` nur nach unten, bei `wand` überallhin außer zur Wand, sonst rundum. Einen Ausstrahlwinkel gibt es nicht. Hinweise gibt es, wenn sie in einer Wand oder nicht ganz im Geschoss liegen, in Decke oder Dach ragen oder unter einer Treppenöffnung an der Decke hängen sollen. Der 2D-Plan und das PDF zeigen sie nicht.
 
 ## Flächen
 
