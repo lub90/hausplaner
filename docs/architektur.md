@@ -109,7 +109,7 @@ Der Berater ist eine Anleitung für Claude Code (`docs/architekt-mit-claude.md`)
 
 - `kern/lamps.ts` macht aus jeder Lampe einfache Körper mit ihrem Platz an Decke, Schräge, Wand oder Boden und ergänzt angenommene Lampen für Räume ohne eigene. Ansicht, Hinweise und Vergleich nutzen dieselbe Datei.
 - `web/glow.ts` beschreibt den leuchtenden Körper: welche Flächen Licht abgeben, wie hell sie sind und welche Farbe es hat (schwarzer Körper, zur Hälfte ans Auge angepasst).
-- `web/bake.ts` rechnet das direkte Licht mit Strahlen zu Punkten auf dem Körper, `web/rounds.ts` die Reflexionen wie beim Tageslicht. Die Tests vergleichen mit bekannten Werten, etwa Φ / (Fläche × (1 − Reflexionsgrad)) im geschlossenen Raum. Je Messpunkt zählen nur die 64 stärksten Lampen.
+- `web/bake.ts` rechnet das direkte Licht mit Strahlen zu Punkten auf dem Körper, `web/rounds.ts` die Reflexionen wie beim Tageslicht. Die Tests vergleichen mit bekannten Werten, etwa Φ / (Fläche × (1 − Reflexionsgrad)) im geschlossenen Raum. Je Messpunkt zählen nur die 64 stärksten Lampen, die dort zu sehen sind.
 - Lampenlicht und Tageslicht sind zwei Lichtkarten in Kilolux, die `web/daylight.ts` addiert. Schalten rechnet deshalb nichts neu, eine andere Uhrzeit nur das Tageslicht. Ausgeschaltet bleibt genau das Bild mit Tageslicht allein.
 - Mit Lampen steigt die Belichtung für alle Räume gleich, sobald draußen weniger als 5 Kilolux auf ebenen Boden fallen. Tagsüber wirkt ein Raum ohne Fenster deshalb auch mit Lampe dunkel.
 

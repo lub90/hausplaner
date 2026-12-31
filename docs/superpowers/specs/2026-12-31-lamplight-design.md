@@ -17,7 +17,7 @@ Lamps light the rooms, so that one can judge the house in the evening and rooms 
   the lumens.
 - **Direct light** is calculated with rays to points spread over the lamp, more of them close to it. Everything in the way casts a
   shadow, glass lets 80 % pass, doors stand open. The lamp's shining body does not block its own light. For each measuring point
-  only the 64 strongest lamps count, and a lamp is taken for hidden when the first four rays to it are blocked.
+  only the 64 strongest lamps that show there count (found among the 512 strongest), and a lamp is taken for hidden when the first four rays to it are blocked.
 - **Reflected light** uses the same rounds as daylight. Rays that meet a lamp do not count its light again.
 - **The lamps themselves** shine in the picture with the luminance that belongs to their lumens and size.
 - **Switch.** One check box "Lampen eingeschaltet" in the panel "Licht" for all lamps, on at the start, also without a location. It is not
