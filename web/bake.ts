@@ -3,8 +3,9 @@ import { MeshBVH, SAH } from 'three-mesh-bvh'
 import { contains, type Vec2, type Vec3 } from '../kern/plane.ts'
 import type { Sky } from '../kern/sky.ts'
 import { GLASS, OPEN, type Charts } from './charts.ts'
+import { spotOn, surface, type Glow } from './glow.ts'
 
-// Daylight on every measuring point, in klx. Light starts only in the sky and the sun; surfaces pass it on.
+// Light on every measuring point, in klx. It starts in the sky, the sun and the lamps; surfaces pass it on.
 
 /** Share of light that a window lets through, straight and scattered alike. */
 export const PANE = 0.8
@@ -16,6 +17,11 @@ const STEP = 1e-4
 const PASSES = 16
 /** Surfaces closer than this enclose a point, the more the closer they are. */
 const REACH = 1
+/** Rays to a lamp far away, and at most to one close by. */
+const SPOTS = 16
+const MOST_SPOTS = 256
+/** Lamps that count for one point; the others are weaker. */
+const LAMPS = 64
 
 export interface Outside {
   sky: Sky
@@ -63,8 +69,10 @@ export class Bake {
   /** Of the last ray: the light it brings, and whether it hit a back. */
   readonly #found: Vec3 = [0, 0, 0]
   #back: 'solid' | 'ground' | null = null
+  readonly #lamps: { glow: Glow; size: number }[]
 
-  constructor(charts: Charts, outside: Outside) {
+  constructor(charts: Charts, outside: Outside, lamps: Glow[] = []) {
+    this.#lamps = lamps.map((glow) => ({ glow, size: Math.sqrt(surface(glow)) }))
     this.#charts = charts
     this.#outside = outside
     const geometry = new THREE.BufferGeometry()
@@ -197,6 +205,46 @@ export class Bake {
       this.#ray.direction.copy(n).multiplyScalar(Math.sqrt(1 - r2)).addScaledVector(side, r * Math.cos(angle)).addScaledVector(up, r * Math.sin(angle)).normalize()
       each()
     }
+  }
+
+  /** Direct light of the lamps on the points `from` to `to`. */
+  lamps(from: number, to: number): Float32Array {
+    const result = new Float32Array((to - from) * 3)
+    const { points, normals, covered } = this.#charts
+    const n = this.#n
+    const [here, spot, facing, way] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
+    for (let at = from; at < to; at++) {
+      if (!covered[at]) continue
+      here.fromArray(points, at * 3)
+      n.fromArray(normals, at * 3)
+      let near = this.#lamps.flatMap(({ glow, size }) => {
+        way.fromArray(glow.at).sub(here)
+        // Nothing of it reaches above the surface.
+        if (way.dot(n) <= -(glow.width + glow.depth + glow.height) / 2) return []
+        return [{ glow, size, far: way.length() }]
+      })
+      if (near.length > LAMPS) near = near.sort((a, b) => b.glow.klm / b.far ** 2 - a.glow.klm / a.far ** 2).slice(0, LAMPS)
+      near.forEach(({ glow, size, far }, k) => {
+        const spots = Math.min(MOST_SPOTS, Math.ceil(SPOTS * (1 + 4 * (size / far) ** 2)))
+        const [s1, s2] = start(at * 31 + k)
+        let sum = 0
+        for (let i = 0; i < spots; i++) {
+          spotOn(glow, (i + s1) / spots, (s2 + i * 0.6180339887498949) % 1, spot, facing)
+          way.copy(spot).sub(here)
+          const distance = way.length()
+          way.divideScalar(distance)
+          const cos = way.dot(n) * -way.dot(facing)
+          if (way.dot(n) <= 0 || cos <= 0) continue
+          this.#ray.origin.copy(here)
+          this.#ray.direction.copy(way)
+          const hit = this.#hit()
+          // The lamp itself, or something behind it, is no obstacle.
+          if (!hit.point || here.distanceTo(hit.point) > distance - STEP * 10) sum += (cos * hit.through) / distance ** 2
+        }
+        for (let c = 0; c < 3; c++) result[(at - from) * 3 + c]! += (sum * glow.klm * glow.colour[c]!) / (Math.PI * spots)
+      })
+    }
+    return result
   }
 
   /** Direct sun on the points `from` to `to`, averaged over the surroundings of each. */

@@ -3,6 +3,7 @@ import { skyLight, type SkyKind } from '../kern/sky.ts'
 import type { SunPosition } from '../kern/sun.ts'
 import { finish, type Bake, type LightMap, type Outside } from './bake.ts'
 import type { Charts } from './charts.ts'
+import type { Glow } from './glow.ts'
 
 // Splits the light calculation into parts for several workers, and into rounds that get more and more exact.
 
@@ -13,10 +14,11 @@ export interface Light {
   position: SunPosition | null
   ground: number
   pits: Outside['pits']
+  lamps?: Glow[]
 }
 
 export type Job =
-  | { kind: 'sun' | 'solid'; from: number; to: number }
+  | { kind: 'sun' | 'solid' | 'lamps'; from: number; to: number }
   | { kind: 'gather'; from: number; to: number; rays: number; round: number; source: Float32Array; solid: Uint8Array }
   | { kind: 'corners'; points: Float32Array; normals: Float32Array; rays: number }
 
@@ -38,6 +40,7 @@ export const outsideOf = ({ kind, position, ground, pits }: Light): Outside => {
 export function answer(bake: Bake, job: Job): Float32Array | Uint8Array {
   if (job.kind === 'gather') return bake.gather(job.source, job.solid, job.from, job.to, job.rays, job.round)
   if (job.kind === 'corners') return bake.free(job.points, job.normals, job.rays)
+  if (job.kind === 'lamps') return bake.lamps(job.from, job.to)
   return job.kind === 'sun' ? bake.sun(job.from, job.to) : bake.solid(job.from, job.to)
 }
 
@@ -58,12 +61,13 @@ export async function calculate(charts: Charts, light: Light, run: (job: Job) =>
     await Promise.all(ranges.map(async (range) => result.set(await run(job(range)), range.from * each)))
     return result
   }
-  const [sun, solid] = await Promise.all([
+  const [sun, solid, lamps] = await Promise.all([
     all(new Float32Array(texels), (r) => ({ kind: 'sun', ...r }), 1),
     all(new Uint8Array(texels), (r) => ({ kind: 'solid', ...r }), 1),
+    light.lamps?.length ? all(new Float32Array(texels * 3), (r) => ({ kind: 'lamps', ...r }), 3) : null,
   ])
   const outside = outsideOf(light)
-  let map = finish(charts, new Float32Array(texels * 3), sun, outside, solid)
+  let map = finish(charts, lamps ?? new Float32Array(texels * 3), sun, outside, solid)
   const total = rounds.reduce((a, b) => a + b, 0)
   let done = 0
   for (const [round, rays] of rounds.entries()) {
@@ -71,6 +75,7 @@ export async function calculate(charts: Charts, light: Light, run: (job: Job) =>
     const { source } = map
     const found = await all(new Float32Array(texels * 3), (r) => ({ kind: 'gather', ...r, rays, round, source, solid }), 3)
     if (stopped()) return
+    lamps?.forEach((v, i) => (found[i]! += v))
     map = finish(charts, found, sun, outside, solid)
     onRound(map, (done += rays) / total)
     if (round === 0) await afterFirst?.()

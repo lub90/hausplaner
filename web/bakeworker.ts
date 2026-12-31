@@ -11,7 +11,7 @@ let bake: Bake | null = null
 const port = self as unknown as { onmessage: (event: MessageEvent<ToWorker>) => void; postMessage(message: FromWorker, transfer?: Transferable[]): void }
 port.onmessage = ({ data }) => {
   if ('charts' in data) {
-    bake = new Bake(data.charts, outsideOf(data.light))
+    bake = new Bake(data.charts, outsideOf(data.light), data.light.lamps)
     return
   }
   try {
