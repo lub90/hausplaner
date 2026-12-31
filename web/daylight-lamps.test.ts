@@ -113,6 +113,8 @@ describe('daylight and lamps', () => {
     await done()
     const count = jobs(true)
     day.show(world, scene, 'sonnig', { altitude: 10, azimuth: 90 })
+    // At once, on top of the even light that stands for daylight.
+    expect(shown(scene)).toBeCloseTo(0.6 + LAMPS, 3)
     await done(2)
     expect([jobs(true), shown(scene)]).toEqual([count, expect.closeTo(DAY + LAMPS, 3)])
     // At night nothing is left to do.
@@ -251,9 +253,11 @@ describe('failure', () => {
   it('of the lamps after a first round takes that away again', async () => {
     const { day, seen } = start()
     const scene = built()
-    Object.assign(fake, { lamps: 'fail', lampRounds: 1 })
+    Object.assign(fake, { lamps: 'silent', lampRounds: 1 })
     day.show(world, scene, 'bewoelkt', noon)
     await vi.waitFor(() => expect(shown(scene)).toBeCloseTo(DAY + LAMPS, 3), 20_000)
+    await vi.waitFor(() => expect(fake.waiting.length).toBeGreaterThan(0), 20_000)
+    for (const fail of fake.waiting) fail()
     await vi.waitFor(() => expect(seen.at(-1)).toEqual({ kind: 'failed', share: 0, lamps: true }), 20_000)
     expect(shown(scene)).toBeCloseTo(DAY, 3)
   })

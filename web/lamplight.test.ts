@@ -175,9 +175,10 @@ describe('bounds', () => {
     const alone = direct(charts(), [lamp()], [2, 0, 2])[1]!
     const far = Array.from({ length: 80 }, () => lamp({ at: [500, 2, 2], klm: 10, faces: ['below', 'around'] }))
     expect(direct(charts(), [...far, lamp()], [2, 0, 2])[1]!).toBeGreaterThan(alone * 0.99)
-    // On the storey above, behind the ceiling, and much stronger.
-    const above = Array.from({ length: 80 }, () => lamp({ at: [2, 5, 2], klm: 100 }))
-    expect(direct(charts(), [...above, lamp()], [2, 0, 2])[1]! / alone).toBeCloseTo(1, 1)
+    // On the storey above, behind the ceiling, and much stronger. 512 are looked at.
+    const above = (length: number) => Array.from({ length }, () => lamp({ at: [2, 5, 2], klm: 100 }))
+    expect(direct(charts(), [...above(511), lamp()], [2, 0, 2])[1]! / alone).toBeCloseTo(1, 1)
+    expect(direct(charts(), [...above(512), lamp()], [2, 0, 2])[1]).toBe(0)
   })
   it('stay finite for the strongest and smallest lamp right beside a wall', async () => {
     const tiny = lamp({ at: [0.006, 1.5, 2], width: 0.01, depth: 0.01, height: 0.01, klm: 100, faces: ['below', 'above', 'around'] })

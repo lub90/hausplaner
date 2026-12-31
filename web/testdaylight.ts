@@ -29,6 +29,8 @@ export const fake = {
   /** How many corner jobs were answered. */
   delivered: 0,
   workers: [] as FakeWorker[],
+  /** Lets the jobs fail that got no answer because of 'silent'. */
+  waiting: [] as (() => void)[],
   /** How they answer jobs for the light of lamps. */
   lamps: 'ok' as 'ok' | 'fail' | 'silent',
   day: 'ok' as 'ok' | 'fail' | 'silent',
@@ -49,6 +51,7 @@ class FakeWorker {
     const { id, job } = message
     fake.jobs.push({ job, lamps: this.#lamps })
     const mode = job.kind === 'corners' ? fake.corners : this.#lamps ? (job.kind !== 'gather' || job.round < fake.lampRounds) && fake.lampRounds ? 'ok' : fake.lamps : fake.day
+    if (mode === 'silent') fake.waiting.push(() => this.onmessage?.({ data: { id, error: 'kaputt' } }))
     if (mode === 'silent' || (job.kind === 'corners' && fake.answers-- <= 0)) return
     const size = job.kind === 'corners' ? job.points.length / 3 : (job.to - job.from) * (job.kind === 'gather' || job.kind === 'lamps' ? 3 : 1)
     const value = job.kind === 'lamps' ? 0 : job.kind === 'gather' && this.#lamps ? LAMPS : DAY
@@ -64,7 +67,7 @@ class FakeWorker {
 
 export function useFakeWorkers() {
   beforeEach(() => {
-    Object.assign(fake, { jobs: [], lights: [], lampRounds: 0, corners: 'ok', answers: Infinity, delivered: 0, workers: [], lamps: 'ok', day: 'ok' })
+    Object.assign(fake, { jobs: [], lights: [], waiting: [], lampRounds: 0, corners: 'ok', answers: Infinity, delivered: 0, workers: [], lamps: 'ok', day: 'ok' })
     const context = { measureText: () => ({ width: 100 }), fillRect() {}, fillText() {} }
     vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) })
     vi.stubGlobal('Worker', FakeWorker)
