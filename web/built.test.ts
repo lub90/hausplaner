@@ -7,9 +7,10 @@ import { parseHouse, parsePlot, parseSurroundings } from '../kern/validate.ts'
 import { createWorld } from '../kern/walk.ts'
 import { Bake, type LightMap } from './bake.ts'
 import { chartsOf, type Charts } from './charts.ts'
+import { glowsOf } from './glow.ts'
 import { Looks, TextureStore } from './looks.ts'
 import { answer, calculate, outsideOf, type Light } from './rounds.ts'
-import { buildScene, disposeScene, soilOf } from './scene.ts'
+import { buildScene, disposeScene, lightLamps, soilOf } from './scene.ts'
 
 // Light in the house as it is built, not in test shapes. Ground floor at 100 m, walls 0.3 m, one window to the south.
 beforeEach(() => {
@@ -230,7 +231,7 @@ describe('lamps', () => {
   it('are round with a light shade and a dark foot, on the wall a turned box', () => {
     const { built } = build({ house: (h) => Object.assign(h.geschosse[0], { lampen: [lampen[0], { ...lampen[1], ort: [5, 4], drehung: 30, breite: 0.4 }] }) })
     const [shade, foot, box] = meshes(built.group) as [THREE.Mesh<any, any>, THREE.Mesh<any, any>, THREE.Mesh<any, any>]
-    expect([shade.material.color.g > 0.8, foot.material.color.g < 0.2, box.material]).toEqual([true, true, shade.material])
+    expect([shade.material.color.g > 0.8, foot.material.color.g < 0.2, box.material.color.g]).toEqual([true, true, shade.material.color.g])
     const points = (part: THREE.Mesh) => {
       const at = part.geometry.getAttribute('position')
       return Array.from({ length: at.count }, (_, i) => part.localToWorld(new THREE.Vector3().fromBufferAttribute(at, i))).map(({ x, z }): Vec2 => [x, -z])
@@ -248,6 +249,29 @@ describe('lamps', () => {
     const [without, wall] = [surfaces([]), surfaces([lampen[1]!])]
     expect(wall).toEqual({ parts: 1, charts: without.charts + 6 })
     expect(surfaces(lampen).parts).toBe(3)
+  })
+  it('shine in the picture as their lumens and size demand, each in its own colour, once they are switched on', () => {
+    const { built } = build({ house: (h) => Object.assign(h.geschosse[0], { raeume, lampen: [lampen[0], { ...lampen[1], kelvin: 6500 }] }) })
+    const [shade, foot, wall] = meshes(built.group)
+    expect(shade!.material.emissiveIntensity).toBe(0)
+    lightLamps(built.group, true)
+    // 0.8 klm from a cylinder of 0.4 m × 0.3 m, open at both ends.
+    expect(shade!.material.emissiveIntensity).toBeCloseTo(0.8 / (Math.PI * 0.4 * 0.3 + 2 * Math.PI * 0.04) / Math.PI, 5)
+    expect(foot!.material.emissive.getHex()).toBe(0)
+    const [warm, white] = [shade!.material.emissive, wall!.material.emissive]
+    expect(warm.r / warm.b).toBeGreaterThan(2)
+    expect(white.r / white.b).toBeCloseTo(1, 1)
+    lightLamps(built.group, false)
+    expect(meshes(built.group).every((m) => m.material.emissiveIntensity === 0 || m.material.emissive.getHex() === 0)).toBe(true)
+  })
+  it('light the house from where they stand, also when it is turned on its plot', () => {
+    const { built } = build({ house: (h) => { Object.assign(h.geschosse[0], { raeume, lampen }); h.lage.drehung = 30 } })
+    const glows = glowsOf(built.group)
+    expect(glows.map((g) => g.klm)).toEqual([0.8, 0.4, expect.closeTo(0.15 * 16, 6)])
+    const shining = meshes(built.group).filter((m) => m.userData.lamp.shines)
+    glows.forEach((g, i) => expect(new THREE.Box3().setFromObject(shining[i]!, true).getCenter(new THREE.Vector3()).distanceTo(new THREE.Vector3(...g.at))).toBeLessThan(1e-3))
+    // The wall lamp hangs on an eastern wall: its front looks to the west of the house.
+    expect(glows[1]!.front).toEqual([-Math.cos(Math.PI / 6), 0, Math.sin(Math.PI / 6)].map((v) => expect.closeTo(v, 6)))
   })
   it('can be pointed at, an assumed one as part of its room', () => {
     const { built } = build({ house: (h) => Object.assign(h.geschosse[0], { raeume, lampen }) })

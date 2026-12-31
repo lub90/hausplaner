@@ -72,6 +72,17 @@ export function moved(glow: Glow, matrix: THREE.Matrix4): Glow {
   return { ...glow, at: new THREE.Vector3(...glow.at).applyMatrix4(matrix).toArray() as Vec3, side: turned(glow.side), front: turned(glow.front) }
 }
 
+/** All shining bodies of a scene, where they stand; its matrices have to be up to date. */
+export function glowsOf(group: THREE.Object3D): Glow[] {
+  const glows: Glow[] = []
+  group.traverse((part) => {
+    const glow = part.userData.lamp?.glow as Glow | undefined
+    // The lamp itself is turned as well; its glow only needs the way from the house.
+    if (glow) glows.push(moved(glow, part.parent!.matrixWorld))
+  })
+  return glows
+}
+
 const area = ({ width, depth, height, round }: Glow, face: Face) => {
   if (face === 'around') return Math.PI * width * height
   if (face === 'front') return width * height

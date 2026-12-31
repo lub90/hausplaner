@@ -8,8 +8,9 @@ import { openLight, PANE, type LightMap, type Outside } from './bake.ts'
 import type { FromWorker, ToWorker } from './bakeworker.ts'
 import { chartsOf, groundUv, type Charts } from './charts.ts'
 import { cornerCharts, Corners } from './corners.ts'
+import { glowsOf, type Glow } from './glow.ts'
 import { calculate, outsideOf, ROUNDS, type Job, type Light } from './rounds.ts'
-import { soilOf, toView, type Built } from './scene.ts'
+import { lightLamps, soilOf, toView, type Built } from './scene.ts'
 
 // Brings the calculated light into the picture. Illuminance is in klx throughout, so sun, sky and light map fit together.
 
@@ -17,6 +18,10 @@ import { soilOf, toView, type Built } from './scene.ts'
 const TEXEL = 0.2
 /** Exposure in rooms: the same for every room, sky and hour, so a dark room looks dark. */
 const INSIDE = 3
+/** The same at night with lamps on, when the eye is used to their weaker light. */
+const EVENING = 20
+/** With lamps on, rooms begin to change towards that below 5 klx on level ground outside. */
+const DUSK = 15
 /** Outside the eye adapts: this much light on level ground looks right there. */
 const OUTSIDE = 6
 /** Even light until the calculated one is there, in klx. */
@@ -35,14 +40,15 @@ const SHADOW_MAP = 4096
 /** Distance of a surface to its own shadow in metres: two pixels of the shadow map, which covers `reach` to each side. */
 export const shadowBias = (reach: number) => Math.max(0.03, (4 * reach) / SHADOW_MAP)
 
-export type Progress = { kind: 'preview' | 'rounds' | 'done' | 'failed'; share: number; sun?: boolean; corners?: 'failed' }
+export type Progress = { kind: 'preview' | 'rounds' | 'done' | 'failed'; share: number; sun?: boolean; corners?: 'failed'; /** Only the light of the lamps failed. */ lamps?: true }
 
 const onLevelGround = (sky: Outside['sky']) => sky.horizontal + (sky.sun ? sky.sun.illuminance * sky.sun.direction[2] : 0)
 
-/** Exposure for the light that falls on level ground outside. */
-export const exposureFor = ({ sky }: Pick<Outside, 'sky'>, outside: boolean): number => {
+/** Exposure for the light that falls on level ground outside, and for lamps if they are on. */
+export const exposureFor = ({ sky }: Pick<Outside, 'sky'>, outside: boolean, lamps = false): number => {
   const light = onLevelGround(sky)
-  return outside && light > 0 ? Math.min(INSIDE, OUTSIDE / light) : INSIDE
+  const rooms = lamps ? Math.min(EVENING, Math.max(INSIDE, DUSK / light)) : INSIDE
+  return outside && light > 0 ? Math.min(rooms, OUTSIDE / light) : rooms
 }
 
 /** Moves exposure towards its goal like an eye does: by the same factor in the same time. */
@@ -165,6 +171,14 @@ function useCorners(group: THREE.Object3D, map: THREE.Texture | null) {
   })
 }
 
+/** Light from one kind of source. `map` is null until the first round, and may be rough while it is `open`. */
+interface Part {
+  map: Float32Array | null
+  state: 'open' | 'done' | 'failed'
+}
+const open = (): Part => ({ map: null, state: 'open' })
+
+/** Shows daylight and the light of lamps. Both are calculated for themselves and add up in the picture. */
 export class Daylight {
   readonly #view: THREE.WebGLRenderer
   readonly #scene: THREE.Scene
@@ -172,12 +186,23 @@ export class Daylight {
   /** Two suns: the share that glass holds back has shadows of glass as well. */
   readonly #suns = [PANE, 1 - PANE].map((share) => ({ share, light: new THREE.DirectionalLight(0xffffff, 0) }))
   #team: ReturnType<typeof team> | null = null
+  /** What the team works on. */
+  #working: 'day' | 'lamps' | null = null
+  /** How many of the two are finished since the last time all was. */
+  #finished = 0
+  #light: Light | null = null
   #outside: Outside | null = null
   #map: THREE.DataTexture | null = null
   #built: Built | null = null
+  /** These stay while only date, time or sky change. */
+  #charts: Charts | null = null
+  #glows: Glow[] = []
+  readonly #parts = { day: open(), lamps: open() }
+  #on = true
   /** Corner shadows of the house shown; they stay while only the light changes. */
   #corners: Corners | null = null
   #cornerMap: THREE.DataTexture | null = null
+  #cornersFailed = false
 
   constructor(view: THREE.WebGLRenderer, scene: THREE.Scene, onProgress: (progress: Progress) => void) {
     this.#view = view
@@ -193,70 +218,138 @@ export class Daylight {
 
   /** Lights a newly built scene. Sun and shapes show at once, the rest of the light follows. */
   show(world: World, built: Built, kind: SkyKind, position: SunPosition | null) {
-    this.#team?.stop()
-    this.#team = null
+    this.#stop()
+    const soil = soilOf(world, built.surroundings)
     if (this.#built !== built) {
       // Houses share some materials, which may still carry the shadows of the one before.
       useCorners(built.group, null)
       this.#cornerMap?.dispose()
       this.#corners = this.#cornerMap = null
+      this.#built = built
+      built.group.updateMatrixWorld(true)
+      this.#charts = chartsOf(built.group, TEXEL, soil)
+      for (const ground of built.grounds) groundUv(this.#charts, ground.geometry)
+      this.#glows = glowsOf(built.group)
+      this.#parts.lamps = open()
     }
-    this.#built = built
-    const soil = soilOf(world, built.surroundings)
     const [r, g, b] = soil.albedo
-    const light: Light = { kind, position, ground: 0.2126 * r + 0.7152 * g + 0.0722 * b, pits: world.pits }
-    this.#outside = outsideOf(light)
-    built.group.updateMatrixWorld(true)
-    const charts = chartsOf(built.group, TEXEL, soil)
-    for (const ground of built.grounds) groundUv(charts, ground.geometry)
-    const colours = built.surroundings?.himmel
+    this.#light = { kind, position, ground: 0.2126 * r + 0.7152 * g + 0.0722 * b, pits: world.pits }
+    this.#outside = outsideOf(this.#light)
+    this.#parts.day = open()
+    if (this.#parts.lamps.state === 'failed') this.#parts.lamps = open()
+    this.#cornersFailed = false
+    this.#finished = 0
 
-    const outside = this.#outside
-    const dark = this.#outside.sky.horizontal === 0
-    this.#setMap(picture(new Uint16Array([PREVIEW, PREVIEW, PREVIEW, 1].map((v, i) => THREE.DataUtils.toHalfFloat(dark && i < 3 ? 0 : v))), 1, 1))
+    const colours = built.surroundings?.himmel
     this.#setSky(this.#outside, colours)
     built.distance?.userData.brightness.setScalar(photoBrightness(this.#outside))
     this.#setSun(world, built.group, this.#outside)
-    if (dark) return this.#onProgress({ kind: 'done', share: 1 })
+    lightLamps(built.group, this.#on)
+    this.#paint()
+    this.#work()
+  }
 
-    this.#onProgress({ kind: 'preview', share: 0, sun: outside.sky.sun !== null })
-    const fail = (error: unknown) => {
+  /** Switches all lamps on or off. What is calculated already shows at once. */
+  switchLamps(on: boolean) {
+    if (on === this.#on) return
+    this.#on = on
+    if (!this.#built) return
+    lightLamps(this.#built.group, on)
+    if (!on && this.#working === 'lamps') this.#stop()
+    this.#paint()
+    this.#work()
+  }
+
+  get #dark() {
+    return this.#outside!.sky.horizontal === 0
+  }
+
+  #stop() {
+    this.#team?.stop()
+    this.#team = this.#working = null
+  }
+
+  /** What is still to be calculated, in this order. Without daylight, lamps would show in a preview that is wrong by far. */
+  #left(): ('day' | 'lamps')[] {
+    const { day, lamps } = this.#parts
+    if (day.state === 'failed') return []
+    return [...(!this.#dark && day.state === 'open' ? (['day'] as const) : []), ...(this.#on && this.#glows.length && lamps.state === 'open' ? (['lamps'] as const) : [])]
+  }
+
+  /** Calculates what is left, one after the other; work that runs goes on. */
+  #work() {
+    if (this.#team) return
+    const left = this.#left()
+    const [next] = left
+    if (!next) {
+      this.#finished = 0
+      if (this.#parts.day.state === 'failed') return this.#onProgress({ kind: 'failed', share: 0 })
+      if (this.#on && this.#parts.lamps.state === 'failed') return this.#onProgress({ kind: 'failed', share: 0, lamps: true })
+      return this.#onProgress({ kind: 'done', share: 1, ...(this.#cornersFailed && { corners: 'failed' }) })
+    }
+    const tell = (share: number) => {
+      const all = (this.#finished + share) / (this.#finished + this.#left().length)
+      // The end is told once everything is there.
+      if (all < 1) this.#onProgress({ kind: all ? 'rounds' : 'preview', share: all, ...(!all && { sun: this.#outside!.sky.sun !== null }), ...(this.#cornersFailed && { corners: 'failed' }) })
+    }
+    tell(0)
+    const [charts, part] = [this.#charts!, this.#parts[next]]
+    // Lamps are calculated as at night.
+    const light: Light = next === 'day' ? this.#light! : { ...this.#light!, position: { altitude: -90, azimuth: 0 }, lamps: this.#glows }
+    const end = (state: 'done' | 'failed') => {
       if (this.#team !== own) return
-      console.error(error)
-      own.stop()
-      this.#team = null
-      this.#onProgress({ kind: 'failed', share: 0 })
+      this.#stop()
+      part.state = state
+      if (state === 'failed') part.map = null
+      else this.#finished++
+      if (state === 'failed') this.#paint()
+      this.#work()
+    }
+    const fail = (error: unknown) => {
+      if (this.#team === own) console.error(error)
+      end('failed')
     }
     const own = team(charts, light, fail)
     this.#team = own
-    let corners: Progress['corners']
+    this.#working = next
     const afterFirst = async () => {
-      if (this.#cornerMap) return
+      if (this.#cornerMap || this.#cornersFailed) return
       try {
-        this.#corners ??= new Corners(cornerCharts(built.group))
+        this.#corners ??= new Corners(cornerCharts(this.#built!.group))
         if (await this.#corners.finish(own.run, own.size * 2, () => this.#team !== own) && this.#team === own) this.#setCorners(this.#corners)
       } catch (error) {
         // The light does without them.
         console.error(error)
-        corners = 'failed'
+        if (this.#team === own) this.#cornersFailed = true
       }
     }
     const onRound = ({ diffuse }: LightMap, share: number) => {
-      this.#setMap(picture(mapPicture(charts, diffuse, openLight(outside)), charts.width, charts.height))
-      this.#onProgress({ kind: share < 1 ? 'rounds' : 'done', share, ...(corners && { corners }) })
+      part.map = diffuse
+      this.#paint()
+      tell(share)
     }
     calculate(charts, light, own.run, { parts: own.size * 4, rounds: ROUNDS, onRound, afterFirst, stopped: () => this.#team !== own })
-      .then(() => {
-        if (this.#team !== own) return
-        own.stop()
-        this.#team = null
-      })
+      .then(() => end('done'))
       .catch(fail)
+  }
+
+  /** Shows the sum of what is calculated so far, and an even light where nothing is yet. */
+  #paint() {
+    const [charts, dark] = [this.#charts!, this.#dark]
+    const lit = this.#on && this.#glows.length > 0
+    const day = this.#parts.day.map
+    const lamps = lit ? this.#parts.lamps.map : null
+    const even = !day && !dark ? PREVIEW : dark && lit && !lamps && this.#parts.lamps.state === 'open' ? (PREVIEW * INSIDE) / EVENING : 0
+    if (!day && !lamps) return this.#setMap(picture(new Uint16Array([even, even, even, 1].map((v) => THREE.DataUtils.toHalfFloat(v))), 1, 1))
+    const sum = day && lamps ? day.map((v, i) => v + lamps[i]!) : (day ?? lamps!.map((v) => v + even))
+    // Things in the open get no lamplight.
+    const free: Vec3 = day ? openLight(this.#outside!) : [even, even, even]
+    this.#setMap(picture(mapPicture(charts, sum, free), charts.width, charts.height))
   }
 
   /** Lets the eye get used to the light where the viewer stands. */
   look(outside: boolean, seconds: number) {
-    if (this.#outside) this.#view.toneMappingExposure = adapt(this.#view.toneMappingExposure, exposureFor(this.#outside, outside), seconds)
+    if (this.#outside) this.#view.toneMappingExposure = adapt(this.#view.toneMappingExposure, exposureFor(this.#outside, outside, this.#on && this.#glows.length > 0), seconds)
   }
 
   /** Shadows are drawn once; an image with transparent places changes them afterwards. */

@@ -12,6 +12,7 @@ import type { House, Surroundings } from '../kern/schema.ts'
 import { stepFaces, type Layer } from '../kern/terrain.ts'
 import type { World } from '../kern/walk.ts'
 import type { Soil } from './charts.ts'
+import { glowOf, luminance, type Glow } from './glow.ts'
 import { Looks, type Dressed } from './looks.ts'
 import { finishes, type Finish } from './materials.ts'
 import { dressedNeighbour, fences, open, pictures, quads, trees } from './surroundings.ts'
@@ -44,13 +45,13 @@ const materials = {
   neighbour: plain(0xcfcac2),
   furniture: plain(0xa08a6c),
   lamp: plain(0x4a4f55),
-  shade: plain(0xf6f1e4),
   solar: plain(0x18202e, { roughness: 0.25, metalness: 0.3 }),
   pane: plain(0x2b343b, { roughness: 0.15, metalness: 0.2 }),
   // Marks and things of unknown size: no light falls on them, and they cast no shadow.
   unknown: new THREE.MeshBasicMaterial({ color: 0xcfcac2, transparent: true, opacity: 0.45, toneMapped: false, fog: false }),
   post: new THREE.MeshBasicMaterial({ color: 0xc62828, toneMapped: false, fog: false }),
 }
+const SHADE = 0xf6f1e4
 const LINES = [1, 2].map((height, i) => ({ height, material: new THREE.MeshBasicMaterial({ color: [0xe06c00, 0x1565c0][i]!, toneMapped: false, fog: false }) }))
 const shared = new Set<THREE.Material>([...Object.values(materials), ...LINES.map((l) => l.material)])
 
@@ -768,7 +769,11 @@ function furniture(house: House, finish: FinishOf) {
 /** Lamps of the project and those assumed for rooms without one. */
 function lamps(house: House) {
   const group = new THREE.Group()
-  for (const { lamp, storey, at, parts, room } of lampsOf(house)) {
+  for (const placed of lampsOf(house)) {
+    const { lamp, storey, at, parts, room } = placed
+    const glow = glowOf(placed)
+    // Off until `lightLamps`.
+    const shade = plain(SHADE, { emissive: new THREE.Color(...glow.colour), emissiveIntensity: 0 })
     for (const shines of [true, false]) {
       const shapes = parts.filter((p) => p.shines === shines).map(({ width, depth, bottom, top, round }) => {
         const shape = round ? new THREE.CylinderGeometry(0.5, 0.5, 1, 12) : new THREE.BoxGeometry(1, 1, 1)
@@ -776,14 +781,22 @@ function lamps(house: House) {
       })
       if (!shapes.length) continue
       // An assumed one has the id of its room.
-      const piece = ofPart(lamp.id, mesh(mergeGeometries(shapes)!, shines ? materials.shade : materials.lamp))
+      const piece = ofPart(lamp.id, mesh(mergeGeometries(shapes)!, shines ? shade : materials.lamp))
       piece.position.copy(toView([...at, storey.hoehe_ok]))
       piece.rotation.y = (lamp.drehung * Math.PI) / 180
-      piece.userData.lamp = { id: lamp.id, shines, assumed: room !== undefined }
+      piece.userData.lamp = { id: lamp.id, shines, assumed: room !== undefined, ...(shines && { glow }) }
       group.add(piece)
     }
   }
   return group
+}
+
+/** Whether the lamps of a scene shine themselves; the light they give is part of the light map. */
+export function lightLamps(group: THREE.Object3D, on: boolean) {
+  group.traverse((part) => {
+    const glow = part.userData.lamp?.glow as Glow | undefined
+    if (glow && part instanceof THREE.Mesh) part.material.emissiveIntensity = on ? luminance(glow) : 0
+  })
 }
 
 /** A house in the plot; neighbours have a style of their own and are only seen from outside. */
